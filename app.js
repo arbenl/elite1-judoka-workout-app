@@ -57,7 +57,7 @@ addEventListener('pagehide',flushTyping);document.addEventListener('visibilitych
 /* ---------- selectors ---------- */
 const prof=()=>D().profile,all=k=>Object.values(D()).filter(d=>d&&d.kind===k),P=()=>E.view(prof(),all('std'));
 const weeks=()=>all('week').sort((a,b)=>a.n-b.n),W=()=>weeks().pop(),cyc=n=>{const c=D()['cycle-'+n];return c?.kind==='cycle'?c:null},cycles=()=>all('cycle').sort((a,b)=>a.n-b.n);
-const lid=(n,k)=>`log-${pad(n)}-${k}`,L=(w,k)=>{const l=D()[lid(w.n,k)];return l?.kind==='log'?l:undefined},logsOf=w=>w.sessions.map((_,k)=>L(w,k)),pairs=()=>weeks().map(w=>[w,logsOf(w)]);
+const lid=(n,k)=>`log-${pad(n)}-${k}`,ofWeek=(l,w)=>l?.kind==='log'&&(l.born==null||w.born==null||l.born===w.born),L=(w,k)=>{const l=D()[lid(w.n,k)];return ofWeek(l,w)?l:undefined},logsOf=w=>w.sessions.map((_,k)=>L(w,k)),pairs=()=>weeks().map(w=>[w,logsOf(w)]);
 const mob=()=>D().mob?.lv?D().mob:{kind:'mob',lv:{},days:{}};
 const fin=(w,k)=>w.sessions[k].test?E.isDone(w.sessions[k],L(w,k)):!!L(w,k)?.done;
 const doneN=w=>w.sessions.filter((_,k)=>fin(w,k)).length,due=w=>doneN(w)===w.sessions.filter(s=>!s.rest).length||today()>=plus(w.start,6);
@@ -68,7 +68,7 @@ const testDates=(not)=>weeks().flatMap(w=>w.sessions.map((s,k)=>{const l=L(w,k);
 // The session as it may be done today. changed: the stored one breaks a present safety rule.
 const safeNow=(w,k)=>E.safeSession(w.sessions[k],P(),w.pain||[],w.sessions[k].test?E.liftWeeks(pairs()):{});
 // For lists: a finished session is history and stays as it was done.
-const safe=(w,k)=>L(w,k)?.done?{s:w.sessions[k],changed:false}:safeNow(w,k);
+const safe=(w,k)=>fin(w,k)?{s:w.sessions[k],changed:false}:safeNow(w,k);
 const realDone=w=>w.sessions.filter((s,k)=>!s.rest&&E.isDone(s,L(w,k))).length;
 const testWait=(w,k)=>w.sessions[k].test?E.testWait(today(),testDates(lid(w.n,k))):null;
 
@@ -95,10 +95,17 @@ function record(id,raw,src,docId){
 /* ---------- writing weeks ---------- */
 const spread=n=>({1:[0],2:[0,3],3:[0,2,4],4:[0,1,3,5]}[n]);
 const mondayFor=()=>dow()===6?plus(today(),1):plus(today(),-dow()),nextStart=()=>{const prev=W(),s=mondayFor();return prev&&s<=prev.start?plus(prev.start,7):s};
+// Sessions logged for an undone week of the same number get an id of their own.
+function freeLogs(w){
+  for(let k=0;k<4;k++){const id=lid(w.n,k),l=D()[id];if(l?.kind==='log'&&!ofWeek(l,{born:w.born??-1}))moveLog(id,l);else if(l?.kind==='log'&&l.born==null&&hasWork(l))moveLog(id,l)}
+}
+function moveLog(id,l){save(`log-old-${l.born||l.t0||Date.now()}-${l.k}`,l);st().remove(id)}
+const hasWork=l=>Object.keys(l.sets||{}).length>0||!!l.journal?.text||!!l.journal?.mood||!!l.journal?.rpe||!!l.replaced?.length||Object.keys(l.tests||{}).length>0||Object.keys(l.cond||{}).length>0;
 function finishWeek(w,days,extra={}){
   w.start=nextStart();
   if(!w.test){const n=w.sessions.length;days=[...(days||[])].sort((a,b)=>a-b);w.days=days.length>=n?days.slice(0,n):spread(n)}
-  Object.assign(w,extra);
+  Object.assign(w,extra,{born:Date.now()});
+  freeLogs(w);
   save('week-'+pad(w.n),w);
 }
 function firstWeek(days){
@@ -311,7 +318,7 @@ session(k){
   const w=W(),s=w.sessions[k];if(!s)return V.today();
   const l=L(w,k)||{},wait=testWait(w,k),now=safeNow(w,k);
   const head=`<div class="cock"><div><button data-go="today" aria-label="Back to today">${backSvg}</button><h1 tabindex="-1">${esc(s.name)}</h1><b id="count"></b></div><p id="strip" aria-hidden="true"></p></div>`;
-  if(now.changed&&l.done)return head+`<div class="note"><b>This session is finished.</b><p>Your numbers or the safety rules changed since then, so its old loads are not offered again. What you logged stays as it is.</p></div><p>${lines({s,l})||'No sets logged.'}</p>${l.journal?.text?`<h2>Journal</h2><p>${esc(l.journal.text)}</p>`:''}`;
+  if(now.changed&&fin(w,k))return head+`<div class="note"><b>This session is finished.</b><p>Your numbers or the safety rules changed since then, so its old loads are not offered again. What you logged stays as it is.</p></div><p>${lines({s,l})||'No sets logged.'}</p>${l.journal?.text?`<h2>Journal</h2><p>${esc(l.journal.text)}</p>`:''}`;
   if(now.changed)return head+`<div class="note"><b>This session has to be brought up to date first.</b><p>It was written before your numbers or the safety rules changed. Loads and exercises that no longer fit are replaced. Sets you already logged stay in your logbook.</p><button class="go" data-a="makeSafe" data-k="${k}">Update this session</button></div>${preview(now.s)}`;
   if(wait)return head+`<div class="note"><b>Rest first.</b><p>Test sessions need a full rest day between them. This one opens in ${wait} ${wait===1?'day':'days'}.</p></div>${preview(s)}`;
   return `${head}<p><small>Week ${w.n}, about ${s.min} minutes. Tap the tick to log the target, or the numbers to change them.</small></p>${s.rest?preview(s):s.blocks.map((b,bi)=>`<div id="b${bi}">${block(w,k,bi)}</div>`).join('')}
@@ -405,10 +412,10 @@ function doneSets(q){
   return out;
 }
 // Logged sessions whose plan is gone, for example undone on another device meanwhile.
-const orphans=()=>all('log').filter(l=>{const w=D()['week-'+pad(l.n)];return !(w?.kind==='week'&&w.sessions[l.k])}).filter(l=>Object.keys(l.sets||{}).length||l.journal?.text||l.replaced?.length||Object.keys(l.tests||{}).length);
+const orphans=()=>Object.entries(D()).filter(([id,l])=>{if(l?.kind!=='log'||!hasWork(l))return false;const w=D()['week-'+pad(l.n)];return !(id===lid(l.n,l.k)&&w?.kind==='week'&&w.sessions[l.k]&&ofWeek(l,w))}).map(([,l])=>l);
 function looseLines(l){
   const one=(rx,sets)=>`${rx?esc(X[rx.id].n):'Exercise not known'}: ${sets.filter(z=>z?.d).map(z=>esc(setTxt(z,rx&&X[rx.id]))).join(', ')}`;
-  return [...Object.keys(l.sets||{}).filter(k=>l.sets[k].some(z=>z?.d)).map(k=>one(l.rx?.[k],l.sets[k])),...(l.replaced||[]).filter(q=>q.sets?.some(z=>z?.d)).map(q=>one(q.rx,q.sets)),...Object.keys(l.tests||{}).map(i=>`${esc(std[i].n)}: ${esc(fmt(i,l.tests[i]))}`)].join('<br>');
+  return [...Object.keys(l.sets||{}).filter(k=>l.sets[k].some(z=>z?.d)).map(k=>one(l.rx?.[k],l.sets[k])),...(l.replaced||[]).filter(q=>q.sets?.some(z=>z?.d)).map(q=>one(q.rx,q.sets)),...Object.keys(l.tests||{}).map(i=>`${esc(std[i].n)}: ${esc(fmt(i,l.tests[i]))}`),...Object.values(l.cond||{}).filter(q=>q.t||q.d).map(q=>`Conditioning: ${esc(q.t||'done')}`),...(l.journal?.rpe||l.journal?.mood?[`Felt ${esc(l.journal.mood||'')} ${l.journal.rpe?'effort '+esc(l.journal.rpe):''}`]:[])].join('<br>');
 }
 function lines(q){
   const a=doneSets(q).map(z=>`${esc(X[z.id].n)}: ${z.sets.map(y=>esc(setTxt(y,X[z.id]))).join(', ')}${z.sure?'':' (not confirmed)'}`);
@@ -487,18 +494,27 @@ function redraw(bi,focusSel){
   const el=$('#b'+bi);if(!el)return;el.innerHTML=block(W(),curK(),bi);cockpit();if(focusSel)el.querySelector(focusSel)?.focus({preventScroll:false})}
 
 /* ---------- drawing the page ---------- */
-let shownRoute='',lastPrint='';
-const printOf=()=>canon([D(),st().status==='wait',phase,real.recovered.length,cloud&&real.pending()?1:0]);
+let shownRoute='',lastPrint='',page='';
+const pageNow=()=>canon([mode,W()?.n,W()?.born]),samePage=()=>page===pageNow();
+const printOf=()=>canon([D(),st().status,phase,real.recovered.length,real.localOk,real.halted]);
+// The page on screen may no longer be used as it is: another week, or a safety correction arrived.
+const outdated=()=>/^session-\d$/.test(route())&&!!W()&&(!samePage()||(!!W().sessions[curK()]&&!!$('#strip')&&safeNow(W(),curK()).changed&&!!$('.tick,.tgt')));
 function refreshView(){ // something arrived or was saved: redraw only if it changes the page and nobody is typing
   const lab=$('#saved');if(lab)lab.textContent=sand?'Practice':real.label();
   if(!real.ready)return;
+  if(!selfEdit&&outdated()){keepTyped();render(true);toast('Something changed on another device, so this page was updated.');return}
   const f=printOf();
   if(f===lastPrint||typed||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')||$('#dlg').open)return;
   if(selfEdit){lastPrint=f;return}
   render(true);
 }
 let selfEdit=false;
-const quietly=fn=>{selfEdit=true;try{return fn()}finally{selfEdit=false;lastPrint=printOf()}};
+// Words just typed belong to this page: save them if it is still the same week, else let them go.
+function keepTyped(){if(samePage()){selfEdit=true;try{flushTyping()}finally{selfEdit=false}}else typed=null}
+const quietly=fn=>{ // our own small edit: no redraw, but what others changed must still be drawn
+  const current=printOf()===lastPrint;selfEdit=true;
+  try{return fn()}finally{selfEdit=false;if(current)lastPrint=printOf()}
+};
 function render(keep){
   try{draw(keep===true)}
   catch(e){
@@ -507,6 +523,7 @@ function render(keep){
   }
 }
 function draw(keep){
+  page=pageNow();
   $('#sand').innerHTML=sand?`<b>Practice</b>${W()?'<select id="fillsel" aria-label="Fill this week"><option value="">Fill this week…</option><option value="easy">as easy</option><option value="ok">as challenging</option><option value="hard">as too hard</option><option value="skip">Skip to end of cycle</option></select>':''}<button data-a="sandOff">Exit</button>`:'';
   let r=route(),h;const lift=/^session-\d$/.test(r);
   if(!st().ready||(!sand&&phase==='account'&&real.status==='wait'&&!prof())){
@@ -559,7 +576,10 @@ function stopT(){clearInterval(ti);$('#timer').hidden=true;$('#timer').classList
 /* ---------- editing a log ---------- */
 let lastK=0;
 const curK=()=>{const m=/^session-(\d)$/.exec(route());if(m)lastK=+m[1];return lastK};
-function edit(k,fn,w=W()){st().update(lid(w.n,k),d=>{const l=d?.kind==='log'?d:{kind:'log',n:w.n,k,date:today(),t0:Date.now(),sets:{}};l.sets=l.sets||{};fn(l);return l})}
+function edit(k,fn,w=W()){
+  const there=D()[lid(w.n,k)];
+  if(there?.kind==='log'&&!ofWeek(there,w))moveLog(lid(w.n,k),there);
+  st().update(lid(w.n,k),d=>{const l=d?.kind==='log'?d:{kind:'log',n:w.n,k,date:today(),t0:Date.now(),sets:{},...(w.born?{born:w.born}:{})};l.sets=l.sets||{};fn(l);return l})}
 // Writes one set, and with the first one the prescription it was done under.
 function putSet(l,b,bi,ii,j,change){
   const key=bi+'.'+ii,a=l.sets[key]=l.sets[key]||[];
@@ -720,16 +740,20 @@ function practice(f){
 }
 
 /* ---------- events ---------- */
-const TRAIN=new Set(['set','edit','open','add','cond','test','swap','swapTo','unswap','confirm']);
+const TRAIN=new Set(['set','edit','open','add','cond','test','swap','swapTo','unswap','finish','reopen','warm']);
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a],[data-go]');if(!b)return;
   if(b.dataset.go){go(b.dataset.go);return}
   // A correction from another device may have arrived while this page was open.
-  if(TRAIN.has(b.dataset.a)&&W()&&/^session-\d$/.test(route())&&W().sessions[curK()]&&safeNow(W(),curK()).changed){flushTyping();render(true);toast('Your numbers or the safety rules changed, so this session has to be updated first.');return}
+  if(TRAIN.has(b.dataset.a)&&outdated()){keepTyped();render(true);toast('Something changed, so this page was updated first.');return}
   if(Object.hasOwn(A,b.dataset.a))Promise.resolve().then(()=>A[b.dataset.a](b)).catch(err=>{console.error(err);toast('That did not work. Nothing was lost.');render()});
 });
 document.addEventListener('input',e=>{
   const t=e.target,d=t.dataset;
+  if((d.p||d.c||t.id==='jt'||t.name==='mood'||t.name==='rpe')&&outdated()){
+    if(t.id==='jt'&&samePage()){const v=t.value;typed=()=>edit(curK(),l=>{l.journal={...l.journal,text:v}})}
+    keepTyped();render(true);toast('Something changed on another device, so this page was updated first.');return;
+  }
   if(d.p){
     const w=W(),k=curK(),[bi,ii]=d.s.split('.').map(Number),n=E.parseNum(t.value),ok=t.value.trim()===''||(n<=(d.p==='w'?(kg()?550:1200):3600)&&n>=0);
     t.setAttribute('aria-invalid',!ok);if(!ok)return;
@@ -743,7 +767,11 @@ document.addEventListener('input',e=>{
   else if(t.name==='unit')document.querySelectorAll('.un').forEach(x=>{x.textContent=t.value});
   else if(t.id==='q'){const q=t.value.toLowerCase();document.querySelectorAll('#ll details').forEach(x=>{x.hidden=!x.dataset.t.includes(q)})}
 });
-document.addEventListener('focusout',()=>{if(typed)flushTyping();setTimeout(()=>refreshView(),0)}); // what arrived while typing is drawn now
+document.addEventListener('focusout',()=>{if(typed)flushTyping();setTimeout(lateDraw,300)}); // what arrived while typing is drawn now
+// Never between a press and its release: the button would be replaced under the finger.
+let pressed=false;
+function lateDraw(){if(pressed)setTimeout(lateDraw,200);else refreshView()}
+addEventListener('pointerdown',()=>{pressed=true},true);for(const n of ['pointerup','pointercancel'])addEventListener(n,()=>{setTimeout(()=>{pressed=false},60)},true);
 document.addEventListener('change',e=>{
   const t=e.target;
   if(t.dataset.day){st().update('week-'+pad(W().n),w=>{w.days[t.dataset.day]=+t.value});toast('Moved to '+DAYL[t.value]+'.')}

@@ -51,8 +51,8 @@ const CHECK={
   },
   log(d,id,all){
     // The plan may be gone (undone on another device): then the log stands alone and is kept.
-    const w=all['week-'+String(d.n).padStart(3,'0')],s=w?.kind==='week'?w.sessions[d.k]:null;
-    need(int(d.n,1,99999)&&int(d.k,0,3)&&`log-${String(d.n).padStart(3,'0')}-${d.k}`===id,id+' has the wrong number');
+    const w=all['week-'+String(d.n).padStart(3,'0')],s=w?.kind==='week'&&!id.startsWith('log-old-')&&(d.born==null||w.born==null||d.born===w.born)?w.sessions[d.k]:null;
+    need(int(d.n,1,99999)&&int(d.k,0,3)&&(id.startsWith('log-old-')||`log-${String(d.n).padStart(3,'0')}-${d.k}`===id),id+' has the wrong number');
     need(d.date===undefined||date(d.date),id+' has no valid date');
     const at=k=>/^\d{1,2}\.\d{1,2}$/.test(k)&&(!s||d.rx?.[k]||s.blocks[k.split('.')[0]]?.items?.[k.split('.')[1]]!==undefined);
     need(d.sets===undefined||obj(d.sets),id+' is damaged');
@@ -64,7 +64,7 @@ const CHECK={
   },
   std(d,id){need(Object.hasOwn(std,d.id)&&num(d.raw,0,6000)&&num(d.one,0,6000)&&date(d.date),id+' is not valid')}
 };
-const ID={profile:/^profile$/,mob:/^mob$/,cycle:/^cycle-\d+$/,week:/^week-\d{3,}$/,log:/^log-\d{3,}-\d$/,std:/^std-[\w-]+$/};
+const ID={profile:/^profile$/,mob:/^mob$/,cycle:/^cycle-\d+$/,week:/^week-\d{3,}$/,log:/^log-(\d{3,}-\d|old-[\w-]+)$/,std:/^std-[\w-]+$/};
 function checkBackup(raw){
   try{
     need(raw.length<30e6,'the file is too large');
