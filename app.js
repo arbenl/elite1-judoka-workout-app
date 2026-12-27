@@ -20,7 +20,7 @@ let canStore=true;
 const ls=(()=>{try{localStorage.setItem('judo:t','1');localStorage.removeItem('judo:t');return localStorage}catch{canStore=false;return {getItem:()=>null,setItem(){throw new Error('blocked')},removeItem(){}}}})();
 const lget=k=>{try{return JSON.parse(ls.getItem(k))}catch{return null}},lset=(k,v)=>{try{if(v==null)ls.removeItem(k);else ls.setItem(k,JSON.stringify(v))}catch{}};
 const device=lget('judo2:device')||Math.random().toString(36).slice(2,10);lset('judo2:device',device);
-let sand=null,sample=null,dl=null,phase='wait',laterAdopt=false,sandDraft=null;
+let mode=0,sand=null,sample=null,dl=null,phase='wait',laterAdopt=false,sandDraft=null;
 const real=STORE.createStore({ls,device,onChange:()=>{if(!sand)refreshView()},onNote:t=>toast(t)});
 const memory=()=>{const m={};return {getItem:k=>k in m?m[k]:null,setItem(k,v){m[k]=String(v)},removeItem(k){delete m[k]}}};
 const st=()=>sand||real,D=()=>st().docs;
@@ -63,7 +63,7 @@ const doneN=w=>logsOf(w).filter(l=>l?.done).length,due=w=>doneN(w)===w.sessions.
 const coachOn=()=>{const p=prof();return !!sample&&(p.coach===true||(p.coach===undefined&&!p.made))};
 const testDates=(not)=>weeks().flatMap(w=>w.sessions.map((s,k)=>{const l=L(w,k);return s.test&&l?.tests&&lid(w.n,k)!==not?l.tdate||l.date:null})).filter(Boolean);
 // The session as it may be done today. changed: the stored one breaks a present safety rule.
-const safe=(w,k)=>L(w,k)?.done?{s:w.sessions[k],changed:false}:E.safeSession(w.sessions[k],P(),w.pain||[]);
+const safe=(w,k)=>L(w,k)?.done?{s:w.sessions[k],changed:false}:E.safeSession(w.sessions[k],P(),w.pain||[],w.sessions[k].test?E.liftWeeks(pairs()):{});
 const realDone=w=>w.sessions.filter((s,k)=>!s.rest&&E.isDone(s,L(w,k))).length;
 const testWait=(w,k)=>w.sessions[k].test?E.testWait(today(),testDates(lid(w.n,k))):null;
 
@@ -104,8 +104,8 @@ function firstWeek(days){
 }
 // Best training sets raise the numbers the plan works from. They never make a lift "tested".
 function absorb(p,list,full){
-  const got=[];
-  for(const w of list){const b=E.readLogs(w,logsOf(w)).best;for(const id in b)if((full||!E.HEAVY.includes(id))&&b[id]>p.v[id]*1.005){p.v[id]=b[id];if(E.HEAVY.includes(id))(p.trained=p.trained||{})[id]=b[id];if(!got.includes(id))got.push(id)}}
+  const got=[],un=P().un;
+  for(const w of list){const b=E.readLogs(w,logsOf(w)).best;for(const id in b)if((full||!E.HEAVY.includes(id))&&b[id]>p.v[id]*1.005){p.v[id]=b[id];if(E.HEAVY.includes(id)){p.trained={...p.trained,[id]:b[id]};if(!un[id])p.tested={...p.tested,[id]:1}}if(!got.includes(id))got.push(id)}}
   return got;
 }
 // Where training stands. A recovery test week, made after version 1 dropped tests, remembers the
@@ -118,12 +118,12 @@ function plan(sv,adj,cycleReply,limit){ // works everything out without saving; 
   const left=sv.skipTests||recovery?[]:E.testsLeft(prev,logsOf(prev)),ready=E.testReady(pairs(),sv),more=owed.length>0&&ready.ok;
   const slot=more?{test:true}:E.slotFor(prev,cur,{hold:adj.hold,ready:ready.ok,left});
   const mine=weeks().filter(w=>w.cycle===cur.n),full=!!slot.cycleEnd&&!mine.some(w=>w.test&&!w.resume),got=absorb(raw,full?mine:[last],full);
-  if(full)for(const k in prev.lift)if(prev.lift[k]<1&&!got.includes(k)){raw.v[k]*=prev.lift[k];if(raw.trained?.[k])raw.trained[k]=raw.v[k]}
-  const p=E.view(raw,all('std')),known=E.liftWeeks(pairs()),lv=mob().lv,lastTest=testDates().sort().pop(),from=lastTest?Math.max(0,2-gap(lastTest,nextStart())):0,days=sv.days;
+  if(full)for(const k in prev.lift)if(prev.lift[k]<1&&!got.includes(k)){raw.v[k]*=prev.lift[k];if(raw.trained?.[k])raw.trained[k]=raw.v[k];if(E.HEAVY.includes(k)&&!P().un[k])raw.tested={...raw.tested,[k]:1}}
+  const p=E.view(raw,all('std')),known=E.liftWeeks(pairs()),lv=mob().lv,lastTest=testDates().sort((a,b)=>a.localeCompare(b)).pop(),of=last.owed?.of??last.of,run=weeks().filter(w=>w.test&&(owed.length?w.n===of||w.of===of:w.cycle===prev.cycle&&!w.resume)),had=[...new Set(run.flatMap(w=>logsOf(w).flatMap(l=>Object.keys(l?.tests||{}))))],from=lastTest?Math.max(0,2-gap(lastTest,nextStart())):0,days=sv.days;
   let c=null,w;
   if(more){
-    w=E.makeWeek({p,cycle:cur,n:last.n+1,b:prev.b,wk:prev.wk,ph:prev.ph,test:true,left:owed,days,from,known,lv});
-    w.of=last.owed?.of??last.of;
+    w=E.makeWeek({p,cycle:cur,n:last.n+1,b:prev.b,wk:prev.wk,ph:prev.ph,test:true,left:owed,days,from,known,had,lv});
+    w.of=of;
     w.resume={cycle:prev.cycle,b:prev.b,wk:prev.wk,ph:prev.ph,vol:prev.vol||0,lift:prev.lift||{}};
   }else if(slot.cycleEnd){
     const ws=weeks(),lt=ws.map(x=>x.test).lastIndexOf(true),since=lt<0?ws.length:ws.length-1-lt;
@@ -131,8 +131,8 @@ function plan(sv,adj,cycleReply,limit){ // works everything out without saving; 
     c=E.writeCycle({p,past:cycles(),n:cur.n+1,len:cur.blocks[0].len,weeksSinceTest:since});
     if(cycleReply)c=E.clampCycle(cycleReply,c,since,E.rankGaps(p,cycles()),open);
     w=open(c);
-  }else w=E.advance({prev:{...prev,n:last.n},cycle:cur,adj:{...adj,days},p,lv,ready:ready.ok,left,known,from});
-  if(owed.length&&!more)w.owed={left:owed,of:last.owed?.of??last.of};
+  }else w=E.advance({prev:{...prev,n:last.n},cycle:cur,adj:{...adj,days},p,lv,ready:ready.ok,left,known,from,had});
+  if(owed.length&&!more)w.owed={left:owed,of};
   let harder=false;
   if(limit&&!w.test){E.easeTo(w,limit,p,adj.pain);harder=!E.noHarder(w,limit)}
   return {raw,p,c,w,got,slot,ready,harder,bad:E.validate(w,p,adj.pain)};
@@ -140,7 +140,7 @@ function plan(sv,adj,cycleReply,limit){ // works everything out without saving; 
 function commit(r,sv,adj,rules){
   const before=prof(),ids=[];
   for(const id of r.got){const d=`std-${id}-${Date.now()}`;ids.push(d);save(d,{kind:'std',id,raw:E.shown(id,r.raw),one:r.raw.v[id],date:today(),src:'training'})}
-  const undo={v:before.v,est:before.est||{},bw:before.bw,trained:before.trained||{},std:ids};
+  const undo={v:before.v,est:before.est||{},bw:before.bw,trained:before.trained||{},tested:before.tested||{},std:ids};
   if(sv.skipTests)save('week-'+pad(W().n),{...W(),skipped:true});
   save('profile',r.raw);
   if(r.c){save('cycle-'+r.c.n,r.c);undo.cycle=r.c.n}
@@ -177,7 +177,7 @@ async function ask(prompt){const ac=new AbortController,t=setTimeout(()=>ac.abor
 // still in front of the person when it arrives.
 let op=null;
 // Everything the answer was built on: the week, its logs, the numbers, the consent, the cycle.
-const basis=()=>{const w=W();return canon([w,w&&logsOf(w),prof(),w&&cyc(w.cycle),all('std').length])};
+const basis=()=>{const w=W();return canon([mode,w,w&&logsOf(w),prof(),w&&cyc(w.cycle),all('std')])};
 const opLive=o=>op===o&&st()===o.store&&o.store.gen===o.gen&&basis()===o.print;
 async function submit(sv){
   if(op&&opLive(op))return;
@@ -205,13 +205,13 @@ async function submit(sv){
 }
 function useRules(){ // back to the rules' version of a week Claude eased, while nothing is logged
   const w=W(),sv=w.survey,rules=w.rules,u=w.undo;
-  st().save('profile',{...prof(),v:u.v,est:u.est,trained:u.trained||{}});
+  st().save('profile',{...prof(),v:u.v,est:u.est,trained:u.trained||{},tested:u.tested||{}});
   st().remove('week-'+pad(w.n));if(u.cycle)st().remove('cycle-'+u.cycle);u.std.forEach(i=>st().remove(i));
   commit(plan(sv,rules),sv,rules);render();
 }
 function undoWeek(){
   const w=W(),u=w.undo;
-  st().save('profile',{...prof(),v:u.v,est:u.est,trained:u.trained||{},bw:u.bw});
+  st().save('profile',{...prof(),v:u.v,est:u.est,trained:u.trained||{},tested:u.tested||{},bw:u.bw});
   st().remove('week-'+pad(w.n));if(u.cycle)st().remove('cycle-'+u.cycle);u.std.forEach(i=>st().remove(i));
   draft(w.survey?{...w.survey,bw:null}:null);
 }
@@ -220,7 +220,9 @@ const clean=w=>!logsOf(w).some(Boolean);
 function makeSafe(k){
   const w=cp(W()),n=safe(w,k);if(!n.changed)return;
   const old=w.sessions[k];w.sessions[k]=n.s;
+  const moved=canon(old.blocks.map(b=>b.kind+b.items?.length))!==canon(n.s.blocks.map(b=>b.kind+b.items?.length));
   if(L(w,k))edit(k,l=>{
+    if(moved)for(const r of l.replaced||[])delete r.block; // an undo would land in the wrong place
     for(const key of Object.keys(l.sets)){
       const [bi,ii]=key.split('.').map(Number),b=n.s.blocks[bi],same=b?.items?.[ii]&&old.blocks[bi]?.label===b.label&&E.rxSame(l.rx?.[key],E.rxOf(b,ii));
       if(same)continue;
@@ -400,7 +402,7 @@ function lastDone(id,w,k){
     if(x.n===w.n&&j===k)continue;
     const l=L(x,j);if(!l)continue;
     const z=doneSets({s:x.sessions[j],l}).filter(q=>q.sure&&q.id===id).flatMap(q=>q.sets);
-    if(z.length)return 'Last time '+setTxt(z.reduce((a,c)=>E.e1(+c.w||1,+c.r)>E.e1(+a.w||1,+a.r)?c:a),X[id])+'.';
+    if(z.length)return 'Last time '+setTxt(z.reduce((a,c)=>E.e1(+c.w||1,+c.r)>E.e1(+a.w||1,+a.r)?c:a,z[0]),X[id])+'.';
   }
   return '';
 }
@@ -437,7 +439,7 @@ function block(w,k,bi){
     return `<div class="rnd"><h4>Round ${j+1} of ${n}</h4>${b.items.map((_,ii)=>row(j,ii)).join('')}</div>`;
   }).join('');
   return `<section class="blk ${isFocus(b)?'main':''}">${isFocus(b)?'<span class="pill">Focus</span>':''}<header><h2 style="margin:0;${isFocus(b)?'font-size:1.75rem':''}">${title(b)}</h2>${min}</header><small>${kind}, rest ${mmss(b.rest)}${b.ramp?', after 3 lighter ramp-up sets':''}${b.eased?', eased for soreness':''}</small>
-  ${b.items.map((it,ii)=>{const x=X[it.id];return `<div class="ex"><span>${tag(ii)}</span><div><b>${esc(x.n)}</b><br><small>${amount(it)}${x.t!=='sec'&&x.unit!=='m'?' reps':''}${x.side?' each side':''}${it.load?`, ${shownLoad(it)}${x.per?' '+x.per:''}`:''}${it.main?` (${Math.round(it.pct*100*toLb(+target(it.load))/it.load)}% of 1RM)`:''}</small></div><button data-a="swap" data-b="${bi}" data-i="${ii}" aria-label="Swap ${esc(x.n)}">Swap</button><p>${it.find?'Not tested yet: find a comfortable weight. ':''}${x.c} ${esc(lastDone(it.id,w,k))}</p></div>`}).join('')}
+  ${b.items.map((it,ii)=>{const x=X[it.id];return `<div class="ex"><span>${tag(ii)}</span><div><b>${esc(x.n)}</b><br><small>${amount(it)}${x.t!=='sec'&&x.unit!=='m'?' reps':''}${x.side?' each side':''}${it.load?`, ${shownLoad(it)}${x.per?' '+x.per:''}`:''}${it.main?` (${Math.round(100*toLb(+target(it.load))/(P().v[x.ref]*x.k))}% of 1RM)`:''}</small></div><button data-a="swap" data-b="${bi}" data-i="${ii}" aria-label="Swap ${esc(x.n)}">Swap</button><p>${it.find?'Not tested yet: find a comfortable weight. ':''}${x.c} ${esc(lastDone(it.id,w,k))}</p></div>`}).join('')}
   ${un.length?un.map(z=>unsure({w,k},z)).join(''):`${roundsHtml}<div class="row"><button class="link" data-a="add" data-b="${bi}">Add a round</button>${swapped?`<button class="link" data-a="unswap" data-b="${bi}">Undo swap</button>`:''}</div>`}</section>`;
 }
 function cockpit(){
@@ -589,7 +591,8 @@ const A={
       delete l.sets[r.key];if(l.rx)delete l.rx[r.key];
       if(r.sets.length){l.sets[r.key]=r.sets;if(r.rx)(l.rx=l.rx||{})[r.key]=r.rx}
     }));
-    quietly(()=>save('week-'+pad(w.n),w));swapDraft();redraw(bi);toast('Swap undone.');
+    quietly(()=>save('week-'+pad(w.n),w));swapDraft();
+    if(safe(W(),k).changed){makeSafe(k);render(true);toast('Swap undone, with loads for your present numbers.')}else{redraw(bi);toast('Swap undone.')}
   },
   confirm(b){const {n,k,s}=b.dataset,w=weeks().find(x=>x.n===+n),[bi,ii]=s.split('.').map(Number);edit(+k,l=>{(l.rx=l.rx||{})[s]=E.rxOf(w.sessions[k].blocks[bi],ii)},w);render(true)},
   setAside(b){const {n,k,s}=b.dataset,w=weeks().find(x=>x.n===+n);edit(+k,l=>{(l.replaced=l.replaced||[]).push({key:s,rx:l.rx?.[s]||null,sets:l.sets[s],at:Date.now()});delete l.sets[s];if(l.rx)delete l.rx[s]},w);render(true)},
@@ -641,10 +644,10 @@ const A={
   },
   sandOn(){
     flushTyping();const p=cp(prof()),m=cp(mob());
-    real.bump();sand=STORE.createStore({ls:memory(),device:'practice'});sand.identity('local');sand.status='local';sandDraft=null;swapDraft();stopT();
+    mode++;sand=STORE.createStore({ls:memory(),device:'practice'});sand.identity('local');sand.status='local';sandDraft=null;swapDraft();stopT();
     sand.save('profile',p);sand.save('mob',m);firstWeek([0,1,3,5]);go('today');render();
   },
-  sandOff(){sand=null;real.bump();sandDraft=null;swapDraft();stopT();go('today');render()}
+  sandOff(){sand=null;mode++;sandDraft=null;swapDraft();stopT();go('today');render()}
 };
 let pendingRestore=null;
 async function restoreNow(r){
@@ -747,7 +750,7 @@ const FORMS={
     for(const s of S){
       const el=$('#p-'+s.id),t=el.value.trim(),same=t===el.defaultValue;
       if(same&&old)continue;
-      if(!t){if(p.v[s.id]==null||old){if(!old){p.v[s.id]=LIB.GUESS[s.id]?LIB.GUESS[s.id]*p.bw:abs[s.id]}p.est[s.id]=1}continue}
+      if(!t){if(p.v[s.id]==null||old){if(!old){p.v[s.id]=LIB.GUESS[s.id]?LIB.GUESS[s.id]*p.bw:abs[s.id]}p.est[s.id]=1;if(p.tested)delete p.tested[s.id]}continue}
       let v=s.kind==='sec'&&t.includes(':')?parse(s.id,t):E.parseNum(t,s.kind==='m');
       if(s.kind==='load'&&(unit==='kg'))v*=KG;
       if(!E.inRange(s.id,v)){err(`${s.n}: ${s.kind==='load'?`enter a weight in ${unit}, for example ${unit==='kg'?'82,5':'185'}.`:BADNUM(s)}`,el);return}
@@ -758,7 +761,7 @@ const FORMS={
     p.coach=$('#p-coach').checked;
     save('profile',p);
     for(const id of news)save(`std-${id}-${Date.now()}`,{kind:'std',id,raw:E.shown(id,p),one:p.v[id],date:today(),src:'manual'});
-    toast(st().localOk||real.status==='ok'?'Saved.':'Not saved: this browser has no room or blocks storage.');go(S.some(s=>E.implausible(s.id,p))?'standards':'today');render();
+    toast(st().localOk?'Saved.':real.status==='ok'?'Sending to your account…':'Not saved: this browser has no room or blocks storage.');go(S.some(s=>E.implausible(s.id,p))?'standards':'today');render();
   }
 };
 document.addEventListener('submit',e=>{e.preventDefault();const f=FORMS[e.target.id];if(f)f(e.target)});

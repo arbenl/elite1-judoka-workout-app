@@ -217,6 +217,19 @@ T('tests that version 1 dropped are all offered again, and the cycle goes on aft
   A.fail('never went back to training');
 });
 
+T('after practice the account is still followed, consent included, and saves finish',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE},coach:true});await go('session-0');await p.fill('#jt','before practice');await go('profile');await p.click('[data-a=sandOn]');await p.click('[data-a=sandOff]');await settle(1300);
+  A.equal((await main())['log-001-0'].journal.text,'before practice');A.match(await p.textContent('#saved'),/^Saved$/);
+  await p.evaluate(()=>{const m=window.mainDocs();m.profile={...m.profile,coach:false};window.db.emit()});await p.waitForTimeout(200);
+  await go('check-in');await checkIn(p);await p.waitForSelector('h1:has-text("Week 2")');A.equal(await p.evaluate(()=>window.prompts.length),0);A.deepEqual(errors,[]);await c.close();
+});
+
+T('undoing a swap after the maximum was corrected gives the present load',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');const i=(await main())['week-001'].sessions[0].blocks.findIndex(b=>b.items.some(x=>x.main));
+  await p.click(`[data-a=swap][data-b="${i}"][data-i="0"]`);await p.click('#dlg [data-id=fs]');await go('profile');await p.fill('#p-bs','220');await p.click('#fp .go');await go('session-0');A.match(await p.textContent('main'),/brought up to date/);await p.click('[data-a=makeSafe]');
+  await p.click(`#b${i} [data-a=unswap]`);await p.waitForTimeout(100);await settle();const x=(await main())['week-001'].sessions[0].blocks.flatMap(b=>b.items||[]).find(q=>q.id==='bs');A.ok(x.load<=175,x.load);A.doesNotMatch(await p.textContent('main'),/230 lb/);A.deepEqual(errors,[]);await c.close();
+});
+
 for(const [name,size,scheme] of [['320 px light',{width:320,height:640},'light'],['390 px dark',{width:390,height:844},'dark'],['430 px light',{width:430,height:932},'light'],['desktop dark',{width:1200,height:800},'dark']])T(`layout, ${name}`,async()=>{
   const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE},size,scheme}),bad=[];
   for(const big of [false,true]){

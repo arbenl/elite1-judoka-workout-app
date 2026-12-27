@@ -141,7 +141,8 @@ function createStore(o){
   }
   function note(entry){
     const key=hash(canon([entry.of,entry.why,entry.data]));
-    if(!S.recovered.some(r=>r.key===key))S.recovered.push({key,at:now(),...entry});
+    if(S.recovered.some(r=>r.key===key))return null; // this copy exists already
+    S.recovered.push({key,at:now(),...entry});
     return key;
   }
   // The copy must be on the device before the value it saves is given up anywhere else.
@@ -198,7 +199,7 @@ function createStore(o){
     }
     return m;
   }
-  const bucket=id=>parseInt(hash(id),36)%1000;
+  const bucket=id=>Number.parseInt(hash(id),36)%1000;
   const cpId=(id,dev)=>`cp-${id}-${dev}`;
   const packed=m=>Object.entries(m).map(([p,e])=>({p,...e}));
   const checkpoint=(id,m)=>clone({kind:'cp',of:id,dev:o.device,s:bucket(id),e:packed(m)});
@@ -217,6 +218,13 @@ function createStore(o){
       for(const d of others.docs)take(d,true);
       const before=known(Object.values(seenCps[id]||{})),numbered={};
       for(const k in sent)numbered[k]={...sent[k],at:Math.max(sent[k].at,(before[k]?.at||0)+1)};
+      // A confirmed value that this device's edit never saw, and that the account lost meanwhile,
+      // gets its copy before any checkpoint moves on.
+      const first=await main.doc(id).get();
+      if(!alive())return;
+      const now0=flatten(first.exists?first.data():null),unseen=k=>before[k]&&before[k].now!==null&&!NOISE.has(k)&&before[k].now!==sent[k].now&&!same(now0,k,before[k].now)&&before[k].now!==sent[k].was&&!(sent[k].old||[]).includes(hashOf(before[k].now));
+      const risk=Object.keys(sent).filter(unseen);
+      if(risk.length){const kept={...now0};for(const k of risk)setField(kept,k,before[k].now);noteFirst([{of:id,why:'Replaced by another device or an earlier app version',data:unflatten(kept)}])}
       const m=mark(id,numbered);
       await side.doc(cpId(id,o.device)).set(checkpoint(id,m));
       if(!alive())return;
@@ -346,8 +354,8 @@ function createStore(o){
   // A set of an exercise that is no longer at that position is settled once a copy of it exists.
   const settledOrphan=(id,p,flat,e)=>orphan(p,flat)&&(e.now===null||e.aside||archived(flat,p,e.now));
   const archived=(flat,p,v)=>{ // already kept inside the log by the swap itself
-    const [,key,tag]=p.split(SEP);
-    return JSON.parse(flat.replaced||'[]').some(q=>q.key===key&&q.rx&&hash(canon(q.rx))===tag&&(q.sets||[]).some(z=>canon(z)===v));
+    const [,key,tag,round]=p.split(SEP); // the same round, so two equal sets are not taken for one
+    return JSON.parse(flat.replaced||'[]').some(q=>q.key===key&&q.rx&&hash(canon(q.rx))===tag&&q.sets?.[+round]&&canon(q.sets[+round])===v);
   };
   // Sets that lost their place, as a small log of their own.
   function setAsideLog(theirs,list){
@@ -437,7 +445,7 @@ function createStore(o){
     let olderRun=false;
     const older=async()=>{ // more than one page of a kind: read the rest once
       if(olderRun)return;olderRun=true;
-      try{const r=await readAll(main);if(alive()){for(const id in r.docs)if(remote[id]===undefined)arrive(id,r.docs[id]);persist();changed()}}catch{olderRun=false}
+      try{const r=await readAll(main);if(alive()){for(const id in r.docs)if(remote[id]===undefined)arrive(id,r.docs[id]);persist();changed()}}catch{olderRun=false /* read again with the next change */}
     };
     stops=[doc('profile'),doc('mob'),kind('cycle','n'),kind('week','n'),kind('std','date'),kind('log','n'),kind('gone','kind'),
       side.where('kind','==','cp').limit(PAGE).onSnapshot(q=>{
@@ -477,13 +485,13 @@ function createStore(o){
     const gen=S.gen,present=await exportAll();
     if(gen!==S.gen)throw fault('moved');
     if(!present.complete)throw fault('incomplete');
-    note({of:'*',why:'Everything as it was before a restore',data:present.docs});
-    if(!write(K().rec,S.recovered)){S.recovered.pop();throw fault('full')}
+    const added=note({of:'*',why:'Everything as it was before a restore',data:present.docs}),undoCopy=()=>{if(added)S.recovered=S.recovered.filter(x=>x.key!==added)};
+    if(!write(K().rec,S.recovered)){undoCopy();throw fault('full')}
     const st={docs:clone(newDocs),gone:Object.keys(present.docs).filter(i=>!newDocs[i])},was=clone([S.docs,open]);
-    if(!write(K().stage,st)){forget(S.recovered.at(-1).key);throw fault('full')}
+    if(!write(K().stage,st)){undoCopy();persist();throw fault('full')}
     if(applyStage(st))return;
     [S.docs,open]=was; // no room for the result: everything stays as it was
-    dropStage();S.recovered.pop();persist();changed();
+    dropStage();undoCopy();persist();changed();
     throw fault('full');
   }
   const dropStage=()=>{try{o.ls.removeItem(K().stage)}catch{}delete raw[K().stage]};
@@ -499,7 +507,7 @@ function createStore(o){
   function forget(key){refresh();S.recovered=S.recovered.filter(r=>r.key!==key);persist();changed()}
 
   return Object.assign(S,{
-    save,update,remove,identity,connect,refresh,exportAll,restore,forget,note:e=>{noteFirst([e]);persist();changed()},bump:()=>{S.gen++},
+    save,update,remove,identity,connect,refresh,exportAll,restore,forget,note:e=>{noteFirst([e]);persist();changed()},
     pending:()=>Object.keys(open).filter(hasOpen).length,
     peek:id=>{try{return JSON.parse(o.ls.getItem('judo:'+id))?.docs||null}catch{return null}},
     clearLocal:id=>{try{for(const k of ['judo:'+id,...['open','cp','rec','stage'].map(x=>`judo2:${id}:${x}`)])o.ls.removeItem(k)}catch{}},

@@ -204,3 +204,23 @@ test('a restore without room changes nothing and never comes back later',async()
   ls.quota=Infinity;a.s.update('log-1',d=>{d.journal.text='newer'});A.equal(a.s.label(),'Saved on this device');
   const b=device(db,{ls,id:'local',connect:false});A.equal(b.s.docs['log-1'].journal.text,'newer');A.equal(b.s.docs.mob,undefined);A.equal(b.s.recovered.length,0);
 });
+
+/* ---------- cases from the second review ---------- */
+test('an identical second set is not taken for the archived first one',async()=>{
+  const db=new Fake,one=log({rx:{'2.0':rx('bs')},sets:{'2.0':[{w:200,r:5,d:1}]}});const a=device(db);await settle();a.s.save('log-1',one);const b=device(db);await settle(200);b.c.offline=true;
+  a.s.update('log-1',d=>{d.replaced=[{key:'2.0',rx:d.rx['2.0'],sets:d.sets['2.0']}];delete d.sets['2.0'];delete d.rx['2.0']});await settle(200);
+  b.s.update('log-1',d=>{d.sets['2.0'].push({w:200,r:5,d:1})});await settle(20);b.c.back();b.s.retry();await settle(600);
+  const hit=[...a.s.recovered,...b.s.recovered].filter(r=>r.part);A.ok(hit.length);A.equal(hit[0].data.sets['2.0'].length,1);A.equal(hit[0].data.rx['2.0'].id,'bs');
+});
+test('editing while a recovery is stuck does not destroy the confirmed value',async()=>{
+  const db=new Fake,ls=new FakeLs;main(db)['log-1']=log({journal:{text:'x'}});const a=device(db,{ls});await settle();
+  a.s.update('log-1',d=>{d.journal.text='confirmed'});await settle(200);const used=()=>Object.values(ls.m).reduce((n,v)=>n+v.length,0);
+  main(db)['log-1']=log({journal:{text:'v1 text '+'z'.repeat(300)}});ls.quota=used()+60;db.emit();await settle(200);
+  a.s.update('log-1',d=>{d.journal.text='edited on top'});await settle(300);A.ok(JSON.stringify(db.coll('rev')).includes('confirmed'));A.notEqual(a.s.label(),'Saved');
+  ls.quota=Infinity;a.s.retry();await settle(700);A.equal(main(db)['log-1'].journal.text,'edited on top');A.ok(a.s.recovered.some(r=>r.data.journal.text==='confirmed'));
+});
+test('a failed restore removes only its own safety copy',async()=>{
+  const db=new Fake,ls=new FakeLs,a=device(db,{ls,id:'local',connect:false});a.s.status='local';const A1={mob:{kind:'mob',lv:{hip:1},days:{}}},B1={mob:{kind:'mob',lv:{hip:2},days:{}}};
+  a.s.save('mob',A1.mob);await a.s.restore(B1);await a.s.restore(A1);const keys=a.s.recovered.map(r=>r.key).join();A.equal(a.s.recovered.length,2);
+  ls.quota=Object.values(ls.m).reduce((n,v)=>n+v.length,0)+200;await A.rejects(a.s.restore({mob:{kind:'mob',lv:{},days:{},t:'q'.repeat(3000)}}),{code:'full'});A.equal(a.s.recovered.map(r=>r.key).join(),keys);
+});

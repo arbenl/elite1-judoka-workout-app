@@ -197,11 +197,11 @@ function finalize(s,p){
 }
 // Sharp pain: nothing that loads the area stays, in any part of the session.
 function applyPain(s,pain,p,lift){
-  const cond=['run','bike','hill'].filter(m=>pain.every(a=>PAIN_COND[a].includes(m))),tracks=M.map(m=>m.id).filter(t=>pain.every(a=>PAIN_TRACK[a].includes(t)));
+  const cond=['run','bike','hill'].filter(m=>pain.every(a=>PAIN_COND[a].includes(m))),tracks=new Set(M.map(m=>m.id).filter(t=>pain.every(a=>PAIN_TRACK[a].includes(t))));
   s.blocks=s.blocks.filter(b=>{
     if(b.kind==='warm'){
       b.how='Five minutes of easy movement that does not touch the sore area. Stop if it hurts.';
-      b.drills=(b.drills||[]).filter(d=>tracks.includes(d.track));
+      b.drills=(b.drills||[]).filter(d=>tracks.has(d.track));
       return true;
     }
     if(b.kind==='test')return b.std==='cp'?cond.includes('run'):!banned(TEST_ITEM[b.std],pain);
@@ -263,14 +263,16 @@ function fit(s,pain=[]){
   if(gap>0&&track)s.blocks.push({label:'Mobility cool-down',kind:'warm',min:Math.max(3,Math.ceil(gap)),rounds:1,items:[],drills:[{track,level:s.blocks[0].drills?.find(d=>d.track===track)?.level||0}],how:'Slow nasal breathing. Stay in the long holds.'});
   s.min=Math.round(t());
 }
+// A maximum of this standard is reasonable now.
+const mayTest=(id,p,known={})=>!p.un?.[id]||(!['pc','sn'].includes(id)&&known[id]>=4);
 // Which of the four test sessions make sense: no maximum of a lift that was never tested,
 // unless it has been trained and logged for four weeks. The rest are listed in full.
-function testWeek(p,lv={},{which,known={}}={}){
+function testWeek(p,lv={},{which,known={},had=[]}={}){
   const how={bs:'Work up in triples: 50, 65, 75, 85, 92%, then two attempts. Log your best 3-rep weight.',bn:'Same ramp as the squat. Use a spotter. Log your best 3-rep weight.',dl:'Triples to 85%, then two attempts. Stop if your back rounds. Log your best 3-rep weight.',fs:'Singles from 80%, then three attempts. Log your best single.',pc:'Singles from 75%, up to four attempts.',sn:'Singles from 75%, up to four attempts. Two misses ends it.',vj:'Three jumps, full rest. Standing reach subtracted from the top touch.',bj:'Three jumps, start line to back heel.',pu:'One strict set from a dead hang.',gi:'One strict set, gi over the bar.',ps:'One set, chest to floor, no rest at the top.',pl:'Hold until the hips drop.',cp:'Rest 10 minutes first, then run 12 minutes on a measured route. If your legs are flat, run it on a separate day this week.'};
   const min={bs:18,bn:18,dl:18,fs:18,pc:17,sn:17,vj:6,bj:5,pu:5,gi:5,ps:5,pl:5,cp:23};
   return [['Jumps, back squat, pull-ups','Lower',['vj','bj','bs','pu']],['Snatch, front squat, push-ups','Lower',['sn','fs','ps']],['Clean, bench, judogi chin-ups','Power',['pc','bn','gi']],['Deadlift, plank, Cooper run','Engine',['dl','pl','cp']]].map(([name,tag,ids],i)=>{
     if(which&&!which.includes(i))return null;
-    ids=ids.filter(id=>!p.un?.[id]||(!['pc','sn'].includes(id)&&known[id]>=4));
+    ids=ids.filter(id=>!had.includes(id)&&mayTest(id,p,known));
     if(!ids.length)return null;
     const s={name,tag,test:true,blocks:[{label:'Warm-up',kind:'warm',min:7,rounds:1,items:[],drills:[{track:'hip',level:lv.hip||0},{track:'ankle',level:lv.ankle||0}],how:'Easy bike, then the first lift with an empty bar.'},...ids.map(id=>({label:std[id].n,kind:'test',rounds:1,items:[],std:id,min:min[id],how:how[id]}))]};
     fit(s);s.t=i;return s}).filter(Boolean);
@@ -344,7 +346,11 @@ function testReady(pairs,sv){
   return {ok:true};
 }
 // Test sessions of this max-out run that are still open.
-const testsLeft=(w,logs)=>w.test?[...w.sessions.filter((s,k)=>s.t!=null&&!isDone(s,logs[k])).map(s=>s.t),...(w.left||[])]:(w.left||[]);
+// Version 1 did not number its test sessions, so the number follows from what they test.
+const TEST_OF={vj:0,bj:0,bs:0,pu:0,sn:1,fs:1,ps:1,pc:2,bn:2,gi:2,dl:3,pl:3,cp:3};
+const testNo=s=>s.t??TEST_OF[s.blocks.find(b=>b.std)?.std];
+// A test session is finished when every standard in it has a result.
+const testsLeft=(w,logs)=>w.test?[...new Set([...w.sessions.filter((s,k)=>s.blocks.some(b=>b.std&&logs[k]?.tests?.[b.std]==null)).map(testNo),...(w.left||[])])]:(w.left||[]);
 function autoAdjust(sv,week,logs){
   const L=readLogs(week,logs), n=L.of||1, why=[], pain=(sv.pain||[]).filter(a=>AREAS.includes(a));
   let step=1,vol=week.vol||0,count=clamp(sv.days?.length||week.sessions.length,2,4),cond=0,ease=[],hold=false;const lift={};
@@ -400,11 +406,11 @@ function swapIn(s,bi,ii,to,p,lift){
 
 /* ---------- weeks and cycles ---------- */
 const cycleLen=c=>c.blocks.reduce((t,b)=>t+b.len,0);
-function makeWeek({p,cycle,n,b,wk,ph,vol=0,lift={},cond=0,count=4,ease=[],swaps=[],pain=[],lv,base=[],test=false,left=null,days=[0,2,4],from=0,known={}}){
+function makeWeek({p,cycle,n,b,wk,ph,vol=0,lift={},cond=0,count=4,ease=[],swaps=[],pain=[],lv,base=[],test=false,left=null,days=[0,2,4],from=0,known={},had=[]}){
   const w={kind:'week',n,cycle:cycle.n,b,wk,ph,vol,lift,cond,test};
   if(pain.length)w.pain=pain;
   if(test){
-    const all=testWeek(p,lv,{which:left||undefined,known}),on=spacedDays(days,from);
+    const all=testWeek(p,lv,{which:left||undefined,known,had}),on=spacedDays(days,from);
     w.sessions=all.slice(0,on.length);
     w.days=on.slice(0,w.sessions.length);
     if(all.length>on.length)w.left=all.slice(on.length).map(s=>s.t);
@@ -439,13 +445,13 @@ function slotFor(prev,cycle,{hold,ready=true,left=[]}={}){
   const s=nextSlot(prev,cycle);
   return s.test&&!ready?{b:prev.b,wk:prev.wk,defer:true}:s;
 }
-function advance({prev,cycle,adj,p,lv,ready=true,left=[],known,from}){
+function advance({prev,cycle,adj,p,lv,ready=true,left=[],known,from,had}){
   const slot=slotFor(prev,cycle,{hold:adj.hold,ready,left});if(slot.cycleEnd)return null;
   const lift={...prev.lift};for(const k in adj.lift)lift[k]=+clamp((lift[k]||1)*(1+adj.lift[k]),.7,1.1).toFixed(3);
   const len=cycle.blocks[slot.b].len;
   let ph=slot.newBlock?Math.max(0,(adj.step-1)*.5):clamp(prev.ph+adj.step,0,len);
   if(slot.defer)ph=Math.min(prev.ph,Math.max(0,len-2));
-  return makeWeek({p,cycle,n:prev.n+1,b:slot.b,wk:slot.wk,ph,vol:slot.defer?Math.min(0,adj.vol):adj.vol,lift,cond:adj.cond,count:adj.count,ease:adj.ease,swaps:adj.swaps,pain:adj.pain,lv,test:!!slot.test,left:slot.left||null,days:adj.days,from,known});
+  return makeWeek({p,cycle,n:prev.n+1,b:slot.b,wk:slot.wk,ph,vol:slot.defer?Math.min(0,adj.vol):adj.vol,lift,cond:adj.cond,count:adj.count,ease:adj.ease,swaps:adj.swaps,pain:adj.pain,lv,test:!!slot.test,left:slot.left||null,days:adj.days,from,known,had});
 }
 function rankGaps(p,past=[]){
   const recent=id=>{const k=[...past].reverse().findIndex(c=>c.focus.includes(id));return k===0?.45:k===1?.75:1};
@@ -520,10 +526,19 @@ function easeTo(w,limit,p,pain=[]){
   }
   return w;
 }
+function safeTest(s,p,pain,known){
+  const ok=s.blocks.filter(b=>!b.std||(mayTest(b.std,p,known)&&!validate({sessions:[{...s,blocks:[b]}]},p,pain).length));
+  if(ok.length===s.blocks.length)return {s,changed:false};
+  const t={...clone(s),t:testNo(s),blocks:clone(ok)};
+  if(!ok.some(b=>b.std)){t.rest=true;t.blocks=[{label:'Rest',kind:'warm',min:1,rounds:1,items:[],drills:[],how:'Nothing here can be tested safely now: the lift has no tested number yet, or the area hurts.'}]}
+  t.min=sessionMin(t);
+  return {s:t,changed:true,left:[]};
+}
 // A stored session, brought inside today's rules: earlier versions, backups and corrected
 // numbers can leave loads or exercises behind that would not be written now.
-function safeSession(s,p,pain=[]){
-  if(s.test||!validate({sessions:[s]},p,pain).length)return {s,changed:false};
+function safeSession(s,p,pain=[],known={}){
+  if(s.test)return safeTest(s,p,pain,known);
+  if(!validate({sessions:[s]},p,pain).length)return {s,changed:false};
   const t=clone(s);
   if(pain.length)applyPain(t,pain,p,{});
   for(const b of t.blocks){
@@ -545,5 +560,5 @@ function safeSession(s,p,pain=[]){
   finalize(t,p);fit(t,pain);
   return {s:t,changed:true,left:validate({sessions:[t]},p,pain)};
 }
-globalThis.ENG={easeTo,safeSession,worked,parseNum,inRange,implausible,view,capLoad,banned,allowed,swapOptions,swapIn,validate,finalize,spacedDays,testWait,rxOf,rxSame,evidence,isDone,strength,liftWeeks,testReady,testsLeft,slotFor,noHarder,AREAS,AREA_N,BLOCK,C,CAP,FLOOR,HEAVY,WORK,e1,fromOne,goal,shown,ratio,blockMin,sessionMin,build,testWeek,itemKey,readLogs,autoAdjust,clampAdj,swapItem,cycleLen,makeWeek,nextSlot,advance,rankGaps,writeCycle,finishCycle,clampCycle,fit};
+globalThis.ENG={testNo,mayTest,easeTo,safeSession,worked,parseNum,inRange,implausible,view,capLoad,banned,allowed,swapOptions,swapIn,validate,finalize,spacedDays,testWait,rxOf,rxSame,evidence,isDone,strength,liftWeeks,testReady,testsLeft,slotFor,noHarder,AREAS,AREA_N,BLOCK,C,CAP,FLOOR,HEAVY,WORK,e1,fromOne,goal,shown,ratio,blockMin,sessionMin,build,testWeek,itemKey,readLogs,autoAdjust,clampAdj,swapItem,cycleLen,makeWeek,nextSlot,advance,rankGaps,writeCycle,finishCycle,clampCycle,fit};
 }
