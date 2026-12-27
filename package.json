@@ -1,0 +1,12 @@
+{
+  "name": "elite-judoka-workout-app",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Judo strength and conditioning log. Plain files, no build step.",
+  "scripts": {
+    "test": "node --test --test-concurrency=2 tests/engine.test.js tests/store.test.js",
+    "test:browser": "node --test tests/browser.test.js",
+    "start": "npx --yes http-server -c-1 ."
+  },
+  "devDependencies": { "playwright": "1.63.0" }
+}

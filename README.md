@@ -1,1 +1,58 @@
-# elite1-judoka-workout-app
+# Elite judoka workout app
+
+A phone-first strength and conditioning log for judo. It writes 45 to 60 minute sessions, logs every set, keeps a journal, asks a short weekly check-in and adapts the next week. After each 8 to 12 week cycle it writes the next one from the weakest standards. It also has mobility ladders towards the lotus pose.
+
+**The plans are written by rules and, if the person allows it, eased by Claude. No qualified coach has reviewed them, and they are not medical advice.**
+
+## Files
+
+| File | What it does |
+|---|---|
+| `index.html`, `style.css` | Page and styling |
+| `library.js` | Standards, exercises, mobility levels, safety tables |
+| `engine.js` | Writes weeks and cycles, limits loads, reads logs. No page or storage code |
+| `store.js` | Saves on the device first, then in the person's private account documents |
+| `backup.js` | Checks a backup file completely before anything is replaced |
+| `app.js` | Screens and actions |
+| `tests/` | Tests, a stand-in database, and the untouched version 1 files in `tests/v1` |
+
+There is no build step. The published app is exactly `index.html`, `style.css`, `library.js`, `engine.js`, `store.js`, `backup.js` and `app.js`.
+
+## Run and test
+
+```bash
+npm start
+```
+
+```bash
+npm test
+```
+
+```bash
+npm install && npx playwright install chromium && npm run test:browser
+```
+
+## Safety rules the engine enforces
+
+- No load passes 97% of what the stored maximum allows for those reps. Olympic lifts stop at 93%.
+- A lift without a tested number starts at 60% of a bodyweight estimate, without Olympic lifts or maximal tests.
+- A week with less than half of its sets logged is repeated. Max-outs need 60% of the last four weeks, and no pain, high soreness or "too hard".
+- Test sessions keep a full rest day between them.
+- Sharp pain takes every exercise, drill, run or test that loads the area out of the week.
+- Claude can only make a week easier than the rules did, and the result is checked again.
+
+## Data
+
+- Weights are stored in pounds, also when kilos are shown.
+- With an account: `data/users/<id>/...`, readable only by that person. `data/users/<id>/lists/rev` holds the last confirmed value of every field, so an edit overwritten by an old device can be put back.
+- Without an account: only in that browser. Clearing the browser deletes it, so keep a backup.
+- If two devices change the same thing, one version stays and the other is kept under Settings, Recovered copies.
+- Claude reads the check-in, log and journal only if the person switched that on. It is off for new profiles.
+
+## Known limits
+
+- A version 1 page left open on another device can still overwrite an entry. Version 2 notices and repairs it, or keeps both.
+- Visitors from outside the owner's organization cannot save to an account.
+- The rest timer cannot ring when the phone is locked.
+
+How to release and go back: [ROLLBACK.md](ROLLBACK.md).
