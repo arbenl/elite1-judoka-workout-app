@@ -1,0 +1,444 @@
+// Storage: a local copy first, then the person's private documents in the account.
+//
+// Every edit is kept as a set of changed fields {path: {was, now, at}} until the account
+// holds it. Before the main document is written, the same changes go into this device's
+// own checkpoint for that document. Checkpoints are never pruned, so an edit that a
+// late or older writer overwrites can be recognised and put back.
+//
+// Keys: 'judo:<identity>' has the same shape as in version 1, so version 1 can read it.
+//       'judo2:<identity>:*' belongs to version 2 only, and version 1 never touches it.
+{
+const SEP='\u001f';
+const isObj=v=>v&&typeof v==='object'&&!Array.isArray(v);
+const canon=v=>JSON.stringify(v,(k,o)=>isObj(o)?Object.fromEntries(Object.entries(o).sort(([a],[b])=>a<b?-1:1)):o);
+const clone=v=>JSON.parse(JSON.stringify(v));
+const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return (h>>>0).toString(36)};
+const hashOf=s=>s==null?'-':hash(s)+s.length.toString(36);
+
+/* ---------- documents as independent fields ---------- */
+// A logged set belongs to the exercise and prescription it was done under, so its path
+// carries a fingerprint of that prescription: sets of different exercises never mix.
+function flatten(doc){
+  const out={};
+  const walk=(v,p)=>{
+    if(isObj(v)&&Object.keys(v).length)for(const k in v){if(v[k]!==undefined)walk(v[k],p.concat(k))}
+    else out[p.join(SEP)]=canon(v);
+  };
+  if(!doc)return out;
+  if(doc.kind!=='log'){walk(doc,[]);return out}
+  const {sets,rx,...rest}=doc;
+  walk(rest,[]);
+  for(const k in rx||{})out['rx'+SEP+k]=canon(rx[k]); // one prescription is one field
+  for(const k in sets||{}){
+    const tag=doc.rx?.[k]?hash(canon(doc.rx[k])):'0';
+    (sets[k]||[]).forEach((s,i)=>{if(s&&Object.keys(s).length)out[['sets',k,tag,i].join(SEP)]=canon(s)});
+  }
+  return out;
+}
+function unflatten(flat){
+  const doc={},keys=Object.keys(flat);
+  if(!keys.length)return null;
+  const put=(p,v)=>{let o=doc;p.slice(0,-1).forEach(k=>{if(!isObj(o[k]))o[k]={};o=o[k]});o[p.at(-1)]=v};
+  const isLog=flat.kind==='"log"',sets=[];
+  for(const key of keys.sort((a,b)=>a.length-b.length||(a<b?-1:1))){
+    const p=key.split(SEP),v=JSON.parse(flat[key]);
+    if(isLog&&p[0]==='sets'){sets.push([p,v]);continue}
+    if(isObj(v)&&!Object.keys(v).length&&keys.some(k=>k.startsWith(key+SEP)))continue;
+    put(p,v);
+  }
+  if(isLog){
+    doc.sets={};
+    for(const [p,v] of sets){
+      const tag=doc.rx?.[p[1]]?hash(canon(doc.rx[p[1]])):'0';
+      if(p[2]!==tag)continue;
+      const a=doc.sets[p[1]]=doc.sets[p[1]]||[];
+      while(a.length<+p[3])a.push({});
+      a[+p[3]]=v;
+    }
+  }
+  return doc;
+}
+// Fields that differ between two flat documents.
+function changes(a,b,at){
+  const c={};
+  for(const k of new Set([...Object.keys(a),...Object.keys(b)]))if(a[k]!==b[k])c[k]={was:a[k]??null,now:b[k]??null,at};
+  return c;
+}
+const NOISE=new Set(['t0','mins','date']); // when a session was opened is not worth a conflict
+const setField=(flat,k,v)=>{if(v==null)delete flat[k];else flat[k]=v};
+const same=(flat,k,v)=>(flat[k]??null)===(v??null);
+
+/* ---------- reading without silent gaps ---------- */
+const PAGE=1000,DAY0=Date.UTC(2000,0,1);
+const dayText=n=>new Date(DAY0+n*864e5).toISOString().slice(0,10);
+// Reads one kind in ranges; a full page is split and read again, never trusted.
+async function readRange(col,kind,field,lo,hi,key){
+  const q=await col.where('kind','==',kind).where(field,'>=',key(lo)).where(field,'<',key(hi)).limit(PAGE).get();
+  if(q.metadata?.fromCache)return {docs:[],complete:false};
+  if(q.docs.length<PAGE)return {docs:q.docs,complete:true};
+  if(hi-lo<=1)return {docs:q.docs,complete:false};
+  const mid=Math.floor((lo+hi)/2),a=await readRange(col,kind,field,lo,mid,key),b=await readRange(col,kind,field,mid,hi,key);
+  return {docs:a.docs.concat(b.docs),complete:a.complete&&b.complete};
+}
+const RANGES=[['cycle','n',0,100000,n=>n],['week','n',0,100000,n=>n],['log','n',0,100000,n=>n],['std','date',0,40000,dayText]];
+async function readAll(col){
+  const out={};let complete=true;
+  for(const r of RANGES){
+    const q=await readRange(col,...r);
+    complete=complete&&q.complete;
+    for(const d of q.docs)out[d.id]=d.data();
+  }
+  for(const id of ['profile','mob']){
+    const d=await col.doc(id).get();
+    if(d.metadata?.fromCache)complete=false;
+    if(d.exists)out[id]=d.data();
+  }
+  return {docs:clone(out),complete};
+}
+
+/* ---------- the store ---------- */
+// o: {ls, now, later, device, onChange, onNote}
+function createStore(o){
+  const now=o.now||Date.now,later=o.later||((f,ms)=>setTimeout(f,ms));
+  const S={id:null,docs:{},gen:0,status:'wait',localOk:true,recovered:[],ready:false};
+  let open={},marks={},remote={},col=null,cps=null,live=false,stops=[],raw={},busy=new Set,queued=new Set,loaded=new Set,suspects={},seenCps={};
+  const K=()=>({env:'judo:'+S.id,open:`judo2:${S.id}:open`,cp:`judo2:${S.id}:cp`,rec:`judo2:${S.id}:rec`,stage:`judo2:${S.id}:stage`});
+  const read=k=>{try{const s=o.ls.getItem(k);raw[k]=s;return s?JSON.parse(s):null}catch{return null}};
+  const write=(k,v)=>{const s=JSON.stringify(v);if(raw[k]===s)return true;try{o.ls.setItem(k,s);if(o.ls.getItem(k)!==s)return false;raw[k]=s;return true}catch{return false}};
+  const hasOpen=id=>!!open[id]&&Object.keys(open[id]).length>0;
+  const dirtyMap=()=>Object.fromEntries(Object.keys(open).filter(hasOpen).map(i=>[i,1]));
+  const changed=()=>o.onChange?.();
+
+  function persist(){
+    if(S.id==null)return false;
+    const k=K();
+    S.localOk=[write(k.open,open),write(k.cp,marks),write(k.rec,S.recovered),write(k.env,{docs:S.docs,dirty:S.id==='local'?{}:dirtyMap()})].every(Boolean);
+    return S.localOk;
+  }
+  // Another tab of this browser may have written since: start from what is stored.
+  function refresh(){
+    if(S.id==null)return;
+    const k=K();let same=true;
+    try{same=[k.env,k.open,k.cp,k.rec].every(x=>o.ls.getItem(x)===(raw[x]??null))}catch{return}
+    if(same||!S.localOk)return;
+    load();
+  }
+  function load(){
+    const k=K(),env=read(k.env);
+    S.docs=env?.docs||{};open=read(k.open)||{};marks=read(k.cp)||{};S.recovered=read(k.rec)||[];
+    return env;
+  }
+  function identity(id){
+    stops.forEach(f=>f());stops=[];
+    S.id=id;S.gen++;col=cps=null;live=false;remote={};busy=new Set;queued=new Set;loaded=new Set;suspects={};seenCps={};raw={};
+    const env=load();S.ready=true;
+    // Unsent work left by version 1: it has no field history, so it is compared on arrival.
+    S.legacy=id==='local'?[]:Object.keys(env?.dirty||{}).filter(i=>!hasOpen(i)&&S.docs[i]);
+    const st=read(K().stage);
+    if(st)applyStage(st);
+  }
+  function note(entry){
+    const key=hash(canon([entry.of,entry.why,entry.data]));
+    if(S.recovered.some(r=>r.key===key))return;
+    S.recovered.push({key,at:now(),...entry});
+  }
+
+  /* ---- editing ---- */
+  function save(id,data){
+    refresh();
+    const before=flatten(S.docs[id]),after=flatten(data),c=changes(before,after,now());
+    if(!Object.keys(c).length)return;
+    S.docs[id]=clone(data);
+    if(S.id!=='local'){
+      const op=open[id]=open[id]||{};
+      for(const k in c){
+        const seen=marks[id]?.[k]?.at||0,at=Math.max(c[k].at,seen+1,(op[k]?.at||0)+1);
+        op[k]={was:op[k]?op[k].was:c[k].was,now:c[k].now,at,old:[...(op[k]?.old||[]),hashOf(c[k].was)].slice(-40)};
+      }
+    }
+    persist();
+    if(S.id!=='local')schedule(id,700);
+    changed();
+  }
+  const update=(id,fn)=>{refresh();const d=clone(S.docs[id]??null),r=fn(d);save(id,r===undefined?d:r)};
+  const remove=id=>save(id,{kind:'gone'});
+
+  /* ---- sending ---- */
+  const wait={},tries={};
+  const again=id=>{tries[id]=(tries[id]||0)+1;schedule(id,Math.min(300000,7500*2**tries[id]))}; // 15 s, then longer each time
+  function schedule(id,ms){
+    if(!col||!live)return;
+    const gen=S.gen;
+    clearTimeout(wait[id]);wait[id]=later(()=>{if(gen===S.gen)void push(id)},ms);
+  }
+  // The checkpoint this device keeps for one document: latest value and earlier known values per field.
+  function mark(id,ops){
+    const m=marks[id]=marks[id]||{};
+    for(const k in ops){
+      const e=ops[k],prev=m[k];
+      if(prev&&prev.at>e.at)continue;
+      const old=new Set([...(prev?.old||[]),...(prev?[hashOf(prev.now)]:[]),...(e.old||[]),hashOf(e.was)]);
+      old.delete(hashOf(e.now));
+      m[k]={now:e.now,at:e.at,old:[...old].slice(-60)};
+    }
+    return m;
+  }
+  const bucket=id=>parseInt(hash(id),36)%1000;
+  const cpId=(id,dev)=>`cp-${id}-${dev}`;
+  const packed=m=>Object.entries(m).map(([p,e])=>({p,...e}));
+  async function push(id){
+    if(!col||!live||!hasOpen(id))return;
+    if(busy.has(id)){queued.add(id);return}
+    // A week needs its cycle: send the cycle first.
+    const need=S.docs[id]?.kind==='week'?'cycle-'+S.docs[id].cycle:null;
+    if(need&&hasOpen(need)&&!busy.has(need)){await push(need);if(hasOpen(need)){schedule(id,3000);return}}
+    busy.add(id);
+    const gen=S.gen,main=col,side=cps,sent=clone(open[id]),alive=()=>gen===S.gen;
+    try{
+      const m=mark(id,sent);persist();
+      const cp={kind:'cp',of:id,dev:o.device,s:bucket(id),e:packed(m)};
+      await side.doc(cpId(id,o.device)).set(clone(cp));
+      if(!alive())return;
+      let ok=false;
+      for(let i=0;i<3&&!ok;i++){
+        const snap=await main.doc(id).get();
+        if(!alive())return;
+        const theirs=snap.exists?clone(snap.data()):null,flat=flatten(theirs),before=canon(flat);
+        applyOps(id,flat,sent,theirs);
+        const next=unflatten(flat);
+        if(canon(flat)!==before||!theirs)await main.doc(id).set(next);
+        if(!alive())return;
+        const back=await main.doc(id).get();
+        if(!alive())return;
+        const got=flatten(back.exists?back.data():null);
+        ok=Object.keys(sent).every(k=>same(got,k,sent[k].now)||orphan(k,got));
+        remote[id]=back.exists?clone(back.data()):null;
+      }
+      if(!ok)throw {code:'unavailable'};
+      refresh();
+      // Only what was sent is confirmed. Anything typed since stays open.
+      for(const k in sent)if(open[id]?.[k]?.at===sent[k].at)delete open[id][k];
+      if(open[id]&&!Object.keys(open[id]).length)delete open[id];
+      settle(id);
+      delete tries[id];
+      S.status='ok';
+    }catch(e){
+      if(!alive())return;
+      if(e?.code==='invalid_argument'){readOnly();return}
+      S.status='fail';
+      if(['not_granted','revoked','quota_exceeded'].includes(e?.code))o.onNote?.('Could not save to your account. It is kept on this device.');
+      else again(id);
+    }finally{
+      if(alive()){
+        busy.delete(id);
+        if(queued.delete(id)||(S.status==='ok'&&hasOpen(id)))schedule(id,200);
+        persist();changed();
+      }
+    }
+  }
+  // A set whose exercise is no longer the one at that position cannot be stored there.
+  const orphan=(k,flat)=>{
+    const p=k.split(SEP);
+    if(p[0]!=='sets'||p.length!==4)return false;
+    const rx=flat['rx'+SEP+p[1]];
+    return (rx?hash(rx):'0')!==p[2];
+  };
+  // Put local changes onto the account's version. If both changed one field, the local
+  // value is used and the account's whole version is kept as a recovered copy.
+  function applyOps(id,flat,ops,theirs){
+    let clash=false;
+    for(const k in ops){
+      const cur=flat[k]??null,e=ops[k];
+      if(cur===e.now)continue;
+      const known=cur===null||cur===e.was||(e.old||[]).includes(hashOf(cur));
+      if(!known&&!NOISE.has(k))clash=true;
+      setField(flat,k,e.now);
+    }
+    // Sets recorded under another prescription than the one that won.
+    for(const k of Object.keys(flat))if(orphan(k,flat)){if(!(k in ops)){clash=true}delete flat[k]}
+    if(clash&&theirs)note({of:id,why:'Changed on another device at the same time',data:theirs});
+  }
+  function readOnly(){ // may read but not write: a visitor. Everything stays on this device.
+    stops.forEach(f=>f());stops=[];
+    col=cps=null;live=false;S.status='local';busy.clear();
+    persist();changed();
+  }
+
+  /* ---- receiving ---- */
+  // The visible document is the account's version with this device's unsent changes on top.
+  function settle(id){
+    const theirs=remote[id];
+    if(theirs===undefined)return;
+    const flat=flatten(theirs);
+    if(hasOpen(id))applyOps(id,flat,open[id],theirs);
+    const next=unflatten(flat);
+    if(next)S.docs[id]=next;
+  }
+  function arrive(id,data){
+    remote[id]=clone(data);
+    if(S.legacy?.includes(id)){
+      S.legacy=S.legacy.filter(x=>x!==id);
+      const mine=S.docs[id],c=changes(flatten(data),flatten(mine),now());
+      for(const k in c)if(c[k].now===null)delete c[k]; // absent in the old copy is not a deletion
+      if(Object.keys(c).length){
+        note({of:id,why:'Changed on this device with the earlier app version',data:clone(data)});
+        open[id]=Object.fromEntries(Object.entries(c).map(([k,e])=>[k,{...e,old:[hashOf(e.was)]}]));
+        schedule(id,500);
+      }
+    }
+    settle(id);suspect(id);
+  }
+  // Everything any device has confirmed for a document, newest value per field.
+  function known(id,list){
+    const all={};
+    for(const m of list)for(const {p,...e} of m){
+      const a=all[p];
+      if(!a){all[p]={...e,old:[...e.old]};continue}
+      const [n,l]=e.at>a.at?[e,a]:[a,e];
+      all[p]={now:n.now,at:n.at,old:[...new Set([...n.old,...l.old,...(l.now===n.now?[]:[hashOf(l.now)])])].filter(h=>h!==hashOf(n.now))};
+    }
+    return all;
+  }
+  function suspect(id){
+    if(!cps||!live||hasOpen(id))return;
+    const flat=flatten(remote[id]),k=known(id,Object.values(seenCps[id]||{}));
+    if(!Object.keys(k).some(p=>!same(flat,p,k[p].now)&&!stale(p,flat)))return;
+    if(suspects[id])return;
+    const gen=S.gen;
+    suspects[id]=true;later(()=>{delete suspects[id];if(gen===S.gen)void repair(id)},400);
+  }
+  const stale=(p,flat)=>orphan(p,flat);
+  // A confirmed edit is missing from the account's version. Read both again, then restore
+  // it if the present value is an older known one, or keep both if it is something new.
+  async function repair(id){
+    if(!col||!live||hasOpen(id)||busy.has(id))return;
+    const gen=S.gen;
+    try{
+      const [d,q]=await Promise.all([col.doc(id).get(),cps.where('of','==',id).limit(PAGE).get()]);
+      if(gen!==S.gen||hasOpen(id))return;
+      remote[id]=d.exists?clone(d.data()):null;
+      const flat=flatten(remote[id]),lists=q.docs.map(x=>clone(x.data().e)),k=known(id,lists),fix={},lost={};
+      const moved=p=>{const [t,key]=p.split(SEP),q=['rx',key].join(SEP);return (t==='rx'||t==='sets')&&!!k[q]&&!same(flat,q,k[q].now)&&!k[q].old.includes(hashOf(flat[q]??null))};
+      for(const p in k){
+        if(same(flat,p,k[p].now))continue;
+        const cur=flat[p]??null;
+        if(k[p].old.includes(hashOf(cur))&&!moved(p))fix[p]={was:cur,now:k[p].now};
+        else lost[p]={cur,...k[p]};
+      }
+      if(Object.keys(lost).length){
+        const kept={...flat};for(const p in lost)setField(kept,p,lost[p].now);
+        note({of:id,why:'Replaced by another device or an earlier app version',data:unflatten(kept)});
+        const m=mark(id,Object.fromEntries(Object.entries(lost).map(([p,e])=>[p,{was:e.now,now:e.cur,at:Math.max(now(),e.at+1),old:e.old}])));
+        await cps.doc(cpId(id,o.device)).set(clone({kind:'cp',of:id,dev:o.device,s:bucket(id),e:packed(m)}));
+        if(gen!==S.gen)return;
+      }
+      if(Object.keys(fix).length){
+        const next={...flatten(remote[id])};for(const p in fix)setField(next,p,fix[p].now);
+        S.docs[id]=unflatten(flat);
+        save(id,unflatten(next));
+        schedule(id,0);
+      }else settle(id);
+      persist();changed();
+    }catch{ again(id) }
+  }
+
+  /* ---- connecting ---- */
+  function connect(main,side){
+    col=main;cps=side;live=false;
+    const gen=S.gen,alive=()=>gen===S.gen&&col===main;
+    const want=new Set(['profile','mob','cycle','week','std','log','gone','cp']);
+    const fail=()=>{if(alive()){S.status='fail';persist();changed()}};
+    const got=name=>{
+      if(!want.has(name)||live)return;
+      loaded.add(name);
+      if(loaded.size<want.size)return;
+      live=true;S.status='ok';
+      for(const id in remote){settle(id);suspect(id)}
+      for(const id of S.legacy.splice(0)){ // the account does not have these yet
+        const c=changes({},flatten(S.docs[id]),now());
+        open[id]=Object.fromEntries(Object.entries(c).map(([k,e])=>[k,{...e,old:['-']}]));
+      }
+      heal();
+      Object.keys(open).forEach(id=>schedule(id,0));
+      persist();changed();
+    };
+    const doc=id=>main.doc(id).onSnapshot(d=>{
+      if(!alive()||d.metadata?.fromCache)return;
+      if(d.exists)arrive(id,d.data());
+      got(id);persist();changed();
+    },fail);
+    const kind=(name,field)=>main.where('kind','==',name).orderBy(field,'desc').limit(PAGE).onSnapshot(q=>{
+      if(!alive()||q.metadata?.fromCache)return;
+      for(const d of q.docs)if(remote[d.id]===undefined||canon(remote[d.id])!==canon(d.data()))arrive(d.id,d.data());
+      if(q.docs.length>=PAGE)void older();
+      got(name);persist();changed();
+    },fail);
+    let olderRun=false;
+    const older=async()=>{ // more than one page of a kind: read the rest once
+      if(olderRun)return;olderRun=true;
+      try{const r=await readAll(main);if(alive()){for(const id in r.docs)if(remote[id]===undefined)arrive(id,r.docs[id]);persist();changed()}}catch{olderRun=false}
+    };
+    stops=[doc('profile'),doc('mob'),kind('cycle','n'),kind('week','n'),kind('std','date'),kind('log','n'),kind('gone','kind'),
+      side.where('kind','==','cp').limit(PAGE).onSnapshot(q=>{
+        if(!alive()||q.metadata?.fromCache)return;
+        for(const d of q.docs)take(d);
+        if(q.docs.length>=PAGE)void readRange(side,'cp','s',0,1000,n=>n).then(r=>{if(alive()){r.docs.forEach(take)}}).catch(()=>{});
+        got('cp');
+      },fail)];
+    const take=d=>{const v=d.data();(seenCps[v.of]=seenCps[v.of]||{})[v.dev]=clone(v.e);if(remote[v.of]!==undefined)suspect(v.of)};
+  }
+  // This device's checkpoints must be in the account too. One lost on the way is sent again.
+  function heal(){
+    for(const id in marks){
+      const there=Object.fromEntries((seenCps[id]?.[o.device]||[]).map(e=>[e.p,e.at]));
+      if(Object.keys(marks[id]).some(p=>!(there[p]>=marks[id][p].at)))void cps.doc(cpId(id,o.device)).set(clone({kind:'cp',of:id,dev:o.device,s:bucket(id),e:packed(marks[id])})).catch(()=>{});
+    }
+  }
+
+  /* ---- backup and restore ---- */
+  async function exportAll(){
+    let complete=true,out=clone(S.docs);
+    if(S.id!=='local'&&S.status!=='local'){
+      complete=false;
+      if(col&&live)try{const r=await readAll(col);complete=r.complete;out={...r.docs,...Object.fromEntries(Object.entries(S.docs).filter(([i])=>hasOpen(i)||!r.docs[i]))}}catch{}
+    }
+    for(const i in out)if(out[i]?.kind==='gone')delete out[i];
+    return {app:'judo-strength-log',format:1,made:new Date(now()).toISOString(),complete,docs:clone(out)};
+  }
+  // Replace everything with the backup. What is here now is kept first as one recovered copy.
+  async function restore(newDocs){
+    const gen=S.gen,present=await exportAll();
+    if(gen!==S.gen)throw {code:'moved'};
+    if(!present.complete)throw {code:'incomplete'};
+    note({of:'*',why:'Everything as it was before a restore',data:present.docs});
+    if(!write(K().rec,S.recovered)){S.recovered.pop();throw {code:'full'}}
+    const st={docs:clone(newDocs),gone:Object.keys(present.docs).filter(i=>!newDocs[i])};
+    if(!write(K().stage,st))throw {code:'full'};
+    applyStage(st);
+  }
+  function applyStage(st){ // safe to repeat: a crash in between starts it again on the next load
+    for(const i in st.docs)save(i,st.docs[i]);
+    for(const i of st.gone)save(i,{kind:'gone'});
+    if(S.localOk){try{o.ls.removeItem(K().stage)}catch{}delete raw[K().stage]}
+    S.gen++;
+    if(col){const c=col,s=cps;stops.forEach(f=>f());loaded=new Set;busy=new Set;connect(c,s)}
+  }
+  function forget(key){refresh();S.recovered=S.recovered.filter(r=>r.key!==key);persist();changed()}
+
+  return Object.assign(S,{
+    save,update,remove,identity,connect,refresh,exportAll,restore,forget,note:e=>{note(e);persist();changed()},
+    pending:()=>Object.keys(open).filter(hasOpen).length,
+    peek:id=>{try{return JSON.parse(o.ls.getItem('judo:'+id))?.docs||null}catch{return null}},
+    clearLocal:id=>{try{for(const k of ['judo:'+id,...['open','cp','rec','stage'].map(x=>`judo2:${id}:${x}`)])o.ls.removeItem(k)}catch{}},
+    retry:()=>Object.keys(open).forEach(id=>schedule(id,0)),
+    label(){
+      if(S.id===null||S.status==='wait')return 'Connecting…';
+      if(S.status==='ok'&&!this.pending())return 'Saved';
+      if(!S.localOk)return 'Not saved';
+      if(S.id==='local'||S.status==='local')return 'Saved on this device';
+      return S.status==='ok'?'Saving…':'Waiting to sync';
+    }
+  });
+}
+globalThis.STORE={createStore,flatten,unflatten,changes,canon,readAll,readRange,hash};
+}
