@@ -35,8 +35,8 @@ const X = {
   powerclean:{n:'Power clean',t:'load',ref:'pc',k:1,s:5,a:['back','legs'],alt:['hangclean','cleanpull'],c:'Patient off the floor, violent at the hip, fast elbows.'},
   hangclean:{n:'Hang power clean',t:'load',ref:'pc',k:.92,s:4,a:['back','legs'],alt:['cleanpull'],c:'Hinge to mid-thigh, jump, catch tall.'},
   cleanpull:{n:'Clean pull',t:'load',ref:'pc',k:1.1,s:4,a:['back','legs'],alt:['kbswing'],c:'Finish tall with a big shrug. No early arm bend.'},
-  powersnatch:{n:'Power snatch',t:'load',ref:'sn',k:.9,s:5,a:['back','push'],alt:['hangsnatch','kbswing'],c:'Keep it close and punch into a strong overhead.'},
-  hangsnatch:{n:'Hang power snatch',t:'load',ref:'sn',k:.85,s:4,a:['back','push'],alt:['kbswing'],c:'Shoulders over the bar, snap the hips, meet the bar.'},
+  powersnatch:{n:'Power snatch',t:'load',ref:'sn',k:.9,s:5,a:['back','legs','push'],alt:['hangsnatch','kbswing'],c:'Keep it close and punch into a strong overhead.'},
+  hangsnatch:{n:'Hang power snatch',t:'load',ref:'sn',k:.85,s:4,a:['back','legs','push'],alt:['kbswing'],c:'Shoulders over the bar, snap the hips, meet the bar.'},
   ohs:{n:'Overhead squat',t:'load',ref:'sn',k:.95,s:4,a:['legs','push'],alt:['fs'],c:'Push up into the bar the whole way down.'},
   pushpress:{n:'Push press',t:'load',ref:'bn',k:.65,s:3,a:['push'],alt:['dbpress'],c:'Short dip, drive through the heels, lock out.'},
   dbpress:{n:'Half-kneeling dumbbell press',t:'load',ref:'bn',k:.22,s:3,a:['push'],alt:['pushpress'],side:1,per:'one hand',c:'Squeeze the back glute, ribs down.'},
@@ -113,8 +113,8 @@ const OLYMPIC=['powerclean','hangclean','cleanpull','powersnatch','hangsnatch','
 const EASIER={bs:['boxsq','goblet'],fs:['goblet'],dl:['rdl'],bn:['floor','dbbench'],boxsq:['goblet'],bss:['stepup'],revlunge:['stepup'],rdl:['backext'],powerclean:['kbswing'],hangclean:['kbswing'],cleanpull:['kbswing'],powersnatch:['kbswing'],hangsnatch:['kbswing'],ohs:['goblet'],pushpress:['dbpress'],depth:['boxjump'],pullup:['bandpull'],gichin:['bandpull','towelhang'],dbrow:['girow'],legraise:['kneeraise'],vup:['hollow'],abwheel:['deadbug'],copen:['sideplank'],hollow:['deadbug'],hollowrock:['hollow'],getup:['sideplank'],landmine:['pallof'],russian:['pallof']};
 // Sharp pain: besides every exercise that trains the area (its a list), these load it too.
 const PAIN={
-  legs:['kbswing','carry','backext','medball','landmine','deadbug'],
-  back:['bs','fs','boxsq','goblet','bss','revlunge','stepup','slrdl','pushpress','carry','russian','landmine','medball','vup','legraise','kneeraise','hollowrock','hollow','abwheel','depth','broad','boxjump','cmj','getup','ohs','kbswing','dbrow','girow','plank','copen'],
+  legs:['kbswing','carry','backext','medball','landmine','deadbug','pushpress','dbpress','getup','vup','legraise','kneeraise','sideplank'],
+  back:['bs','fs','boxsq','goblet','bss','revlunge','stepup','slrdl','pushpress','carry','russian','landmine','medball','vup','legraise','kneeraise','hollowrock','hollow','abwheel','depth','broad','boxjump','cmj','getup','ohs','kbswing','dbrow','girow','plank','sideplank','copen'],
   push:['plank','abwheel','sideplank','copen','pullup','negpull','bandpull','gichin','towelhang','girow','dbrow','carry','facepull','kneeraise','legraise','bs','fs','boxsq','goblet','powerclean','hangclean','cleanpull','kbswing','medball','landmine','pallof'],
   core:['bs','fs','boxsq','goblet','dl','trap','rdl','slrdl','bss','revlunge','stepup','powerclean','hangclean','cleanpull','powersnatch','hangsnatch','kbswing','pushpress','backext','pullup','negpull','gichin','pushup','plyopush','dips','girow','boxjump','cmj','broad','depth'],
   grip:['dl','trap','rdl','slrdl','kbswing','powerclean','hangclean','cleanpull','powersnatch','hangsnatch','ohs','bss','revlunge','stepup','dbbench','dbpress','bandpull','getup','goblet','pushpress','landmine','medball','bn','floor','facepull','pallof','dips']

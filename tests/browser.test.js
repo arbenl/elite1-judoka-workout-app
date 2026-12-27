@@ -33,7 +33,7 @@ async function open(mode='account',{seed,start=true,url='/',size,scheme,coach}={
       return null}};
   },{mode,seed,coach});
   await p.goto(base+url);
-  if(start&&seed){await p.click('text=Write week 1');await p.waitForSelector('.hero')}
+  if(start&&seed){await p.click('text=Write week 1');await p.waitForSelector('.hero');await p.waitForFunction(()=>window.mainDocs()['week-001'])}
   const go=async h=>{await p.evaluate(h=>{location.hash=h},h);await p.waitForTimeout(80)},main=()=>p.evaluate(()=>JSON.parse(JSON.stringify(window.mainDocs())));
   const settle=(ms=1100)=>p.waitForTimeout(ms),toasts=()=>p.evaluate(()=>window.toasts);
   return {c,p,errors,go,main,settle,toasts};
@@ -113,7 +113,7 @@ T('a week written by another device in the meantime cancels a late answer',async
   await go('check-in');await checkIn(p);await p.waitForSelector('text=Writing your week');
   await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));w.n=2;w.wk=1;m['week-002']=w;window.db.emit()});await p.waitForTimeout(200);
   await p.evaluate(()=>window.reply({step:0,why:['late']}));await settle(700);const m=await main();A.ok(!m['week-003']);A.equal(m['week-002'].why[0],m['week-001'].why[0]);
-  A.ok((await toasts()).some(x=>/too late/.test(x)));A.deepEqual(errors,[]);await c.close();
+  A.ok((await toasts()).some(x=>/Something changed/.test(x)));A.deepEqual(errors,[]);await c.close();
 });
 
 T('Claude can ease a week, its words are shown as text, and the rules can be restored',async()=>{
@@ -131,8 +131,8 @@ T('logging: change numbers in kilos, reject nonsense, swap and undo',async()=>{
   await go('session-0');const w=(await main())['week-001'],bi=w.sessions[0].blocks.findIndex(b=>b.items.some(i=>i.main));
   A.match(await p.textContent(`#b${bi}`),/102.5 kg/);await p.click(`#b${bi} .tgt >> nth=0`);await p.fill(`#s-${bi}-0-0-w`,'1o5');await p.click(`#b${bi} .tick >> nth=0`);A.equal(await p.getAttribute(`#b${bi} .tick >> nth=0`,'aria-pressed'),'false');
   await p.fill(`#s-${bi}-0-0-w`,'105,5');await p.click(`#b${bi} .tick >> nth=0`);await p.click(`#b${bi} .tick >> nth=1`);await p.waitForSelector('#timer:not([hidden])');await settle();
-  let l=(await main())['log-001-0'];A.ok(Math.abs(l.sets[bi+'.0'][0].w-105.5*2.20462)<.02);A.equal(l.rx[bi+'.0'].id,'bs');A.match(await p.textContent(`#b${bi}`),/Round 1: 105.5 × 6/);
-  await p.click(`[data-a=swap][data-b="${bi}"][data-i="0"]`);await p.click('#dlg [data-id=boxsq]');A.match(await p.textContent(`#b${bi}`),/Box squat/);await p.click(`#b${bi} [data-a=unswap]`);A.match(await p.textContent(`#b${bi}`),/Round 1: 105.5 × 6/);
+  let l=(await main())['log-001-0'];A.ok(Math.abs(l.sets[bi+'.0'][0].w-105.5*2.20462)<.02);A.equal(l.rx[bi+'.0'].id,'bs');A.match(await p.textContent(`#b${bi}`),/Round 1: A1 105.5 kg × 6/);
+  await p.click(`[data-a=swap][data-b="${bi}"][data-i="0"]`);await p.click('#dlg [data-id=boxsq]');A.match(await p.textContent(`#b${bi}`),/Box squat/);await p.click(`#b${bi} [data-a=unswap]`);A.match(await p.textContent(`#b${bi}`),/Round 1: A1 105.5 kg × 6/);
   await settle();l=(await main())['log-001-0'];A.equal(l.sets[bi+'.0'].length,1);A.equal((await main())['week-001'].sessions[0].blocks[bi].items[0].id,'bs');A.equal(await p.evaluate(()=>location.hash),'#session-0');A.deepEqual(errors,[]);await c.close();
 });
 
@@ -165,6 +165,56 @@ T('backup and restore, and bad files change nothing',async()=>{
   A.deepEqual(await main(),before);
   await go('session-1');await p.fill('#jt','after the backup');await p.click('[data-a=finish]');await settle();await go('profile');await p.click('[data-a=pasteOpen]');await p.fill('#rt',t);await p.click('[data-a=checkRestore]');await p.click('text=Replace my log');await settle(1800);
   const m=await main();A.equal(m['log-001-0'].journal.text,'keep me');A.equal(m['log-001-1'].kind,'gone');await go('profile');await p.waitForSelector('text=Whole log');A.deepEqual(errors,[]);await c.close();
+});
+
+T('sets without a prescription stay unconfirmed through swap, undo and Claude',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE},start:false,url:'/v1/',coach:true});
+  await p.click('text=Write week 1');await p.waitForTimeout(100);await go('session-0');const w=(await main())['week-001'],i=w.sessions[0].blocks.findIndex(b=>b.items.some(x=>x.main));
+  for(const j of [0,1]){await p.fill(`#s-${i}-0-${j}-w`,'200');await p.fill(`#s-${i}-0-${j}-r`,'5');await p.click(`[aria-label="Back squat set ${j+1} done"]`)}await settle(900);
+  await p.goto(base+'/');await p.waitForSelector('.hero');await settle(400);await go('session-0');A.match(await p.textContent('#b'+i),/Which exercise/);
+  await p.click(`[data-a=swap][data-b="${i}"][data-i="0"]`);await p.click('#dlg [data-id=fs]');await p.click(`#b${i} [data-a=unswap]`);A.match(await p.textContent('#b'+i),/Which exercise/);await settle();
+  A.ok(!(await main())['log-001-0'].rx?.[i+'.0']);await go('check-in');await checkIn(p);await p.waitForSelector('text=Writing your week');A.match(await p.evaluate(()=>window.prompts[0]),/bs: planned 4x6 @\d+; did sets that are not confirmed/);A.deepEqual(errors,[]);await c.close();
+});
+
+T('a pending answer dies when practice, the log, the numbers or the consent change',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE},coach:true});
+  for(let k=0;k<4;k++){await go('session-'+k);await tickAll(p);await p.click('[data-a=finish]');await p.waitForTimeout(40)}
+  const ask=async()=>{await go('check-in');await checkIn(p);await p.waitForSelector('text=Writing your week')},none=async x=>{await settle(300);A.ok(!(await main())['week-002'],x)};
+  await ask();await go('profile');await p.click('[data-a=sandOn]');await p.click('[data-a=sandOff]');await p.evaluate(()=>window.reply({step:1}));await none('practice');
+  await ask();await go('session-0');await p.click('[data-a=reopen]');await p.evaluate(()=>window.reply({step:1}));await none('reopened');await go('session-0');await p.click('[data-a=finish]');
+  await ask();await go('profile');await p.fill('#p-bs','220');await p.click('label:has(#p-coach)');await p.click('#fp .go');await p.evaluate(()=>window.reply({code:'rate_limited'}));await none('numbers');await settle();
+  const m=await main();A.equal(m.profile.v.bs,220);A.equal(m.profile.coach,false);
+  await go('check-in');await checkIn(p);await p.waitForSelector('h1:has-text("Week 2")');await settle();const w=(await main())['week-002'];A.ok(w.sessions[0].blocks.flatMap(b=>b.items||[]).find(i=>i.id==='bs').load<=175);A.deepEqual(errors,[]);await c.close();
+});
+
+T('an unsafe week written by version 1 is never shown as it was',async()=>{
+  const v={...V,bs:825};const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:{...PROFILE,v,v0:v,est:{pc:1,sn:1}}},start:false,url:'/v1/'});
+  await p.click('text=Write week 1');await settle(400);A.match(await p.textContent('main')+JSON.stringify((await main())['week-001']),/"load":5[5-8]\d/);await settle(300);
+  await p.goto(base+'/');await p.waitForSelector('.hero');for(const h of ['today','plan','session-0','session-2']){await go(h);const t=await p.textContent('main');A.doesNotMatch(t,/5[5-8]\d lb/);A.doesNotMatch(t,/Hang power|Power snatch|Clean complex|Snatch complex/)}
+  await go('standards');A.match(await p.textContent('main'),/1RM of 825 lb right/);await settle();const bs=(await main())['week-001'].sessions[0].blocks.flatMap(b=>b.items||[]).find(i=>i.id==='bs');A.ok(bs.load<=145);A.deepEqual(errors,[]);await c.close();
+});
+
+T('a set of zero reps cannot be ticked',async()=>{
+  const {c,p,errors,go,toasts}=await open('plain',{start:false});await p.fill('#p-bw','90');await p.click('#fp .go');await p.click('text=Write week 1');await p.waitForSelector('.hero');await go('session-0');
+  await p.click('.tgt >> nth=0');const id=await p.getAttribute('.set.ed input >> nth=-1','id');await p.fill('#'+id,'0');await p.click('.set.ed .tick');A.equal(await p.getAttribute('.set .tick >> nth=0','aria-pressed'),'false');A.ok((await toasts()).some(x=>/Zero/.test(x)));A.deepEqual(errors,[]);await c.close();
+});
+
+T('tests that version 1 dropped are all offered again, and the cycle goes on afterwards',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:{...PROFILE,est:{}}}});
+  // Fast forward to the last peak week, fully logged, by writing the documents directly.
+  await settle(900);await p.evaluate(()=>{
+    const m=window.mainDocs(),cy=m['cycle-1'],pf=ENG.view(m.profile);
+    for(let n=1;n<=12;n++){const b=n>6?1:0,wk=(n-1)%6,w=ENG.makeWeek({p:pf,cycle:cy,n,b,wk,ph:wk});const s=new Date(2026,0,5+7*(n-1));w.start=`${s.getFullYear()}-${String(s.getMonth()+1).padStart(2,'0')}-${String(s.getDate()).padStart(2,'0')}`;w.days=[0,1,3,5];w.why=[];const id=String(n).padStart(3,'0');m['week-'+id]=w;
+      w.sessions.forEach((q,k)=>{const l={kind:'log',n,k,date:w.start,done:true,sets:{},rx:{},journal:{rpe:7}};q.blocks.forEach((x,bi)=>(x.items||[]).forEach((i,ii)=>{l.rx[bi+'.'+ii]=ENG.rxOf(x,ii);l.sets[bi+'.'+ii]=Array.from({length:x.rounds},()=>({w:i.load,r:i.reps||i.sec,d:1}))}));m[`log-${id}-${k}`]=l})}
+    window.db.emit()});await settle(500);
+  await go('check-in');await p.click('label:has(#days-1)');await p.click('label:has(#days-3)');await p.click('label:has(#days-5)');for(const d of [2,4])await p.click(`label:has(#days-${d})`);await checkIn(p);await p.waitForSelector('h1:has-text("Max-out week")');await settle();
+  let m=await main();A.equal(m['week-013'].sessions.length,3);A.deepEqual(m['week-013'].left,[3]);
+  await p.goto(base+'/v1/');await p.waitForTimeout(400);await go('check-in');await p.click('text=Challenging');await p.click('text=A little');await p.click('text=Write next week');await settle(700);m=await main();A.equal(m['week-014'].cycle,2);
+  await p.goto(base+'/');await p.waitForSelector('text=4 test sessions are still open');await p.click('text=Do them after this week');
+  const train=async()=>{const n=await p.evaluate(()=>+Object.keys(window.mainDocs()).filter(k=>/^week-/.test(k)).sort().at(-1).slice(5)),q=(await main())['week-'+String(n).padStart(3,'0')];for(let k=0;k<q.sessions.length;k++){await go('session-'+k);if(q.test){await p.evaluate(([n,k])=>{const m=window.mainDocs(),id='log-'+String(n).padStart(3,'0')+'-'+k,t={};m['week-'+String(n).padStart(3,'0')].sessions[k].blocks.forEach(b=>{if(b.std)t[b.std]=1});m[id]={kind:'log',n,k,date:'2026-01-0'+(1+k*2),tdate:'2026-01-0'+(1+k*2),done:true,sets:{},tests:t};window.db.emit()},[n,k]);await p.waitForTimeout(150)}else{await tickAll(p);await p.click('[data-a=finish]');await p.waitForTimeout(40)}}await settle(700)};
+  await train();await go('check-in');await checkIn(p);await p.waitForSelector('h1:has-text("Max-out week")');await settle(900);m=await main();const w=m['week-015'];A.ok(w.test);A.equal(w.cycle,2);A.equal(w.of,13);A.equal(w.resume.cycle,2);A.deepEqual([...w.sessions.map(s=>s.t),...(w.left||[])],[0,1,2,3]);
+  await train();for(let g=0;g<3;g++){await go('check-in');await checkIn(p);await p.waitForTimeout(200);await settle(900);m=await main();const n=Object.keys(m).filter(k=>/^week-/.test(k)).sort().at(-1),x=m[n];if(!x.test){A.equal(x.cycle,2);A.equal(x.b,0);A.equal(x.wk,1);A.ok(!m['cycle-3']);A.deepEqual(errors,[]);await c.close();return}await train()}
+  A.fail('never went back to training');
 });
 
 for(const [name,size,scheme] of [['320 px light',{width:320,height:640},'light'],['390 px dark',{width:390,height:844},'dark'],['430 px light',{width:430,height:932},'light'],['desktop dark',{width:1200,height:800},'dark']])T(`layout, ${name}`,async()=>{

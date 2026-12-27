@@ -42,7 +42,8 @@ function view(p,stds=[]){
   for(const id of HEAVY){
     const tested=p.v[id]!=null&&!p.est?.[id]&&(p.v0?.[id]===p.v[id]||p.tested?.[id]||stds.some(s=>s.id===id&&(s.src==='test'||s.src==='manual')));
     if(!tested||implausible(id,p))q.un[id]=1;
-    if(p.v[id]==null||implausible(id,p))q.v[id]=GUESS[id]*p.bw;
+    // Untested: the bodyweight estimate, unless logged training sets have shown more.
+    if(q.un[id]&&(p.v[id]==null||implausible(id,p)||p.trained?.[id]!==p.v[id]))q.v[id]=Math.min(implausible(id,p)?Infinity:p.v[id]??Infinity,GUESS[id]*p.bw);
   }
   return q;
 }
@@ -50,7 +51,7 @@ function view(p,stds=[]){
 function capLoad(id,reps,p){
   const e=X[id];
   let lim=.97/(1+(reps||1)/30);
-  if(OLYMPIC.includes(id))lim=.93;
+  if(OLYMPIC.includes(id))lim=Math.min(lim,.93);
   if(e.unit==='m')lim=1.1;
   if(p.un?.[e.ref])lim=Math.min(lim,.6);
   return r5((p.v[e.ref]||GUESS[e.ref]*p.bw)*e.k*lim);
@@ -295,12 +296,14 @@ const itemKey=(b,i)=>b+'.'+i;
 const rxOf=(b,i)=>{const it=b.items[i],o={id:it.id,rounds:b.rounds};for(const k of ['load','reps','sec','main'])if(it[k]!=null)o[k]=it[k];return o};
 const rxSame=(a,b)=>!!a&&!!b&&['id','load','reps','sec','main','rounds'].every(k=>(a[k]??null)===(b[k]??null));
 const strength=b=>!['warm','cond','test'].includes(b.kind)&&(b.items||[]).length>0;
+// A set counts when something was lifted or held: a tick on zero reps is nothing.
+const worked=(q,it)=>!!q&&!!q.d&&+q.r>0&&(!it?.load||+q.w>0);
 // Was the work of a session really logged? A tick on the last page is not enough.
 function evidence(s,l){
   if(!l)return false;
   if(s.test)return s.blocks.some(b=>b.std&&l.tests?.[b.std]!=null);
   let want=0,did=0;
-  s.blocks.forEach((b,bi)=>{if(strength(b))b.items.forEach((it,ii)=>{const k=itemKey(bi,ii);want+=b.rounds;if(rxSame(l.rx?.[k],rxOf(b,ii)))did+=Math.min(b.rounds,(l.sets?.[k]||[]).filter(q=>q?.d).length)})});
+  s.blocks.forEach((b,bi)=>{if(strength(b))b.items.forEach((it,ii)=>{const k=itemKey(bi,ii);want+=b.rounds;if(rxSame(l.rx?.[k],rxOf(b,ii)))did+=Math.min(b.rounds,(l.sets?.[k]||[]).filter(q=>worked(q,it)).length)})});
   if(want)return did>=want/2;
   return s.blocks.some((b,bi)=>(b.kind==='cond'&&l.cond?.[bi]?.d)||(b.std&&l.tests?.[b.std]!=null));
 }
@@ -318,7 +321,7 @@ function readLogs(week,logs){
       if(!rxSame(rx,rxOf(b,ii))){r.unsure++;return} // not sure what these were: they decide nothing
       const x=X[rx.id];
       if(rx.main&&x.ref){
-        r.lifted[x.ref]=1;
+        if(sets.some(q=>worked(q,rx)))r.lifted[x.ref]=1;
         const miss=sets.filter(q=>+q.r<rx.reps||(+q.w&&+q.w<rx.load*.95)).length, beat=sets.filter(q=>(+q.w>=rx.load*1.02&&+q.r>=rx.reps)||(+q.r>=rx.reps+2&&+q.w>=rx.load)).length;
         r.lifts[x.ref]=miss>=2?-1:beat>=2?1:(r.lifts[x.ref]||0);
       }
@@ -382,7 +385,7 @@ function swapItem(it,to,p,lift={}){
   if(b.t!=='sec'&&n.sec){n.reps=8;delete n.sec}
   if(b.unit==='m')n.reps=30;else if(a.unit==='m')n.reps=8;
   if(b.std&&b.t==='bw')n.reps=Math.max(1,Math.floor((p.v[b.std]||1)*.6));
-  if(b.std==='pl')n.sec=Math.max(3,Math.min(n.sec||30,Math.floor((p.v.pl||20)*.6)));
+  if(b.std==='pl')n.sec=Math.max(1,Math.min(n.sec||30,Math.floor((p.v.pl||20)*.6)));
   if(b.k===1&&it.main)n.main=1;
   if(n.load)n.load=Math.min(n.load,capLoad(to,n.reps,p));
   return n;
@@ -480,10 +483,67 @@ function clampCycle(a,rules,since,gaps,open){
   finishCycle(o,since);
   return noHarder(open(o),open(rules))?o:rules;
 }
-const work=w=>w.sessions.map(s=>{const main={};let lb=0;s.blocks.forEach(b=>(b.items||[]).forEach(i=>{if(i.load)lb+=b.rounds*i.load*(X[i.id].unit==='m'?1:i.reps)*(X[i.id].side?2:1);if(i.main)main[X[i.id].ref]=[i.load,b.rounds,i.reps]}));return {main,lb}});
+// How much a week asks: main lifts, total weight, unloaded reps and seconds, conditioning.
+const work=w=>w.sessions.map(s=>{
+  const o={name:s.name,main:{},lb:0,body:0,cond:0};
+  for(const b of s.blocks){
+    if(b.kind==='cond')o.cond+=b.rounds*b.work;
+    for(const i of b.items||[]){
+      const n=b.rounds*(X[i.id].side?2:1)*(i.sec||i.reps);
+      if(i.load)o.lb+=n*i.load;else o.body+=n;
+      if(i.main)o.main[X[i.id].ref]=[i.load,b.rounds,i.reps];
+    }
+  }
+  return o;
+});
+const sum=(a,k)=>a.reduce((t,s)=>t+s[k],0);
 function noHarder(a,b){
-  const A=work(a),B=work(b),mb=Object.assign({},...B.map(s=>s.main));
-  return A.length<=B.length&&A.every((s,i)=>s.lb<=B[i].lb&&Object.entries(s.main).every(([k,v])=>mb[k]&&v.every((n,j)=>n<=mb[k][j])));
+  const A=work(a),B=work(b),main=Object.assign({},...B.map(s=>s.main));
+  if(A.length>B.length||['lb','body','cond'].some(k=>sum(A,k)>sum(B,k)))return false;
+  return A.every(s=>{
+    const o=B.find(x=>x.name===s.name);
+    return (!o||s.lb<=o.lb)&&Object.entries(s.main).every(([k,v])=>main[k]&&v.every((n,j)=>n<=main[k][j]));
+  });
 }
-globalThis.ENG={parseNum,inRange,implausible,view,capLoad,banned,allowed,swapOptions,swapIn,validate,finalize,spacedDays,testWait,rxOf,rxSame,evidence,isDone,strength,liftWeeks,testReady,testsLeft,slotFor,noHarder,AREAS,AREA_N,BLOCK,C,CAP,FLOOR,HEAVY,WORK,e1,fromOne,goal,shown,ratio,blockMin,sessionMin,build,testWeek,itemKey,readLogs,autoAdjust,clampAdj,swapItem,cycleLen,makeWeek,nextSlot,advance,rankGaps,writeCycle,finishCycle,clampCycle,fit};
+// Hold a week to a limit week: same session, same block, never more rounds, reps, time or load.
+function easeTo(w,limit,p,pain=[]){
+  for(const s of w.sessions){
+    const o=limit.sessions.find(x=>x.name===s.name);if(!o)continue;
+    for(const b of s.blocks){
+      const l=o.blocks.find(x=>x.label===b.label&&x.kind===b.kind);if(!l||['warm','test'].includes(b.kind))continue;
+      b.rounds=Math.min(b.rounds,l.rounds);
+      if(b.kind==='cond'){b.work=Math.min(b.work,l.work);continue}
+      for(const i of b.items){const t=l.items.find(x=>x.id===i.id);if(!t)continue;for(const k of ['reps','sec','load'])if(i[k]&&t[k])i[k]=Math.min(i[k],t[k])}
+    }
+    s.blocks=s.blocks.filter(b=>b.label!=='Mobility cool-down');
+    finalize(s,p);fit(s,pain);
+  }
+  return w;
+}
+// A stored session, brought inside today's rules: earlier versions, backups and corrected
+// numbers can leave loads or exercises behind that would not be written now.
+function safeSession(s,p,pain=[]){
+  if(s.test||!validate({sessions:[s]},p,pain).length)return {s,changed:false};
+  const t=clone(s);
+  if(pain.length)applyPain(t,pain,p,{});
+  for(const b of t.blocks){
+    if(!strength(b))continue;
+    if(b.items.some(i=>OLYMPIC.includes(i.id)&&p.un?.[X[i.id].ref])){ // the block a new week would have here
+      const use=[['kbswing',10],['goblet',6],['medball',5]].filter(([id])=>allowed(id,p,pain)).slice(0,2);
+      Object.assign(b,{label:'Hinge power',kind:use.length>1?'superset':'straight',rounds:4,rest:60,items:use.map(([id,reps])=>X[id].ref?{id,reps,load:Math.min(r5((p.v[X[id].ref]||GUESS[X[id].ref]*p.bw)*X[id].k*.7),capLoad(id,reps,p))}:{id,reps})});
+      delete b.ramp;continue;
+    }
+    b.items=b.items.flatMap(i=>{
+      if(!Object.hasOwn(X,i.id))return [];
+      if(allowed(i.id,p,pain))return [i];
+      const to=swapOptions(i.id,p,pain)[0];
+      if(b.kind==='complex')b.kind='superset';
+      return to?[swapItem(i,to,p,{})]:[];
+    });
+  }
+  t.blocks=t.blocks.filter(b=>['warm','cond','test'].includes(b.kind)||b.items.length);
+  finalize(t,p);fit(t,pain);
+  return {s:t,changed:true,left:validate({sessions:[t]},p,pain)};
+}
+globalThis.ENG={easeTo,safeSession,worked,parseNum,inRange,implausible,view,capLoad,banned,allowed,swapOptions,swapIn,validate,finalize,spacedDays,testWait,rxOf,rxSame,evidence,isDone,strength,liftWeeks,testReady,testsLeft,slotFor,noHarder,AREAS,AREA_N,BLOCK,C,CAP,FLOOR,HEAVY,WORK,e1,fromOne,goal,shown,ratio,blockMin,sessionMin,build,testWeek,itemKey,readLogs,autoAdjust,clampAdj,swapItem,cycleLen,makeWeek,nextSlot,advance,rankGaps,writeCycle,finishCycle,clampCycle,fit};
 }

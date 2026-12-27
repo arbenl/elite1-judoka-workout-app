@@ -159,3 +159,48 @@ test('two tabs of one browser do not overwrite each other',()=>{
   a.s.save('mob',{kind:'mob',lv:{hip:1},days:{}});b.s.save('log-1',log());a.s.update('mob',d=>{d.lv.hip=2});
   const c=device(db,{ls,id:'local',connect:false});A.equal(c.s.docs.mob.lv.hip,2);A.ok(c.s.docs['log-1']);
 });
+
+/* ---------- cases from the final review ---------- */
+test('a device whose clock is behind keeps its later edit',async()=>{
+  const db=new Fake;main(db)['log-1']=log({journal:{text:'x'}});const a=device(db),b=device(db,{clock:()=>Date.now()-2000});await settle();
+  a.s.update('log-1',d=>{d.journal.text='A first'});await settle(200);A.equal(b.s.docs['log-1'].journal.text,'A first');
+  b.s.update('log-1',d=>{d.journal.text='B later'});await settle(500);A.equal(main(db)['log-1'].journal.text,'B later');A.equal(a.s.docs['log-1'].journal.text,'B later');
+  a.s.update('log-1',d=>{d.journal.text='A first'});await settle(300);b.s.update('log-1',d=>{d.journal.text='B later'});await settle(500);A.equal(main(db)['log-1'].journal.text,'B later');
+});
+test('truly simultaneous edits of one field: both devices agree and the other value is kept',async()=>{
+  const db=new Fake;main(db)['log-1']=log({journal:{text:'x'}});const a=device(db),b=device(db);await settle();
+  a.s.update('log-1',d=>{d.journal.text='from A'});b.s.update('log-1',d=>{d.journal.text='from B'});await settle(900);
+  const v=main(db)['log-1'].journal.text,other=v==='from A'?'from B':'from A';A.equal(a.s.docs['log-1'].journal.text,v);A.equal(b.s.docs['log-1'].journal.text,v);
+  A.ok([...a.s.recovered,...b.s.recovered].some(r=>r.data.journal.text===other));
+});
+test('a set logged offline for an exercise swapped elsewhere is kept with its prescription',async()=>{
+  const db=new Fake,one=log({rx:{'2.0':rx('bs')},sets:{'2.0':[{w:200,r:5,d:1}]}});const a=device(db);await settle();a.s.save('log-1',one);const b=device(db);await settle(200);
+  b.c.offline=true;
+  a.s.update('log-1',d=>{d.replaced=[{key:'2.0',rx:d.rx['2.0'],sets:d.sets['2.0']}];delete d.sets['2.0'];delete d.rx['2.0']});await settle(200);
+  b.s.update('log-1',d=>{d.sets['2.0'].push({w:205,r:5,d:1})});await settle(20);b.c.back();b.s.retry();await settle(600);
+  const all=[...a.s.recovered,...b.s.recovered].map(r=>r.data),hit=all.find(d=>JSON.stringify(d.sets).includes('205'));
+  A.ok(hit||JSON.stringify(main(db)['log-1']).includes('205'));if(hit)A.equal(hit.rx['2.0'].id,'bs');A.equal(main(db)['log-1'].replaced[0].sets[0].w,200);
+});
+test('a confirmed value is not given up while its copy cannot be stored',async()=>{
+  const db=new Fake,ls=new FakeLs;main(db)['log-1']=log({journal:{text:'x'}});const a=device(db,{ls});await settle();
+  a.s.update('log-1',d=>{d.journal.text='confirmed'});await settle(200);
+  ls.quota=Object.values(ls.m).reduce((t,v)=>t+v.length,0)+40;
+  main(db)['log-1']=log({journal:{text:'v1 text '+'z'.repeat(300)}});db.emit();await settle(300);A.equal(a.s.label(),'Not saved');
+  A.ok(JSON.stringify(db.coll('rev')).includes('confirmed'));
+  const f=device(db);await settle(400);A.ok(f.s.recovered.some(r=>r.data.journal.text==='confirmed'));
+});
+test('a document cut off after its checkpoint is created by any other device',async()=>{
+  const db=new Fake,a=device(db);await settle();a.s.save('cycle-1',{kind:'cycle',n:1,focus:['bs']});await settle(200);
+  delete main(db)['cycle-1'];a.s.identity('gone');const f=device(db);await settle(400);A.deepEqual(f.s.docs['cycle-1'],{kind:'cycle',n:1,focus:['bs']});A.ok(main(db)['cycle-1']);A.equal((await f.s.exportAll()).complete,true);
+});
+test('a week waits also while its cycle is already on the way',async()=>{
+  const db=new Fake,{s}=device(db);await settle();db.hold();s.save('cycle-1',{kind:'cycle',n:1});await settle(20);s.save('week-002',{kind:'week',n:2,cycle:1});await settle(40);A.ok(!main(db)['week-002']);
+  for(let i=0;i<12;i++){await db.release();db.hold();await settle(20);A.ok(!main(db)['week-002']||main(db)['cycle-1'])}await db.release();await settle(200);A.ok(main(db)['week-002']);
+});
+test('a restore without room changes nothing and never comes back later',async()=>{
+  const db=new Fake,ls=new FakeLs,a=device(db,{ls,id:'local',connect:false});a.s.status='local';a.s.save('log-1',log({journal:{text:'mine'}}));
+  const big={mob:{kind:'mob',lv:{},days:{},t:'q'.repeat(3000)}},used=()=>Object.values(ls.m).reduce((t,v)=>t+v.length,0);
+  for(const room of [300,1500,3300,4200,5000,6100]){ls.quota=used()+room;await A.rejects(a.s.restore(big),{code:'full'});A.equal(ls.getItem('judo2:local:stage'),null);A.equal(a.s.docs['log-1'].journal.text,'mine')}
+  ls.quota=Infinity;a.s.update('log-1',d=>{d.journal.text='newer'});A.equal(a.s.label(),'Saved on this device');
+  const b=device(db,{ls,id:'local',connect:false});A.equal(b.s.docs['log-1'].journal.text,'newer');A.equal(b.s.docs.mob,undefined);A.equal(b.s.recovered.length,0);
+});

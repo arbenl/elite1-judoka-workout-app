@@ -102,4 +102,32 @@ test('two-day weeks train the focus lift',()=>{for(const f of['bs','bn','dl','fs
 test('Claude cannot open a harder cycle than the rules',()=>{
  const p=P();p.est={};const rules=E.writeCycle({p,past:[cyc()],n:2,len:6}),gaps=E.rankGaps(p,[cyc()]),open=c=>E.makeWeek({p,cycle:c,n:13,b:0,wk:0,ph:0});
  for(const a of[{blocks:[{type:'peak',len:6},{type:'build',len:6}]},{blocks:[{type:'build',len:6},{type:'peak',len:6}]},{focus:['sn','cp']},{focus:['bs','pu']},{focus:['vj','bj'],blocks:[{len:1},{len:99}]},'x',null]){const c=E.clampCycle(a,rules,0,gaps,open);A.deepEqual(c.blocks.map(b=>b.type),rules.blocks.map(b=>b.type));A.ok(E.noHarder(open(c),open(rules)),JSON.stringify(a));A.ok(E.cycleLen(c)>=8&&E.cycleLen(c)<=12)}});
+
+/* ---------- cases from the final review ---------- */
+// Written by hand, not taken from the library: what must never appear with sharp pain in an area.
+const NEVER={legs:['bs','fs','dl','boxsq','trap','goblet','bss','revlunge','stepup','rdl','slrdl','powerclean','hangclean','cleanpull','powersnatch','hangsnatch','ohs','kbswing','pushpress','boxjump','cmj','broad','depth','copen','carry','getup','landmine','medball'],
+ back:['bs','fs','dl','boxsq','trap','rdl','slrdl','powerclean','hangclean','cleanpull','powersnatch','hangsnatch','ohs','kbswing','pushpress','backext','carry','landmine','russian','abwheel','boxjump','broad','depth','getup'],
+ push:['bn','dbbench','floor','pushpress','dbpress','pushup','plyopush','dips','ohs','powersnatch','hangsnatch','getup','plank','abwheel','pullup','gichin'],
+ core:['plank','hollow','legraise','kneeraise','vup','abwheel','russian','landmine','pallof','bs','fs','dl','powerclean','powersnatch','kbswing'],
+ grip:['pullup','gichin','towelhang','dbrow','girow','dl','carry','powerclean','hangclean','powersnatch','kbswing','kneeraise','legraise','slrdl']};
+test('painful areas, checked against a list written by hand',()=>{for(const area in NEVER)for(const type of['build','peak','engine'])for(let ph=0;ph<=6;ph++)for(const focus of[['bs','pu'],['sn','gi'],['pc','ps'],['bn','cp']]){const w=E.makeWeek({p:P(),cycle:cyc({focus,blocks:[{type,len:6}]}),n:1,b:0,wk:0,ph,pain:[area]});for(const i of items(w))A.ok(!NEVER[area].includes(i.id),area+' '+i.id);for(const id of NEVER[area])A.ok(E.banned(id,[area]),area+' '+id)}});
+test('Olympic doubles obey the rep limit as well',()=>{const p=P();p.v.pc=202;A.equal(E.capLoad('powerclean',2,p),180);A.equal(E.capLoad('powerclean',1,p),185)});
+test('a cleared number is not used as the estimate; proven training sets are',()=>{const p={...P(),v0:P().v,est:{bs:1}};p.v={...p.v,bs:600};A.equal(E.view(p).v.bs,240);A.equal(E.view({...p,v:{...p.v,bs:300},trained:{bs:300}}).v.bs,300);A.equal(E.view({...p,v:{...p.v,bs:300}}).v.bs,240)});
+test('an eased week never asks more than the rules, in any measure, and is rarely thrown away',()=>{
+ const p=P();let n=0,thrown=0,s=7;const rnd=()=>(s=s*16807%2147483647)/2147483647;
+ for(const type of['build','peak','engine'])for(let ph=0;ph<6;ph++)for(const feel of['easy','ok','hard'])for(let q=0;q<14;q++){
+  const c=cyc({blocks:[{type,len:6},{type:'peak',len:6}]}),prev=E.makeWeek({p,cycle:c,n:1,b:0,wk:Math.min(ph,4),ph}),rules=E.autoAdjust(sv({feel}),prev,logs(prev,asIs)),go=a=>E.advance({prev,cycle:c,adj:{...a,days:D4},p}),base=go(rules);
+  const sw=Object.entries(LIB.EASIER),pick=sw[Math.floor(rnd()*sw.length)],w=E.easeTo(go(E.clampAdj(q?{step:rnd()*2,vol:Math.floor(rnd()*5)-2,cond:-Math.floor(rnd()*3),count:rnd()<.3?3:4,lift:{bs:-rnd()*.1},swaps:rnd()<.5?[{from:pick[0],to:pick[1][0]}]:[]}:{step:0},rules)),base,p);
+  n++;clean(w,p);if(!E.noHarder(w,base)){thrown++;continue}
+  const main=x=>Object.fromEntries(items(x).filter(i=>i.main).map(i=>[i.id,i]));for(const[id,i]of Object.entries(main(w))){const b=main(base)[id];A.ok(i.load<=b.load&&i.reps<=b.reps)}}
+ console.log('eased weeks',n,'fell back to the rules',thrown);A.ok(thrown<n*.35,thrown+'/'+n)});
+test('zero reps, or a weight of zero, is not work',()=>{const w=wk(),z=logs(w,i=>({w:i.load,r:0,d:1}));A.equal(E.readLogs(w,z).done,0);A.deepEqual(E.readLogs(w,z).lifted,{});A.ok(!E.testReady([[w,z]],sv()).ok);A.equal(E.readLogs(w,logs(w,i=>({w:0,r:5,d:1}))).lifted.bs,undefined)});
+test('a stored session from before is brought inside the present rules',()=>{
+ const V=require('node:vm'),fs=require('node:fs'),box=V.createContext({});for(const f of['library.js','engine.js'])V.runInContext(fs.readFileSync(__dirname+'/v1/'+f,'utf8'),box);
+ const old=o=>JSON.parse(V.runInContext(`JSON.stringify(ENG.makeWeek(${JSON.stringify(o)}))`,box));
+ const raw={...P(),est:{pc:1,sn:1},ok:{}};raw.v={...raw.v,bs:825};raw.v0={...raw.v};const p=E.view(raw);
+ for(const type of['build','peak','engine'])for(const ph of[0,2,5]){const w=old({p:raw,cycle:cyc({blocks:[{type,len:6}]}),n:1,b:0,wk:0,ph,count:4});let changed=0;
+  for(const s of w.sessions){A.ok(E.validate({sessions:[s]},p).length>=0);const r=E.safeSession(s,p,[]);if(r.changed){changed++;A.deepEqual(r.left,[])}for(const i of items({sessions:[r.s]})){A.ok(!LIB.OLYMPIC.includes(i.id));if(i.id==='bs')A.ok(i.load<=145)}}A.ok(changed)}
+ const w=wk();for(const s of w.sessions)A.equal(E.safeSession(s,P(),[]).changed,false);for(const s of w.sessions){const r=E.safeSession(s,P(),['legs']);if(r.changed)A.deepEqual(r.left,[]);A.deepEqual(E.validate({sessions:[r.s]},P(),['legs']),[])}});
+test('a plank swap respects a very short best hold',()=>{const p=P();p.v.pl=1;A.equal(E.swapItem({id:'abwheel',reps:8},'plank',p).sec,1)});
 if(process.argv[2]==='show'){const w=wk({base:['bj','gi','cp']});for(const s of w.sessions){console.log('\n'+s.name,s.min);for(const b of s.blocks)console.log(' ',b.label,b.rounds+'x',E.blockMin(b).toFixed(1),b.items.map(i=>X[i.id].n+' '+(i.reps||i.sec+'s')+(i.load?'@'+i.load:'')).join(' + ')||b.how)}}

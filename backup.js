@@ -11,7 +11,7 @@ const CHECK={
   profile(d){
     need(num(d.bw,60,560),'the bodyweight is out of range');need(obj(d.v),'the profile has no numbers');
     for(const k in d.v)need(Object.hasOwn(std,k)&&num(d.v[k],0,6000),'a standard in the profile is not valid');
-    for(const k of ['est','v0','ok','tested'])need(d[k]===undefined||obj(d[k]),'the profile is damaged');
+    for(const k of ['est','v0','ok','tested','trained'])need(d[k]===undefined||obj(d[k]),'the profile is damaged');
     need(d.unit===undefined||['lb','kg'].includes(d.unit),'the unit is unknown');
   },
   mob(d){
@@ -32,6 +32,8 @@ const CHECK={
     need(d.test||Object.hasOwn(E.BLOCK,d.block),id+' has no valid block');need(obj(d.lift),id+' is damaged');
     need(Array.isArray(d.sessions)&&d.sessions.length>0&&d.sessions.length<=4&&Array.isArray(d.days)&&d.days.length>=d.sessions.length&&d.days.every(n=>int(n,0,6)),id+' has no valid sessions');
     need(d.pain===undefined||(Array.isArray(d.pain)&&d.pain.every(AREA)),id+' is damaged');
+    need(d.owed===undefined||(obj(d.owed)&&Array.isArray(d.owed.left)&&d.owed.left.every(n=>int(n,0,3))),id+' is damaged');
+    need(d.resume===undefined||(obj(d.resume)&&Object.hasOwn(all,'cycle-'+d.resume.cycle)&&int(d.resume.b,0,2)&&int(d.resume.wk,0,20)&&num(d.resume.ph,0,20)&&obj(d.resume.lift)),id+' is damaged');
     need(d.left===undefined||(Array.isArray(d.left)&&d.left.every(n=>int(n,0,3))),id+' is damaged');
     need(d.why===undefined||(Array.isArray(d.why)&&d.why.every(t=>text(t,2000))),id+' is damaged');
     for(const s of d.sessions){

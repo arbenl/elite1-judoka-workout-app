@@ -64,6 +64,7 @@ function changes(a,b,at){
   for(const k of new Set([...Object.keys(a),...Object.keys(b)]))if(a[k]!==b[k])c[k]={was:a[k]??null,now:b[k]??null,at};
   return c;
 }
+const fault=code=>Object.assign(new Error(code),{code});
 const NOISE=new Set(['t0','mins','date']); // when a session was opened is not worth a conflict
 const setField=(flat,k,v)=>{if(v==null)delete flat[k];else flat[k]=v};
 const same=(flat,k,v)=>(flat[k]??null)===(v??null);
@@ -100,8 +101,9 @@ async function readAll(col){
 // o: {ls, now, later, device, onChange, onNote}
 function createStore(o){
   const now=o.now||Date.now,later=o.later||((f,ms)=>setTimeout(f,ms));
-  const S={id:null,docs:{},gen:0,status:'wait',localOk:true,recovered:[],ready:false};
-  let open={},marks={},remote={},col=null,cps=null,live=false,stops=[],raw={},busy=new Set,queued=new Set,loaded=new Set,suspects={},seenCps={};
+  const S={id:null,docs:{},gen:0,status:'wait',localOk:true,recovered:[],ready:false,stuck:false,halted:false};
+  let open={},marks={},remote={},col=null,cps=null,live=false,stops=[],raw={};
+  let busy=new Set,queued=new Set,loaded=new Set,suspects={},seenCps={};
   const K=()=>({env:'judo:'+S.id,open:`judo2:${S.id}:open`,cp:`judo2:${S.id}:cp`,rec:`judo2:${S.id}:rec`,stage:`judo2:${S.id}:stage`});
   const read=k=>{try{const s=o.ls.getItem(k);raw[k]=s;return s?JSON.parse(s):null}catch{return null}};
   const write=(k,v)=>{const s=JSON.stringify(v);if(raw[k]===s)return true;try{o.ls.setItem(k,s);if(o.ls.getItem(k)!==s)return false;raw[k]=s;return true}catch{return false}};
@@ -130,21 +132,30 @@ function createStore(o){
   }
   function identity(id){
     stops.forEach(f=>f());stops=[];
-    S.id=id;S.gen++;col=cps=null;live=false;remote={};busy=new Set;queued=new Set;loaded=new Set;suspects={};seenCps={};raw={};
+    S.id=id;S.gen++;S.halted=S.stuck=false;col=cps=null;live=false;remote={};busy=new Set;queued=new Set;loaded=new Set;suspects={};seenCps={};raw={};
     const env=load();S.ready=true;
     // Unsent work left by version 1: it has no field history, so it is compared on arrival.
     S.legacy=id==='local'?[]:Object.keys(env?.dirty||{}).filter(i=>!hasOpen(i)&&S.docs[i]);
     const st=read(K().stage);
-    if(st)applyStage(st);
+    if(st&&!applyStage(st))S.halted=true; // nothing may be edited until the restore is whole
   }
   function note(entry){
     const key=hash(canon([entry.of,entry.why,entry.data]));
-    if(S.recovered.some(r=>r.key===key))return;
-    S.recovered.push({key,at:now(),...entry});
+    if(!S.recovered.some(r=>r.key===key))S.recovered.push({key,at:now(),...entry});
+    return key;
+  }
+  // The copy must be on the device before the value it saves is given up anywhere else.
+  function noteFirst(entries){
+    const had=S.recovered.length;
+    for(const e of entries)note(e);
+    if(S.recovered.length===had||write(K().rec,S.recovered)){S.stuck=false;return}
+    S.recovered.length=had;S.stuck=true;S.localOk=false;
+    throw Object.assign(new Error('no room for a recovered copy'),{code:'norecovery'});
   }
 
   /* ---- editing ---- */
   function save(id,data){
+    if(S.halted)throw new Error('A restore has to finish first.');
     refresh();
     const before=flatten(S.docs[id]),after=flatten(data),c=changes(before,after,now());
     if(!Object.keys(c).length)return;
@@ -154,6 +165,8 @@ function createStore(o){
       for(const k in c){
         const seen=marks[id]?.[k]?.at||0,at=Math.max(c[k].at,seen+1,(op[k]?.at||0)+1);
         op[k]={was:op[k]?op[k].was:c[k].was,now:c[k].now,at,old:[...(op[k]?.old||[]),hashOf(c[k].was)].slice(-40)};
+        const p=k.split(SEP);
+        if(p[0]==='sets'&&data?.rx?.[p[1]])op[k].rx=clone(data.rx[p[1]]);
       }
     }
     persist();
@@ -180,41 +193,51 @@ function createStore(o){
       const old=new Set([...(prev?.old||[]),...(prev?[hashOf(prev.now)]:[]),...(e.old||[]),hashOf(e.was)]);
       old.delete(hashOf(e.now));
       m[k]={now:e.now,at:e.at,old:[...old].slice(-60)};
+      if(e.rx)m[k].rx=e.rx;
+      if(e.aside)m[k].aside=1;
     }
     return m;
   }
   const bucket=id=>parseInt(hash(id),36)%1000;
   const cpId=(id,dev)=>`cp-${id}-${dev}`;
   const packed=m=>Object.entries(m).map(([p,e])=>({p,...e}));
+  const checkpoint=(id,m)=>clone({kind:'cp',of:id,dev:o.device,s:bucket(id),e:packed(m)});
   async function push(id){
     if(!col||!live||!hasOpen(id))return;
     if(busy.has(id)){queued.add(id);return}
     // A week needs its cycle: send the cycle first.
     const need=S.docs[id]?.kind==='week'?'cycle-'+S.docs[id].cycle:null;
-    if(need&&hasOpen(need)&&!busy.has(need)){await push(need);if(hasOpen(need)){schedule(id,3000);return}}
+    if(need&&(hasOpen(need)||busy.has(need))){if(!busy.has(need))await push(need);if(hasOpen(need)||busy.has(need)){schedule(id,1000);return}}
     busy.add(id);
     const gen=S.gen,main=col,side=cps,sent=clone(open[id]),alive=()=>gen===S.gen;
     try{
-      const m=mark(id,sent);persist();
-      const cp={kind:'cp',of:id,dev:o.device,s:bucket(id),e:packed(m)};
-      await side.doc(cpId(id,o.device)).set(clone(cp));
+      // What other devices confirmed so far. This push comes after all of it.
+      const others=await side.where('of','==',id).limit(PAGE).get();
       if(!alive())return;
+      for(const d of others.docs)take(d,true);
+      const before=known(Object.values(seenCps[id]||{})),numbered={};
+      for(const k in sent)numbered[k]={...sent[k],at:Math.max(sent[k].at,(before[k]?.at||0)+1)};
+      const m=mark(id,numbered);
+      await side.doc(cpId(id,o.device)).set(checkpoint(id,m));
+      if(!alive())return;
+      (seenCps[id]=seenCps[id]||{})[o.device]=packed(m);persist();
       let ok=false;
       for(let i=0;i<3&&!ok;i++){
         const snap=await main.doc(id).get();
         if(!alive())return;
-        const theirs=snap.exists?clone(snap.data()):null,flat=flatten(theirs),before=canon(flat);
-        applyOps(id,flat,sent,theirs);
+        const theirs=snap.exists?clone(snap.data()):null,flat=flatten(theirs),was=canon(flat);
+        noteFirst(applyOps(id,flat,sent,theirs));
         const next=unflatten(flat);
-        if(canon(flat)!==before||!theirs)await main.doc(id).set(next);
+        if(canon(flat)!==was||!theirs)await main.doc(id).set(next);
         if(!alive())return;
         const back=await main.doc(id).get();
         if(!alive())return;
         const got=flatten(back.exists?back.data():null);
+        noteFirst(applyOps(id,{...got},sent,clone(back.exists?back.data():null),true)); // sets that lost their place meanwhile
         ok=Object.keys(sent).every(k=>same(got,k,sent[k].now)||orphan(k,got));
         remote[id]=back.exists?clone(back.data()):null;
       }
-      if(!ok)throw {code:'unavailable'};
+      if(!ok)throw fault('unavailable');
       refresh();
       // Only what was sent is confirmed. Anything typed since stays open.
       for(const k in sent)if(open[id]?.[k]?.at===sent[k].at)delete open[id][k];
@@ -226,12 +249,14 @@ function createStore(o){
       if(!alive())return;
       if(e?.code==='invalid_argument'){readOnly();return}
       S.status='fail';
+      if(e?.code==='norecovery'){again(id);return}
       if(['not_granted','revoked','quota_exceeded'].includes(e?.code))o.onNote?.('Could not save to your account. It is kept on this device.');
       else again(id);
     }finally{
       if(alive()){
         busy.delete(id);
         if(queued.delete(id)||(S.status==='ok'&&hasOpen(id)))schedule(id,200);
+        if(id.startsWith('cycle-')&&!hasOpen(id))for(const w in open)if(S.docs[w]?.kind==='week'&&'cycle-'+S.docs[w].cycle===id)schedule(w,0);
         persist();changed();
       }
     }
@@ -245,8 +270,8 @@ function createStore(o){
   };
   // Put local changes onto the account's version. If both changed one field, the local
   // value is used and the account's whole version is kept as a recovered copy.
-  function applyOps(id,flat,ops,theirs){
-    let clash=false;
+  function applyOps(id,flat,ops,theirs,asideOnly){
+    let clash=false;const copies=[],aside=[];
     for(const k in ops){
       const cur=flat[k]??null,e=ops[k];
       if(cur===e.now)continue;
@@ -255,8 +280,14 @@ function createStore(o){
       setField(flat,k,e.now);
     }
     // Sets recorded under another prescription than the one that won.
-    for(const k of Object.keys(flat))if(orphan(k,flat)){if(!(k in ops)){clash=true}delete flat[k]}
-    if(clash&&theirs)note({of:id,why:'Changed on another device at the same time',data:theirs});
+    for(const k of Object.keys(flat))if(orphan(k,flat)){
+      if(!(k in ops))clash=true;
+      else if(ops[k].now!==null&&!archived(flat,k,ops[k].now))aside.push([k,ops[k]]);
+      delete flat[k];
+    }
+    if(clash&&theirs&&!asideOnly)copies.push({of:id,why:'Changed on another device at the same time',data:theirs});
+    if(aside.length)copies.push({of:id,part:true,why:'Sets logged for an exercise that was swapped elsewhere',data:setAsideLog(theirs,aside)});
+    return copies;
   }
   function readOnly(){ // may read but not write: a visitor. Everything stays on this device.
     stops.forEach(f=>f());stops=[];
@@ -270,7 +301,7 @@ function createStore(o){
     const theirs=remote[id];
     if(theirs===undefined)return;
     const flat=flatten(theirs);
-    if(hasOpen(id))applyOps(id,flat,open[id],theirs);
+    if(hasOpen(id))applyOps(id,flat,open[id],theirs); // copies are made when it is sent
     const next=unflatten(flat);
     if(next)S.docs[id]=next;
   }
@@ -281,33 +312,51 @@ function createStore(o){
       const mine=S.docs[id],c=changes(flatten(data),flatten(mine),now());
       for(const k in c)if(c[k].now===null)delete c[k]; // absent in the old copy is not a deletion
       if(Object.keys(c).length){
-        note({of:id,why:'Changed on this device with the earlier app version',data:clone(data)});
+        try{noteFirst([{of:id,why:'Changed on this device with the earlier app version',data:clone(data)}])}catch{S.legacy.push(id);return}
         open[id]=Object.fromEntries(Object.entries(c).map(([k,e])=>[k,{...e,old:[hashOf(e.was)]}]));
         schedule(id,500);
       }
     }
     settle(id);suspect(id);
   }
-  // Everything any device has confirmed for a document, newest value per field.
-  function known(id,list){
+  // Everything any device has confirmed for a document, one entry per field. Each push numbers
+  // its fields above everything it has seen, so clocks do not decide. Two values that did not
+  // know of each other are rivals: one is shown, the other must be kept as a copy.
+  function known(list){
     const all={};
     for(const m of list)for(const {p,...e} of m){
       const a=all[p];
-      if(!a){all[p]={...e,old:[...e.old]};continue}
-      const [n,l]=e.at>a.at?[e,a]:[a,e];
-      all[p]={now:n.now,at:n.at,old:[...new Set([...n.old,...l.old,...(l.now===n.now?[]:[hashOf(l.now)])])].filter(h=>h!==hashOf(n.now))};
+      if(!a){all[p]={...e,old:[...e.old],rivals:[]};continue}
+      const ha=hashOf(a.now),he=hashOf(e.now),newer=e.at>a.at||(e.at===a.at&&he>ha),[n,l]=newer?[e,a]:[a,e];
+      const rivals=[...a.rivals];
+      if(ha!==he&&!n.old.includes(hashOf(l.now)))rivals.push({now:l.now,rx:l.rx});
+      const old=[...new Set([...n.old,...l.old,...(ha===he?[]:[hashOf(l.now)])])].filter(h=>h!==hashOf(n.now));
+      all[p]={now:n.now,at:n.at,rx:n.rx||l.rx,aside:n.aside||(l.now===n.now&&l.aside),old,rivals:rivals.filter(v=>!n.old.includes(hashOf(v.now))&&v.now!==n.now&&v.now!==null)};
     }
     return all;
   }
   function suspect(id){
     if(!cps||!live||hasOpen(id))return;
-    const flat=flatten(remote[id]),k=known(id,Object.values(seenCps[id]||{}));
-    if(!Object.keys(k).some(p=>!same(flat,p,k[p].now)&&!stale(p,flat)))return;
+    const flat=flatten(remote[id]||null),k=known(Object.values(seenCps[id]||{}));
+    if(!Object.keys(k).some(p=>k[p].rivals.length||(!same(flat,p,k[p].now)&&!settledOrphan(id,p,flat,k[p]))))return;
     if(suspects[id])return;
     const gen=S.gen;
     suspects[id]=true;later(()=>{delete suspects[id];if(gen===S.gen)void repair(id)},400);
   }
-  const stale=(p,flat)=>orphan(p,flat);
+  // A set of an exercise that is no longer at that position is settled once a copy of it exists.
+  const settledOrphan=(id,p,flat,e)=>orphan(p,flat)&&(e.now===null||e.aside||archived(flat,p,e.now));
+  const archived=(flat,p,v)=>{ // already kept inside the log by the swap itself
+    const [,key,tag]=p.split(SEP);
+    return JSON.parse(flat.replaced||'[]').some(q=>q.key===key&&q.rx&&hash(canon(q.rx))===tag&&(q.sets||[]).some(z=>canon(z)===v));
+  };
+  // Sets that lost their place, as a small log of their own.
+  function setAsideLog(theirs,list){
+    const d={kind:'log',n:theirs?.n,k:theirs?.k,rx:{},sets:{}};
+    for(const [p,e] of list){const [,key]=p.split(SEP);if(e.rx)d.rx[key]=e.rx;(d.sets[key]=d.sets[key]||[]).push(JSON.parse(e.now))}
+    return d;
+  }
+  // The prescription itself is about to be restored, so its sets have a place again.
+  const willReturn=(p,k,flat)=>{const q='rx'+SEP+p.split(SEP)[1];return !!k[q]&&k[q].now!==null&&!same(flat,q,k[q].now)&&k[q].old.includes(hashOf(flat[q]??null))&&hash(k[q].now)===p.split(SEP)[2]};
   // A confirmed edit is missing from the account's version. Read both again, then restore
   // it if the present value is an older known one, or keep both if it is something new.
   async function repair(id){
@@ -317,29 +366,40 @@ function createStore(o){
       const [d,q]=await Promise.all([col.doc(id).get(),cps.where('of','==',id).limit(PAGE).get()]);
       if(gen!==S.gen||hasOpen(id))return;
       remote[id]=d.exists?clone(d.data()):null;
-      const flat=flatten(remote[id]),lists=q.docs.map(x=>clone(x.data().e)),k=known(id,lists),fix={},lost={};
-      const moved=p=>{const [t,key]=p.split(SEP),q=['rx',key].join(SEP);return (t==='rx'||t==='sets')&&!!k[q]&&!same(flat,q,k[q].now)&&!k[q].old.includes(hashOf(flat[q]??null))};
+      const flat=flatten(remote[id]),lists=q.docs.map(x=>clone(x.data().e)),k=known(lists),fix={},lost={},aside=[],copies=[];
+      const moved=p=>{const [t,key]=p.split(SEP),x=['rx',key].join(SEP);return (t==='rx'||t==='sets')&&!!k[x]&&!same(flat,x,k[x].now)&&!k[x].old.includes(hashOf(flat[x]??null))};
       for(const p in k){
+        for(const v of k[p].rivals){const d={...flat};setField(d,p,v.now);copies.push({of:id,why:'Changed on two devices at the same time',data:unflatten(d)})}
         if(same(flat,p,k[p].now))continue;
         const cur=flat[p]??null;
+        if(orphan(p,flat)&&!willReturn(p,k,flat)){if(!settledOrphan(id,p,flat,k[p]))aside.push([p,k[p]]);continue}
         if(k[p].old.includes(hashOf(cur))&&!moved(p))fix[p]={was:cur,now:k[p].now};
         else lost[p]={cur,...k[p]};
       }
+      if(aside.length)copies.push({of:id,part:true,why:'Sets logged for an exercise that was swapped elsewhere',data:setAsideLog(remote[id],aside)});
       if(Object.keys(lost).length){
         const kept={...flat};for(const p in lost)setField(kept,p,lost[p].now);
-        note({of:id,why:'Replaced by another device or an earlier app version',data:unflatten(kept)});
-        const m=mark(id,Object.fromEntries(Object.entries(lost).map(([p,e])=>[p,{was:e.now,now:e.cur,at:Math.max(now(),e.at+1),old:e.old}])));
-        await cps.doc(cpId(id,o.device)).set(clone({kind:'cp',of:id,dev:o.device,s:bucket(id),e:packed(m)}));
+        copies.push({of:id,why:'Replaced by another device or an earlier app version',data:unflatten(kept)});
+      }
+      if(copies.length)noteFirst(copies);
+      const done={},top=p=>k[p].at+1;
+      for(const p in lost)done[p]={was:lost[p].now,now:lost[p].cur,at:top(p),old:lost[p].old};
+      for(const p in k)if(k[p].rivals.length&&!done[p])done[p]={was:k[p].now,now:k[p].now,at:top(p),old:[...k[p].old,...k[p].rivals.map(v=>hashOf(v.now))],rx:k[p].rx};
+      for(const [p,e] of aside)done[p]={was:e.now,now:e.now,at:top(p),old:e.old,rx:e.rx,aside:1};
+      if(Object.keys(done).length){
+        const m=mark(id,done);
+        await cps.doc(cpId(id,o.device)).set(checkpoint(id,m));
+        (seenCps[id]=seenCps[id]||{})[o.device]=packed(m);
         if(gen!==S.gen)return;
       }
       if(Object.keys(fix).length){
-        const next={...flatten(remote[id])};for(const p in fix)setField(next,p,fix[p].now);
-        S.docs[id]=unflatten(flat);
+        const next={...flat};for(const p in fix)setField(next,p,fix[p].now);
+        S.docs[id]=unflatten(flat)||undefined;if(!S.docs[id])delete S.docs[id];
         save(id,unflatten(next));
         schedule(id,0);
       }else settle(id);
       persist();changed();
-    }catch{ again(id) }
+    }catch(e){if(gen===S.gen){again(id);wait['r'+id]=later(()=>{if(gen===S.gen)void repair(id)},60000);changed()}}
   }
 
   /* ---- connecting ---- */
@@ -354,6 +414,7 @@ function createStore(o){
       if(loaded.size<want.size)return;
       live=true;S.status='ok';
       for(const id in remote){settle(id);suspect(id)}
+      for(const id in seenCps)if(!(id in remote))suspect(id); // created, but cut off before it arrived
       for(const id of S.legacy.splice(0)){ // the account does not have these yet
         const c=changes({},flatten(S.docs[id]),now());
         open[id]=Object.fromEntries(Object.entries(c).map(([k,e])=>[k,{...e,old:['-']}]));
@@ -385,13 +446,19 @@ function createStore(o){
         if(q.docs.length>=PAGE)void readRange(side,'cp','s',0,1000,n=>n).then(r=>{if(alive()){r.docs.forEach(take)}}).catch(()=>{});
         got('cp');
       },fail)];
-    const take=d=>{const v=d.data();(seenCps[v.of]=seenCps[v.of]||{})[v.dev]=clone(v.e);if(remote[v.of]!==undefined)suspect(v.of)};
+  }
+  const topAt=e=>e.reduce((t,x)=>Math.max(t,x.at),0);
+  function take(d,quiet){
+    const v=d.data(),c=seenCps[v.of]=seenCps[v.of]||{};
+    if(c[v.dev]&&topAt(c[v.dev])>topAt(v.e))return; // an older copy of one we have
+    c[v.dev]=clone(v.e);
+    if(!quiet&&(live||remote[v.of]!==undefined))suspect(v.of);
   }
   // This device's checkpoints must be in the account too. One lost on the way is sent again.
   function heal(){
     for(const id in marks){
       const there=Object.fromEntries((seenCps[id]?.[o.device]||[]).map(e=>[e.p,e.at]));
-      if(Object.keys(marks[id]).some(p=>!(there[p]>=marks[id][p].at)))void cps.doc(cpId(id,o.device)).set(clone({kind:'cp',of:id,dev:o.device,s:bucket(id),e:packed(marks[id])})).catch(()=>{});
+      if(Object.keys(marks[id]).some(p=>!(there[p]>=marks[id][p].at)))void cps.doc(cpId(id,o.device)).set(checkpoint(id,marks[id])).catch(()=>{});
     }
   }
 
@@ -400,7 +467,7 @@ function createStore(o){
     let complete=true,out=clone(S.docs);
     if(S.id!=='local'&&S.status!=='local'){
       complete=false;
-      if(col&&live)try{const r=await readAll(col);complete=r.complete;out={...r.docs,...Object.fromEntries(Object.entries(S.docs).filter(([i])=>hasOpen(i)||!r.docs[i]))}}catch{}
+      if(col&&live)try{const r=await readAll(col);complete=r.complete&&!Object.keys(seenCps).some(i=>!r.docs[i]&&S.docs[i]?.kind!=='gone'&&known(Object.values(seenCps[i])).kind?.now!=='"gone"'&&!hasOpen(i));out={...r.docs,...Object.fromEntries(Object.entries(S.docs).filter(([i])=>hasOpen(i)||!r.docs[i]))}}catch{}
     }
     for(const i in out)if(out[i]?.kind==='gone')delete out[i];
     return {app:'judo-strength-log',format:1,made:new Date(now()).toISOString(),complete,docs:clone(out)};
@@ -408,31 +475,38 @@ function createStore(o){
   // Replace everything with the backup. What is here now is kept first as one recovered copy.
   async function restore(newDocs){
     const gen=S.gen,present=await exportAll();
-    if(gen!==S.gen)throw {code:'moved'};
-    if(!present.complete)throw {code:'incomplete'};
+    if(gen!==S.gen)throw fault('moved');
+    if(!present.complete)throw fault('incomplete');
     note({of:'*',why:'Everything as it was before a restore',data:present.docs});
-    if(!write(K().rec,S.recovered)){S.recovered.pop();throw {code:'full'}}
-    const st={docs:clone(newDocs),gone:Object.keys(present.docs).filter(i=>!newDocs[i])};
-    if(!write(K().stage,st))throw {code:'full'};
-    applyStage(st);
+    if(!write(K().rec,S.recovered)){S.recovered.pop();throw fault('full')}
+    const st={docs:clone(newDocs),gone:Object.keys(present.docs).filter(i=>!newDocs[i])},was=clone([S.docs,open]);
+    if(!write(K().stage,st)){forget(S.recovered.at(-1).key);throw fault('full')}
+    if(applyStage(st))return;
+    [S.docs,open]=was; // no room for the result: everything stays as it was
+    dropStage();S.recovered.pop();persist();changed();
+    throw fault('full');
   }
-  function applyStage(st){ // safe to repeat: a crash in between starts it again on the next load
+  const dropStage=()=>{try{o.ls.removeItem(K().stage)}catch{}delete raw[K().stage]};
+  // Safe to repeat: a crash in between starts it again on the next load. Returns whether it is stored.
+  function applyStage(st){
     for(const i in st.docs)save(i,st.docs[i]);
     for(const i of st.gone)save(i,{kind:'gone'});
-    if(S.localOk){try{o.ls.removeItem(K().stage)}catch{}delete raw[K().stage]}
-    S.gen++;
-    if(col){const c=col,s=cps;stops.forEach(f=>f());loaded=new Set;busy=new Set;connect(c,s)}
+    if(!persist())return false;
+    dropStage();S.gen++;
+    if(col){const c=col,x=cps;stops.forEach(f=>f());loaded=new Set;busy=new Set;connect(c,x)}
+    return true;
   }
   function forget(key){refresh();S.recovered=S.recovered.filter(r=>r.key!==key);persist();changed()}
 
   return Object.assign(S,{
-    save,update,remove,identity,connect,refresh,exportAll,restore,forget,note:e=>{note(e);persist();changed()},
+    save,update,remove,identity,connect,refresh,exportAll,restore,forget,note:e=>{noteFirst([e]);persist();changed()},bump:()=>{S.gen++},
     pending:()=>Object.keys(open).filter(hasOpen).length,
     peek:id=>{try{return JSON.parse(o.ls.getItem('judo:'+id))?.docs||null}catch{return null}},
     clearLocal:id=>{try{for(const k of ['judo:'+id,...['open','cp','rec','stage'].map(x=>`judo2:${id}:${x}`)])o.ls.removeItem(k)}catch{}},
     retry:()=>Object.keys(open).forEach(id=>schedule(id,0)),
     label(){
       if(S.id===null||S.status==='wait')return 'Connecting…';
+      if(S.halted||S.stuck)return 'Not saved';
       if(S.status==='ok'&&!this.pending())return 'Saved';
       if(!S.localOk)return 'Not saved';
       if(S.id==='local'||S.status==='local')return 'Saved on this device';
