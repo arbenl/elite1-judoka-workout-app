@@ -50,11 +50,11 @@ const CHECK={
     }
   },
   log(d,id,all){
-    const w=all['week-'+String(d.n).padStart(3,'0')];
-    need(w&&w.kind==='week',id+' belongs to a week that is not in the file');
-    need(`log-${String(d.n).padStart(3,'0')}-${d.k}`===id&&int(d.k,0,w.sessions.length-1),id+' belongs to a session that is not in its week');
+    // The plan may be gone (undone on another device): then the log stands alone and is kept.
+    const w=all['week-'+String(d.n).padStart(3,'0')],s=w?.kind==='week'?w.sessions[d.k]:null;
+    need(int(d.n,1,99999)&&int(d.k,0,3)&&`log-${String(d.n).padStart(3,'0')}-${d.k}`===id,id+' has the wrong number');
     need(d.date===undefined||date(d.date),id+' has no valid date');
-    const blocks=w.sessions[d.k].blocks,at=k=>{const p=k.split('.');return p.length===2&&blocks[p[0]]?.items?.[p[1]]!==undefined};
+    const at=k=>/^\d{1,2}\.\d{1,2}$/.test(k)&&(!s||d.rx?.[k]||s.blocks[k.split('.')[0]]?.items?.[k.split('.')[1]]!==undefined);
     need(d.sets===undefined||obj(d.sets),id+' is damaged');
     for(const k in d.sets||{})need(at(k)&&goodSets(d.sets[k]),id+' has sets that fit no exercise');
     for(const k in d.rx||{})need(goodRx(d.rx[k]),id+' has a damaged prescription');

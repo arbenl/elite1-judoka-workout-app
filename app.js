@@ -59,7 +59,8 @@ const prof=()=>D().profile,all=k=>Object.values(D()).filter(d=>d&&d.kind===k),P=
 const weeks=()=>all('week').sort((a,b)=>a.n-b.n),W=()=>weeks().pop(),cyc=n=>{const c=D()['cycle-'+n];return c?.kind==='cycle'?c:null},cycles=()=>all('cycle').sort((a,b)=>a.n-b.n);
 const lid=(n,k)=>`log-${pad(n)}-${k}`,L=(w,k)=>{const l=D()[lid(w.n,k)];return l?.kind==='log'?l:undefined},logsOf=w=>w.sessions.map((_,k)=>L(w,k)),pairs=()=>weeks().map(w=>[w,logsOf(w)]);
 const mob=()=>D().mob?.lv?D().mob:{kind:'mob',lv:{},days:{}};
-const doneN=w=>logsOf(w).filter(l=>l?.done).length,due=w=>doneN(w)===w.sessions.filter(s=>!s.rest).length||today()>=plus(w.start,6);
+const fin=(w,k)=>w.sessions[k].test?E.isDone(w.sessions[k],L(w,k)):!!L(w,k)?.done;
+const doneN=w=>w.sessions.filter((_,k)=>fin(w,k)).length,due=w=>doneN(w)===w.sessions.filter(s=>!s.rest).length||today()>=plus(w.start,6);
 const agreed=p=>!!p&&(p.coach===true||(p.coach===undefined&&!p.made));
 // Practice works with a copy of real answers, so the real consent has to hold as well.
 const coachOn=()=>!!sample&&agreed(prof())&&(!sand||agreed(real.docs.profile));
@@ -222,7 +223,7 @@ async function submit(sv){
   if(route()==='check-in')go('plan');else{render();toast('Your next week is ready under Plan.')}
 }
 function useRules(){ // back to the rules' version of a week Claude eased, while nothing is logged
-  const w=W(),sv=w.survey,rules=w.rules,u=w.undo;
+  const w=W(),rules=w.rules,u=w.undo,sv={...w.survey,bw:prof().bw===u.after.bw?w.survey.bw:null}; // a later correction wins
   takeBack(u);
   st().remove('week-'+pad(w.n));if(u.cycle)st().remove('cycle-'+u.cycle);u.std.forEach(i=>st().remove(i));
   commit(plan(sv,rules),sv,rules);render();
@@ -291,7 +292,7 @@ start(){
   <form id="fs"><fieldset class="chips"><legend>Which days will you train? Pick 2 to 4.</legend>${DAY.map((d,i)=>check('d',i,d,[0,1,3,5].includes(i))).join('')}</fieldset><button class="go">Write week 1</button></form>
   <p style="margin-top:18px"><button class="link" data-a="sandOn">Try it in practice mode first</button></p><p class="s">${NOTE}</p>`},
 today(){
-  const w=W(),inWeek=today()>=w.start&&today()<=plus(w.start,6),open=w.sessions.map((s,k)=>k).filter(k=>!w.sessions[k].rest&&!L(w,k)?.done);
+  const w=W(),inWeek=today()>=w.start&&today()<=plus(w.start,6),open=w.sessions.map((s,k)=>k).filter(k=>!w.sessions[k].rest&&!fin(w,k));
   let k=inWeek?open.find(k=>w.days[k]===dow()):undefined;const started=open.find(k=>L(w,k));if(started!=null)k=started;
   const next=[...open].sort((a,b)=>w.days[a]-w.days[b])[0];
   const top=s=>`<ul>${s.blocks.filter(b=>b.kind!=='warm').slice(0,3).map(b=>`<li>${b.items?.length?itemTxt(b,b.items[0]):title(b)}</li>`).join('')}</ul>`;
@@ -333,15 +334,15 @@ session(k){
   <fieldset class="chips"><legend>Which days can you train next week? Pick 2 to 4.</legend>${DAY.map((t,i)=>check('days',i,t,(d.days||(w.test?spread(4):w.days)).map(Number).includes(i))).join('')}</fieldset>
   ${slot.test?`<label class="c"><input type="checkbox" name="postpone" id="postpone" ${d.postpone?'checked':''}>Not yet: repeat the last week and max out later</label>`:''}${left.length?`<label class="c"><input type="checkbox" name="skipTests" id="skipTests" ${d.skipTests?'checked':''}>Skip the ${left.length} open test ${left.length===1?'session':'sessions'} and start the next cycle</label>`:''}
   <fieldset class="chips"><legend>Judo sessions planned next week</legend>${[0,1,2,3,4,5].map(n=>radio('mat',n,n===5?'5+':n,has('mat',n,2))).join('')}</fieldset>
-  <label class="f">Bodyweight, kg<input id="bw" name="bw" inputmode="decimal" autocomplete="off" value="${esc(d.bw??trim(prof().bw/KG))}"></label>
+  <label class="f">Bodyweight, kg<input id="bw" name="bw" inputmode="decimal" autocomplete="off" data-was="${trim(prof().bw/KG)}" value="${esc(d.bw??trim(prof().bw/KG))}"></label>
   <label class="f">Anything else to plan around?<textarea id="cn" name="note" maxlength="2000" placeholder="Travel, a tournament, a busy week…">${esc(d.note)}</textarea></label>
   <p id="ce" class="err" role="alert"></p><button class="go">Write next week</button><p style="margin-top:10px"><small>${coachOn()?'Claude reads this check-in, your log and your journal, and can make the week easier.':'The built-in rules write the week from this check-in and your log.'}</small></p></form>`},
 plan(){
-  const w=W(),c=cyc(w.cycle),free=clean(w),order=w.sessions.map((s,k)=>k).sort((a,b)=>w.days[a]-w.days[b]),next=order.find(k=>!w.sessions[k].rest&&!L(w,k)?.done);
+  const w=W(),c=cyc(w.cycle),free=clean(w),order=w.sessions.map((s,k)=>k).sort((a,b)=>w.days[a]-w.days[b]),next=order.find(k=>!w.sessions[k].rest&&!fin(w,k));
   return `${notices(w)}${due(w)?'<div class="call row sp"><h2 style="margin:0">Ready for the next week</h2><button data-go="check-in">Start check-in</button></div>':''}<h1 tabindex="-1">${w.test?'Max-out week':'Week '+w.n}</h1>
-  <div class="note"><b>${w.source==='coach'?'What Claude eased this week':'Why this week looks like this'}</b><ul>${(w.why||[]).map(t=>`<li>${esc(t)}</li>`).join('')}</ul>${w.rules&&w.undo&&free?'<button class="link" data-a="rules">Use the standard rules instead</button>':''}</div>
-  ${order.map(k=>{const s=safe(w,k).s,done=L(w,k)?.done;return `<details><summary><span class="day"><span>${DAY[w.days[k]]}</span><span class="sum">${esc(s.name)}<small>${s.rest?'Rest':s.min+' minutes'}</small></span>${done?'<span class="pill d">Done</span>':k===next?'<span class="pill">Next</span>':''}</span></summary>${preview(s)}<div class="row" style="padding:10px 0"><label class="row">Day <select id="day${k}" data-day="${k}">${DAYL.map((d,i)=>`<option value="${i}" ${w.days[k]===i?'selected':''}>${d}</option>`).join('')}</select></label>${s.rest?'':`<button class="go" data-go="session-${k}">Open</button>`}</div></details>`}).join('')}
-  <p style="margin-top:12px">${due(w)?'':'<button class="link" data-go="check-in">Finish this week early and check in</button><br>'}${w.undo&&free?'<button class="link" data-a="undoWeek">Undo the last check-in</button>':''}</p>
+  <div class="note"><b>${w.source==='coach'?'What Claude eased this week':'Why this week looks like this'}</b><ul>${(w.why||[]).map(t=>`<li>${esc(t)}</li>`).join('')}</ul>${w.rules&&w.undo?.after&&free?'<button class="link" data-a="rules">Use the standard rules instead</button>':''}</div>
+  ${order.map(k=>{const s=safe(w,k).s,done=fin(w,k);return `<details><summary><span class="day"><span>${DAY[w.days[k]]}</span><span class="sum">${esc(s.name)}<small>${s.rest?'Rest':s.min+' minutes'}</small></span>${done?'<span class="pill d">Done</span>':L(w,k)?.done?'<span class="pill q">Partly</span>':k===next?'<span class="pill">Next</span>':''}</span></summary>${preview(s)}<div class="row" style="padding:10px 0"><label class="row">Day <select id="day${k}" data-day="${k}">${DAYL.map((d,i)=>`<option value="${i}" ${w.days[k]===i?'selected':''}>${d}</option>`).join('')}</select></label>${s.rest?'':`<button class="go" data-go="session-${k}">Open</button>`}</div></details>`}).join('')}
+  <p style="margin-top:12px">${due(w)?'':'<button class="link" data-go="check-in">Finish this week early and check in</button><br>'}${w.undo?.after&&free?'<button class="link" data-a="undoWeek">Undo the last check-in</button>':''}</p>
   <h2>Cycle ${c.n}: ${esc(names(c).toLowerCase())}</h2><p>${c.blocks.map(b=>`${b.len} weeks ${E.BLOCK[b.type].toLowerCase()}`).join(', then ')}${c.test?', then a max-out week.':'. Too soon after the last max-out for another, so the next cycle uses your best training sets.'}</p>
   <div class="note"><b>Why this cycle</b><ul>${c.why.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>
   <details><summary>Change this cycle</summary><form id="fe" class="two" style="margin-top:12px">${[0,1].map(i=>`<label class="f">${i?'Second focus':'Main focus'}<select id="ef${i}">${S.map(s=>`<option value="${s.id}" ${c.focus[i]===s.id?'selected':''}>${s.n}</option>`).join('')}</select></label>`).join('')}
@@ -349,9 +350,11 @@ plan(){
   ${c.blocks.length===2?`<label class="f">Weeks per block<select id="el" ${w.b>0||w.test?'disabled':''}>${[4,5,6].map(n=>`<option ${c.blocks[0].len===n?'selected':''} ${n<w.wk+1?'disabled':''}>${n}</option>`).join('')}</select></label>`:''}<div style="align-self:center"><button class="go">Save changes</button><p><small>${free&&!w.test?'Rewrites this week too, since nothing is logged yet.':'Takes effect at your next check-in.'}</small></p></div></form></details>`},
 log(){
   const list=weeks().flatMap(w=>w.sessions.map((s,k)=>({w,s,k,l:L(w,k)}))).filter(q=>q.l).sort((a,b)=>(b.l.date||'').localeCompare(a.l.date||'')||b.w.n-a.w.n||b.k-a.k),ex=[...new Set(list.flatMap(q=>doneSets(q).filter(z=>z.sure).map(z=>z.id)))];
+  const loose=orphans(),looseHtml=loose.length?`<h2>Sessions without a plan</h2><p class="s">Logged for a week that was undone, for example on another device. They are kept but do not count.</p>${loose.map(l=>`<details><summary><span class="sum">Week ${l.n}, session ${l.k+1}<small>${l.date?nice(l.date):''}</small></span></summary>${l.journal?.text?`<p>${esc(l.journal.text)}</p>`:''}<p class="s">${looseLines(l)||'No sets logged.'}</p></details>`).join('')}`:'';
+  if(!list.length&&loose.length)return `<h1 tabindex="-1">Logbook</h1>${looseHtml}`;
   if(!list.length)return '<h1 tabindex="-1">Logbook</h1><p>Your finished sessions, sets and journal entries collect here. Start with today’s session.</p><button class="go" data-go="today">Go to today</button>';
   return `<div class="row sp"><h1 tabindex="-1">Logbook</h1>${dl?'<button data-a="csv">Export CSV</button>':''}</div>${ex.length?`<label class="f" style="margin-top:14px">Exercise history<select id="hx">${ex.map(i=>`<option value="${i}">${esc(X[i].n)}</option>`).join('')}</select></label><div id="hist"></div>`:''}
-  <label class="f" style="margin-top:14px">Search journal and exercises<input id="q" type="search"></label><div id="ll">${list.map(q=>{const t=lines(q),un=doneSets(q).filter(z=>!z.sure);return `<details data-t="${esc((q.s.name+' '+t+' '+(q.l.journal?.text||'')).toLowerCase())}" ${un.length?'open':''}><summary><span class="sum">${esc(q.s.name)}<small>${q.l.date?nice(q.l.date)+', ':''}week ${q.w.n}${q.l.done?'':', in progress'}${q.l.journal?.rpe?`, effort ${q.l.journal.rpe}`:''}</small></span></summary>${q.l.journal?.text?`<p>${esc(q.l.journal.text)}</p>`:''}<p class="s">${t||'No sets logged.'}</p>${un.map(z=>unsure(q,z)).join('')}</details>`}).join('')}</div>`},
+  <label class="f" style="margin-top:14px">Search journal and exercises<input id="q" type="search"></label><div id="ll">${list.map(q=>{const t=lines(q),un=doneSets(q).filter(z=>!z.sure);return `<details data-t="${esc((q.s.name+' '+t+' '+(q.l.journal?.text||'')).toLowerCase())}" ${un.length?'open':''}><summary><span class="sum">${esc(q.s.name)}<small>${q.l.date?nice(q.l.date)+', ':''}week ${q.w.n}${q.l.done?'':', in progress'}${q.l.journal?.rpe?`, effort ${q.l.journal.rpe}`:''}</small></span></summary>${q.l.journal?.text?`<p>${esc(q.l.journal.text)}</p>`:''}<p class="s">${t||'No sets logged.'}</p>${un.map(z=>unsure(q,z)).join('')}</details>`}).join('')}</div>${looseHtml}`},
 standards(){
   const p=P(),raw=prof(),c=W()&&cyc(W().cycle),hist=all('std'),foc=c?c.focus:[];
   const last=id=>hist.filter(q=>q.id===id).sort((a,b)=>a.date<b.date?1:-1)[0],now=s=>E.shown(s.id,raw),odd=S.filter(s=>E.implausible(s.id,raw));
@@ -400,6 +403,12 @@ function doneSets(q){
   const out=[];
   q.s.blocks.forEach((b,bi)=>(b.items||[]).forEach((it,ii)=>{const key=bi+'.'+ii,sets=(q.l.sets?.[key]||[]).filter(z=>z?.d);if(sets.length){const rx=q.l.rx?.[key];out.push({key,bi,ii,sets,sure:E.rxSame(rx,E.rxOf(b,ii)),id:rx?.id||it.id,rx,plan:it.id})}}));
   return out;
+}
+// Logged sessions whose plan is gone, for example undone on another device meanwhile.
+const orphans=()=>all('log').filter(l=>{const w=D()['week-'+pad(l.n)];return !(w?.kind==='week'&&w.sessions[l.k])}).filter(l=>Object.keys(l.sets||{}).length||l.journal?.text||l.replaced?.length||Object.keys(l.tests||{}).length);
+function looseLines(l){
+  const one=(rx,sets)=>`${rx?esc(X[rx.id].n):'Exercise not known'}: ${sets.filter(z=>z?.d).map(z=>esc(setTxt(z,rx&&X[rx.id]))).join(', ')}`;
+  return [...Object.keys(l.sets||{}).filter(k=>l.sets[k].some(z=>z?.d)).map(k=>one(l.rx?.[k],l.sets[k])),...(l.replaced||[]).filter(q=>q.sets?.some(z=>z?.d)).map(q=>one(q.rx,q.sets)),...Object.keys(l.tests||{}).map(i=>`${esc(std[i].n)}: ${esc(fmt(i,l.tests[i]))}`)].join('<br>');
 }
 function lines(q){
   const a=doneSets(q).map(z=>`${esc(X[z.id].n)}: ${z.sets.map(y=>esc(setTxt(y,X[z.id]))).join(', ')}${z.sure?'':' (not confirmed)'}`);
@@ -473,7 +482,9 @@ function cockpit(){
     return `<i class="${d>=n?'d':on?'n':''}"></i>`}).join('');
   $('#count').textContent=want?`${did}/${want} sets`:'';
 }
-function redraw(bi,focusSel){const el=$('#b'+bi);if(!el)return;el.innerHTML=block(W(),curK(),bi);cockpit();if(focusSel)el.querySelector(focusSel)?.focus({preventScroll:false})}
+function redraw(bi,focusSel){
+  if(safeNow(W(),curK()).changed){render(true);return} // a correction arrived meanwhile
+  const el=$('#b'+bi);if(!el)return;el.innerHTML=block(W(),curK(),bi);cockpit();if(focusSel)el.querySelector(focusSel)?.focus({preventScroll:false})}
 
 /* ---------- drawing the page ---------- */
 let shownRoute='',lastPrint='';
@@ -709,9 +720,12 @@ function practice(f){
 }
 
 /* ---------- events ---------- */
+const TRAIN=new Set(['set','edit','open','add','cond','test','swap','swapTo','unswap','confirm']);
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a],[data-go]');if(!b)return;
   if(b.dataset.go){go(b.dataset.go);return}
+  // A correction from another device may have arrived while this page was open.
+  if(TRAIN.has(b.dataset.a)&&W()&&/^session-\d$/.test(route())&&W().sessions[curK()]&&safeNow(W(),curK()).changed){flushTyping();render(true);toast('Your numbers or the safety rules changed, so this session has to be updated first.');return}
   if(Object.hasOwn(A,b.dataset.a))Promise.resolve().then(()=>A[b.dataset.a](b)).catch(err=>{console.error(err);toast('That did not work. Nothing was lost.');render()});
 });
 document.addEventListener('input',e=>{
@@ -729,7 +743,7 @@ document.addEventListener('input',e=>{
   else if(t.name==='unit')document.querySelectorAll('.un').forEach(x=>{x.textContent=t.value});
   else if(t.id==='q'){const q=t.value.toLowerCase();document.querySelectorAll('#ll details').forEach(x=>{x.hidden=!x.dataset.t.includes(q)})}
 });
-document.addEventListener('focusout',()=>{if(typed)flushTyping()});
+document.addEventListener('focusout',()=>{if(typed)flushTyping();setTimeout(()=>refreshView(),0)}); // what arrived while typing is drawn now
 document.addEventListener('change',e=>{
   const t=e.target;
   if(t.dataset.day){st().update('week-'+pad(W().n),w=>{w.days[t.dataset.day]=+t.value});toast('Moved to '+DAYL[t.value]+'.')}
@@ -737,8 +751,8 @@ document.addEventListener('change',e=>{
   else if(t.id==='fillsel'&&t.value)practice(t.value);
 });
 function survey(raw){
-  const f=new FormData($('#fc')),b=E.parseNum(f.get('bw')),hurt=f.get('hurt')||undefined;
-  return {feel:f.get('feel')||undefined,sore:+f.get('sore')||undefined,areas:f.getAll('areas'),hurt,pain:hurt==='yes'?f.getAll('pain'):[],days:f.getAll('days').map(Number),mat:+f.get('mat')||0,bw:raw?f.get('bw'):b>=30&&b<=250?b*KG:NaN,note:f.get('note'),postpone:!!f.get('postpone'),skipTests:!!f.get('skipTests')};
+  const f=new FormData($('#fc')),b=E.parseNum(f.get('bw')),hurt=f.get('hurt')||undefined,own=f.get('bw')!==$('#bw').dataset.was;
+  return {feel:f.get('feel')||undefined,sore:+f.get('sore')||undefined,areas:f.getAll('areas'),hurt,pain:hurt==='yes'?f.getAll('pain'):[],days:f.getAll('days').map(Number),mat:+f.get('mat')||0,bw:raw?(own?f.get('bw'):undefined):!own?null:b>=30&&b<=250?b*KG:NaN,note:f.get('note'),postpone:!!f.get('postpone'),skipTests:!!f.get('skipTests')};
 }
 const FORMS={
   fs(f){const d=[...f.querySelectorAll(':checked')].map(i=>+i.value);if(d.length<2||d.length>4){toast('Pick 2 to 4 days.');return}firstWeek(d);go('today');render()},
@@ -765,7 +779,7 @@ const FORMS={
   fp(f){
     const old=prof(),p=old?cp(old):{v:{},est:{},v0:{},made:2},bw=E.parseNum($('#p-bw').value),unit=new FormData(f).get('unit'),err=(t,el)=>{$('#pe').textContent=t;el?.focus()};
     if(!(bw>=30&&bw<=250)){err('Enter your bodyweight in kg, for example 82,5.',$('#p-bw'));return}
-    const nb=bw*KG;if(!old||Math.abs(nb-p.bw)>.1)p.bw=nb;
+    if(!old||$('#p-bw').value!==$('#p-bw').defaultValue)p.bw=bw*KG;
     p.est=p.est||{};const abs={vj:35,bj:150,pu:1,gi:1,ps:8,pl:20,cp:1800},news=[];
     for(const s of S){
       const el=$('#p-'+s.id),t=el.value.trim(),same=t===el.defaultValue;
@@ -776,9 +790,10 @@ const FORMS={
       if(!E.inRange(s.id,v)){err(`${s.n}: ${s.kind==='load'?`enter a weight in ${unit}, for example ${unit==='kg'?'82,5':'185'}.`:BADNUM(s)}`,el);return}
       p.v[s.id]=v;delete p.est[s.id];if(old)news.push(s.id);
     }
-    p.unit=unit;
+    const touched=q=>{const el=$(q);return !old||el.checked!==el.defaultChecked}; // an old page must not undo newer settings
+    if(touched('#unit-kg')||!p.unit)p.unit=unit;
     if(!old)p.v0=cp(p.v);
-    p.coach=$('#p-coach').checked;
+    if(touched('#p-coach'))p.coach=$('#p-coach').checked;
     save('profile',p);
     for(const id of news)save(`std-${id}-${Date.now()}`,{kind:'std',id,raw:E.shown(id,p),one:p.v[id],date:today(),src:'manual'});
     toast(st().localOk?'Saved.':real.status==='ok'?'Sending to your account…':'Not saved: this browser has no room or blocks storage.');go(S.some(s=>E.implausible(s.id,p))?'standards':'today');render();

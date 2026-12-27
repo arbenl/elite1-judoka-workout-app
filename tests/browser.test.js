@@ -47,7 +47,7 @@ async function checkIn(p,{feel='Challenging',sore='A little',pain,...o}={}){
 }
 const opt={concurrency:true,timeout:55000};
 
-test('browser',{concurrency:5,timeout:110000},async t=>{
+test('browser',{concurrency:6,timeout:170000},async t=>{
 const jobs=[],only=process.env.ONLY&&new RegExp(process.env.ONLY),T=(n,f)=>{if(!only||only.test(n))jobs.push(t.test(n,opt,f))};
 
 for(const mode of ['plain','signedout','outsider','blocked'])T(`visitor, ${mode}: sets up, trains, checks in`,async()=>{
@@ -160,7 +160,7 @@ T('backup and restore, and bad files change nothing',async()=>{
   const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');await tickAll(p);await p.fill('#jt','keep me');await p.click('[data-a=finish]');await settle();
   await go('profile');await p.click('[data-a=backup]');await p.waitForSelector('#bt');const t=await p.inputValue('#bt');A.equal(JSON.parse(t).complete,true);await p.click('#dlg [data-a=close]');const before=await main();
   const bad=f=>{const o=JSON.parse(t);f(o);return JSON.stringify(o)};
-  for(const x of ['hello','{}',bad(o=>{o.complete=false}),bad(o=>{delete o.docs['cycle-1']}),bad(o=>{o.docs['log-001-0'].n=7}),bad(o=>{o.docs['week-001'].sessions[0].blocks[2].items[0].id='constructor'}),bad(o=>{o.docs.profile.v.bs='330'}),bad(o=>{o.docs['log-001-0'].sets['99.0']=[{r:5}]}),bad(o=>{o.format=2})]){
+  for(const x of ['hello','{}',bad(o=>{o.complete=false}),bad(o=>{delete o.docs['cycle-1']}),bad(o=>{o.docs['log-001-0'].n=7}),bad(o=>{o.docs['log-001-0'].rx={'2.0':{id:'nope',rounds:1}}}),bad(o=>{o.docs['week-001'].sessions[0].blocks[2].items[0].id='constructor'}),bad(o=>{o.docs.profile.v.bs='330'}),bad(o=>{o.docs['log-001-0'].sets['99.0']=[{r:5}]}),bad(o=>{o.format=2})]){
     await p.click('[data-a=pasteOpen]');await p.fill('#rt',x);await p.click('[data-a=checkRestore]');await p.waitForFunction(()=>document.querySelector('#rerr')?.textContent);A.match(await p.textContent('#rerr'),/Nothing was changed/);await p.click('#dlg [data-a=close]')}
   A.deepEqual(await main(),before);
   await go('session-1');await p.fill('#jt','after the backup');await p.click('[data-a=finish]');await settle();await go('profile');await p.click('[data-a=pasteOpen]');await p.fill('#rt',t);await p.click('[data-a=checkRestore]');await p.click('text=Replace my log');await settle(1800);
@@ -249,6 +249,27 @@ T('when only an unreasonable test is left, training goes on without an empty wee
   for(let k=0;k<4;k++){await go('session-'+k);await tickAll(p);await p.click('[data-a=finish]');await p.waitForTimeout(40)}await settle(900);
   await p.evaluate(()=>{const m=window.mainDocs(),w=ENG.makeWeek({p:ENG.view(m.profile),cycle:m['cycle-1'],n:13,b:1,wk:6,ph:0,test:true,days:[0,2,4]});w.left=[];w.sessions=[w.sessions[1]];w.days=[2];w.start='2026-03-30';w.why=[];m['week-013']=w;m['log-013-0']={kind:'log',n:13,k:0,date:'2026-04-01',tdate:'2026-04-01',done:true,sets:{},tests:{fs:320,ps:40}};window.db.emit()});await p.waitForTimeout(200);
   await go('profile');await p.fill('#p-sn','');await p.click('#fp .go');await go('check-in');await checkIn(p);await p.waitForSelector('h1:has-text("Week 14")');await settle(1500);const m=await main();A.ok(!m['week-014'].test);A.ok(m['week-014'].sessions.length>1);A.ok(m['cycle-2']);A.deepEqual(errors,[]);await c.close();
+});
+
+T('corrections from another device win over a page that was open',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE},coach:true});const remote=f=>p.evaluate(f=>{const m=window.mainDocs();m.profile=JSON.parse(JSON.stringify(m.profile));new Function('p',f)(m.profile);window.db.emit()},f);
+  await go('session-0');await tickAll(p);await p.click('[data-a=finish]');await go('session-0');await p.focus('#jt');await remote('p.v.bs=220;p.v0.bs=220');await p.waitForTimeout(150);
+  await p.evaluate(()=>document.querySelector('[data-a=add]').click());await p.waitForTimeout(150);A.match(await p.textContent('main'),/This session is finished/);A.equal(await p.locator('.tgt').count(),0);
+  await go('session-1');await p.focus('#jt');await remote('p.v.bn=100;p.v0.bn=100');await p.waitForTimeout(100);await p.evaluate(()=>document.activeElement.blur());await p.waitForTimeout(150);A.match(await p.textContent('main'),/brought up to date/);
+  await go('profile');await p.focus('#p-dl');await remote('p.coach=false;p.bw=190;p.unit="kg"');await p.waitForTimeout(150);await p.fill('#p-dl','390');await p.click('#fp .go');await settle(1500);
+  const m=(await main()).profile;A.equal(m.coach,false);A.equal(m.bw,190);A.equal(m.unit,'kg');A.equal(m.v.bs,220);A.deepEqual(errors,[]);await c.close();
+});
+
+T('going back to the rules keeps a corrected bodyweight',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE},coach:true});for(let k=0;k<4;k++){await go('session-'+k);await tickAll(p);await p.click('[data-a=finish]');await p.waitForTimeout(40)}
+  await go('check-in');await p.fill('#bw','90');await checkIn(p);await p.waitForSelector('text=Writing your week');await p.evaluate(()=>window.reply({vol:-1,why:['ok']}));await p.waitForSelector('h1:has-text("Week 2")');
+  await go('profile');await p.fill('#p-bw','70');await p.click('#fp .go');await go('plan');await p.click('text=Use the standard rules instead');await settle(1500);A.ok(Math.abs((await main()).profile.bw-70*2.20462)<.01);A.deepEqual(errors,[]);await c.close();
+});
+
+T('a session logged for a week that was undone elsewhere stays visible and in the backup',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('check-in');await checkIn(p);await p.waitForSelector('h1:has-text("Week 2")');await go('session-0');await tickAll(p);await p.fill('#jt','logged offline');await p.click('[data-a=finish]');await settle(1500);
+  await p.evaluate(()=>{const m=window.mainDocs();m['week-002']={kind:'gone'};for(const d of Object.values(window.db.coll('data/users/tester/lists/rev')))if(d.of==='week-002')d.e=[];window.db.emit()});await p.reload();await p.waitForSelector('#board .big');await settle(800);
+  await go('log');if(!/Week 2|week 2/.test(await p.textContent('main')))A.fail(await p.textContent('main'));A.match(await p.textContent('main'),/logged offline/);await go('profile');await p.click('[data-a=backup]');await p.waitForSelector('#bt');const t=await p.inputValue('#bt');A.match(t,/logged offline/);A.equal(await p.evaluate(t=>BACKUP.checkBackup(t).error,t),undefined);A.deepEqual(errors,[]);await c.close();
 });
 
 for(const [name,size,scheme] of [['320 px light',{width:320,height:640},'light'],['390 px dark',{width:390,height:844},'dark'],['430 px light',{width:430,height:932},'light'],['desktop dark',{width:1200,height:800},'dark']])T(`layout, ${name}`,async()=>{
