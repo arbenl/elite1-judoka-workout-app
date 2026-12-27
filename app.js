@@ -100,7 +100,7 @@ function freeLogs(w){
   for(let k=0;k<4;k++){const id=lid(w.n,k),l=D()[id];if(l?.kind==='log'&&!ofWeek(l,{born:w.born??-1}))moveLog(id,l);else if(l?.kind==='log'&&l.born==null&&hasWork(l))moveLog(id,l)}
 }
 function moveLog(id,l){save(`log-old-${l.born||l.t0||Date.now()}-${l.k}`,l);st().remove(id)}
-const hasWork=l=>Object.keys(l.sets||{}).length>0||!!l.journal?.text||!!l.journal?.mood||!!l.journal?.rpe||!!l.replaced?.length||Object.keys(l.tests||{}).length>0||Object.keys(l.cond||{}).length>0;
+const hasWork=l=>Object.keys(l.sets||{}).length>0||!!l.journal?.text||!!l.journal?.mood||!!l.journal?.rpe||!!l.replaced?.length||Object.keys(l.tests||{}).length>0||Object.keys(l.cond||{}).length>0||Object.keys(l.warm||{}).length>0;
 function finishWeek(w,days,extra={}){
   w.start=nextStart();
   if(!w.test){const n=w.sessions.length;days=[...(days||[])].sort((a,b)=>a-b);w.days=days.length>=n?days.slice(0,n):spread(n)}
@@ -231,12 +231,13 @@ async function submit(sv){
 }
 function useRules(){ // back to the rules' version of a week Claude eased, while nothing is logged
   const w=W(),rules=w.rules,u=w.undo,sv={...w.survey,bw:prof().bw===u.after.bw?w.survey.bw:null}; // a later correction wins
+  if(!u?.after||!clean(w))return;
   takeBack(u);
   st().remove('week-'+pad(w.n));if(u.cycle)st().remove('cycle-'+u.cycle);u.std.forEach(i=>st().remove(i));
   commit(plan(sv,rules),sv,rules);render();
 }
 function undoWeek(){
-  const w=W(),u=w.undo;
+  const w=W(),u=w.undo;if(!u?.after||!clean(w))return;
   takeBack(u);
   st().remove('week-'+pad(w.n));if(u.cycle)st().remove('cycle-'+u.cycle);u.std.forEach(i=>st().remove(i));
   draft(w.survey?{...w.survey,bw:null}:null);
@@ -317,11 +318,12 @@ today(){
 session(k){
   const w=W(),s=w.sessions[k];if(!s)return V.today();
   const l=L(w,k)||{},wait=testWait(w,k),now=safeNow(w,k);
+  seen={jt:l.journal?.text||''};for(const i in l.cond||{})seen[i]=l.cond[i].t||'';
   const head=`<div class="cock"><div><button data-go="today" aria-label="Back to today">${backSvg}</button><h1 tabindex="-1">${esc(s.name)}</h1><b id="count"></b></div><p id="strip" aria-hidden="true"></p></div>`;
   if(now.changed&&fin(w,k))return head+`<div class="note"><b>This session is finished.</b><p>Your numbers or the safety rules changed since then, so its old loads are not offered again. What you logged stays as it is.</p></div><p>${lines({s,l})||'No sets logged.'}</p>${l.journal?.text?`<h2>Journal</h2><p>${esc(l.journal.text)}</p>`:''}`;
   if(now.changed)return head+`<div class="note"><b>This session has to be brought up to date first.</b><p>It was written before your numbers or the safety rules changed. Loads and exercises that no longer fit are replaced. Sets you already logged stay in your logbook.</p><button class="go" data-a="makeSafe" data-k="${k}">Update this session</button></div>${preview(now.s)}`;
   if(wait)return head+`<div class="note"><b>Rest first.</b><p>Test sessions need a full rest day between them. This one opens in ${wait} ${wait===1?'day':'days'}.</p></div>${preview(s)}`;
-  return `${head}<p><small>Week ${w.n}, about ${s.min} minutes. Tap the tick to log the target, or the numbers to change them.</small></p>${s.rest?preview(s):s.blocks.map((b,bi)=>`<div id="b${bi}">${block(w,k,bi)}</div>`).join('')}
+  return `${head}<i id="live" hidden></i><p><small>Week ${w.n}, about ${s.min} minutes. Tap the tick to log the target, or the numbers to change them.</small></p>${s.rest?preview(s):s.blocks.map((b,bi)=>`<div id="b${bi}">${block(w,k,bi)}</div>`).join('')}
   <section class="blk"><h2 style="margin-top:0">Journal</h2><p><small>Next week is written from this, so mention what felt strong, slow, sore or rushed.</small></p>
   <fieldset class="chips"><legend>How did it feel?</legend>${['Drained','Flat','Solid','Strong'].map((m,i)=>radio('mood',m,m,l.journal?.mood===m)).join('')}</fieldset>
   <fieldset class="chips effort"><legend>Effort, 1 to 10 (optional)</legend>${Array.from({length:10},(_,i)=>radio('rpe',i+1,i+1,l.journal?.rpe===i+1)).join('')}</fieldset>
@@ -495,10 +497,14 @@ function redraw(bi,focusSel){
 
 /* ---------- drawing the page ---------- */
 let shownRoute='',lastPrint='',page='';
+// What the page on screen was drawn from. If the data moved on without this page, the page may
+// be read but must not write: it is drawn again first.
+let lastData='';
+const dataPrint=()=>canon([mode,D()]),isStale=()=>dataPrint()!==lastData;
 const pageNow=()=>canon([mode,W()?.n,W()?.born]),samePage=()=>page===pageNow();
 const printOf=()=>canon([D(),st().status,phase,real.recovered.length,real.localOk,real.halted]);
 // The page on screen may no longer be used as it is: another week, or a safety correction arrived.
-const outdated=()=>/^session-\d$/.test(route())&&!!W()&&(!samePage()||(!!W().sessions[curK()]&&!!$('#strip')&&safeNow(W(),curK()).changed&&!!$('.tick,.tgt')));
+const outdated=()=>/^session-\d$/.test(route())&&!!W()&&(!samePage()||(!!W().sessions[curK()]&&!!$('#live')&&safeNow(W(),curK()).changed));
 function refreshView(){ // something arrived or was saved: redraw only if it changes the page and nobody is typing
   const lab=$('#saved');if(lab)lab.textContent=sand?'Practice':real.label();
   if(!real.ready)return;
@@ -512,8 +518,8 @@ let selfEdit=false;
 // Words just typed belong to this page: save them if it is still the same week, else let them go.
 function keepTyped(){if(samePage()){selfEdit=true;try{flushTyping()}finally{selfEdit=false}}else typed=null}
 const quietly=fn=>{ // our own small edit: no redraw, but what others changed must still be drawn
-  const current=printOf()===lastPrint;selfEdit=true;
-  try{return fn()}finally{selfEdit=false;if(current)lastPrint=printOf()}
+  const current=printOf()===lastPrint,fresh=!isStale();selfEdit=true;
+  try{return fn()}finally{selfEdit=false;if(current)lastPrint=printOf();if(fresh)lastData=dataPrint()}
 };
 function render(keep){
   try{draw(keep===true)}
@@ -523,7 +529,7 @@ function render(keep){
   }
 }
 function draw(keep){
-  page=pageNow();
+  page=pageNow();lastData=dataPrint();
   $('#sand').innerHTML=sand?`<b>Practice</b>${W()?'<select id="fillsel" aria-label="Fill this week"><option value="">Fill this week…</option><option value="easy">as easy</option><option value="ok">as challenging</option><option value="hard">as too hard</option><option value="skip">Skip to end of cycle</option></select>':''}<button data-a="sandOff">Exit</button>`:'';
   let r=route(),h;const lift=/^session-\d$/.test(r);
   if(!st().ready||(!sand&&phase==='account'&&real.status==='wait'&&!prof())){
@@ -587,6 +593,14 @@ function putSet(l,b,bi,ii,j,change){
   while(a.length<=j)a.push({});
   change(a[j]);
 }
+// Text from another device that arrived while someone was writing here is kept as a copy.
+let seen={};
+function writeText(k,w,field,v){
+  const l=L(w,k),cur=(field==='jt'?l?.journal?.text:l?.cond?.[field]?.t)||'';
+  if(cur&&cur!==v&&cur!==(seen[field]||''))st().note({of:lid(w.n,k),why:'Written on another device while you were writing here',data:cp(l)});
+  edit(k,x=>{if(field==='jt')x.journal={...x.journal,text:v};else{x.cond=x.cond||{};x.cond[field]={...x.cond[field],t:v}}},w);
+  seen[field]=v;
+}
 const swapDraft=()=>{ui={open:{},edit:{}}};
 const A={
   set(b){
@@ -617,7 +631,8 @@ const A={
     flushTyping();
     const k=curK(),w=W(),was=L(w,k)?.done;
     if(testWait(w,k)){render();return}
-    edit(k,l=>{l.done=true;if(!was){l.date=today();l.mins=Math.min(180,Math.round((Date.now()-(l.t0||Date.now()))/60000))}l.journal={...l.journal,text:$('#jt').value}});
+    edit(k,l=>{l.done=true;if(!was){l.date=today();l.mins=Math.min(180,Math.round((Date.now()-(l.t0||Date.now()))/60000))}l.journal={...l.journal}});
+    if($('#jt').value!==(seen.jt||''))writeText(k,w,'jt',$('#jt').value);
     stopT();toast(E.isDone(w.sessions[k],L(w,k))||w.sessions[k].rest?'Session saved.':w.sessions[k].test?'Saved. Tests without a result stay open.':'Saved. Less than half of the sets are logged, so it will not count as a full session.');go('today');
   },
   makeSafe(b){makeSafe(+b.dataset.k);swapDraft();render()},
@@ -740,18 +755,20 @@ function practice(f){
 }
 
 /* ---------- events ---------- */
-const TRAIN=new Set(['set','edit','open','add','cond','test','swap','swapTo','unswap','finish','reopen','warm']);
+// Everything else writes, or offers something to do, and needs a page that is up to date.
+const FREE=new Set(['close','reload','t30','tx','tback','noAccount','backup','copyBackup','pasteOpen','checkRestore','doRestore','csv','sandOn','sandOff','mobStart','notNow']);
+const MOVED='Something changed on another device, so this page was updated first. Nothing was written.';
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a],[data-go]');if(!b)return;
   if(b.dataset.go){go(b.dataset.go);return}
   // A correction from another device may have arrived while this page was open.
-  if(TRAIN.has(b.dataset.a)&&outdated()){keepTyped();render(true);toast('Something changed, so this page was updated first.');return}
+  if(!FREE.has(b.dataset.a)&&(isStale()||outdated())){$('#dlg').close();keepTyped();render(true);toast(MOVED);return}
   if(Object.hasOwn(A,b.dataset.a))Promise.resolve().then(()=>A[b.dataset.a](b)).catch(err=>{console.error(err);toast('That did not work. Nothing was lost.');render()});
 });
 document.addEventListener('input',e=>{
   const t=e.target,d=t.dataset;
   if((d.p||d.c||t.id==='jt'||t.name==='mood'||t.name==='rpe')&&outdated()){
-    if(t.id==='jt'&&samePage()){const v=t.value;typed=()=>edit(curK(),l=>{l.journal={...l.journal,text:v}})}
+    if(t.id==='jt'&&samePage()){const v=t.value;typed=()=>writeText(curK(),W(),'jt',v)}
     keepTyped();render(true);toast('Something changed on another device, so this page was updated first.');return;
   }
   if(d.p){
@@ -760,8 +777,8 @@ document.addEventListener('input',e=>{
     const v=Number.isNaN(n)?'':d.p==='w'?toLb(n):n;
     typing(()=>quietly(()=>edit(k,l=>putSet(l,w.sessions[k].blocks[bi],bi,ii,+d.j,q=>{q[d.p]=v;const other=d.p==='w'?'r':'w',o=$(`#s-${bi}-${ii}-${d.j}-${other}`);if(o&&q[other]===undefined){const m=E.parseNum(o.value);if(!Number.isNaN(m))q[other]=other==='w'?toLb(m):m}}),w)));
   }
-  else if(d.c){const w=W(),k=curK(),v=t.value;typing(()=>quietly(()=>edit(k,l=>{l.cond=l.cond||{};l.cond[d.c]={...l.cond[d.c],t:v}},w)))}
-  else if(t.id==='jt'){const w=W(),k=curK(),v=t.value;typing(()=>quietly(()=>edit(k,l=>{l.journal={...l.journal,text:v}},w)))}
+  else if(d.c){const w=W(),k=curK(),v=t.value;typing(()=>quietly(()=>writeText(k,w,d.c,v)))}
+  else if(t.id==='jt'){const w=W(),k=curK(),v=t.value;typing(()=>quietly(()=>writeText(k,w,'jt',v)))}
   else if(t.name==='mood'||t.name==='rpe'){flushTyping();const v=t.name==='rpe'?+t.value:t.value;quietly(()=>edit(curK(),l=>{l.journal={...l.journal,[t.name]:v}}))}
   else if(t.closest('#fc')){$('#painf').hidden=!$('#hurt-yes').checked;draft(survey(true))}
   else if(t.name==='unit')document.querySelectorAll('.un').forEach(x=>{x.textContent=t.value});
@@ -774,7 +791,8 @@ function lateDraw(){if(pressed)setTimeout(lateDraw,200);else refreshView()}
 addEventListener('pointerdown',()=>{pressed=true},true);for(const n of ['pointerup','pointercancel'])addEventListener(n,()=>{setTimeout(()=>{pressed=false},60)},true);
 document.addEventListener('change',e=>{
   const t=e.target;
-  if(t.dataset.day){st().update('week-'+pad(W().n),w=>{w.days[t.dataset.day]=+t.value});toast('Moved to '+DAYL[t.value]+'.')}
+  if((t.dataset.day||t.id==='fillsel')&&isStale()){render(true);toast(MOVED);return}
+  if(t.dataset.day){quietly(()=>st().update('week-'+pad(W().n),w=>{w.days[t.dataset.day]=+t.value}));toast('Moved to '+DAYL[t.value]+'.')}
   else if(t.id==='hx')drawHist();
   else if(t.id==='fillsel'&&t.value)practice(t.value);
 });
@@ -827,7 +845,12 @@ const FORMS={
     toast(st().localOk?'Saved.':real.status==='ok'?'Sending to your account…':'Not saved: this browser has no room or blocks storage.');go(S.some(s=>E.implausible(s.id,p))?'standards':'today');render();
   }
 };
-document.addEventListener('submit',e=>{e.preventDefault();const f=FORMS[e.target.id];if(f)f(e.target)});
+document.addEventListener('submit',e=>{
+  e.preventDefault();const f=FORMS[e.target.id];if(!f)return;
+  // Settings write only what was touched, so they may be saved from an older page.
+  if(e.target.id!=='fp'&&isStale()){$('#dlg').close();render(true);toast(MOVED);return}
+  f(e.target);
+});
 addEventListener('hashchange',()=>{
   flushTyping();
   const m=/^session-(\d)$/.exec(route()),w=st().ready?W():null;

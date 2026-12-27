@@ -292,10 +292,30 @@ T('checking in again after an undo does not adopt the undone week’s sessions',
   await settle(1500);const m=await main();A.equal(m['log-002-0'].kind,'gone');A.ok(Object.keys(m).some(k=>/^log-old/.test(k)));await go('profile');await p.click('[data-a=backup]');await p.waitForSelector('#bt');A.equal(await p.evaluate(t=>BACKUP.checkBackup(t).error,await p.inputValue('#bt')),undefined);A.deepEqual(errors,[]);await c.close();
 });
 
+T('a page that is behind another device never writes: units, journal, undo, max-outs',async()=>{
+  const {c,p,errors,go,main,settle,toasts}=await open('account',{seed:{profile:{...PROFILE,est:{}}}});const ev=f=>p.evaluate(f=>{const m=window.mainDocs();for(const k in m)m[k]=JSON.parse(JSON.stringify(m[k]));new Function('m',f)(m);window.db.emit()},f),raw=q=>p.evaluate(q=>document.querySelector(q).click(),q);
+  // a unit change while a result dialog is open
+  await go('standards');await p.click('[aria-label="Log a result: Front squat"]');await p.fill('#rv','200');await ev('m.profile.unit="kg"');await p.waitForTimeout(100);await p.click('#fr .go');await p.waitForTimeout(100);await settle(900);A.equal((await main()).profile.v.fs,320);A.ok((await toasts()).some(x=>/Nothing was written/.test(x)));await ev('m.profile.unit="lb"');
+  // a journal from elsewhere, then Finish from an older page
+  await go('session-1');await tickAll(p);await settle(1200);const cond=await p.getAttribute('[data-c]','id');await p.focus('#'+cond);await ev('m["log-001-1"].journal={text:"written on B"}');await p.waitForTimeout(100);await raw('[data-a=finish]');await p.waitForTimeout(150);A.equal(await p.inputValue('#jt'),'written on B');await p.click('[data-a=finish]');await settle(1200);A.equal((await main())['log-001-1'].journal.text,'written on B');
+  // both write: the other text becomes a copy
+  await go('session-1');await p.focus('#jt');await ev('m["log-001-1"].journal={...m["log-001-1"].journal,text:"second from B"}');await p.waitForTimeout(80);await p.keyboard.type(' and A');await p.waitForTimeout(700);await settle(900);await go('profile');A.match(await p.textContent('main'),/second from B/);
+  // undo from an old plan page
+  await go('check-in');await checkIn(p);await p.waitForSelector('h1:has-text("Week 2")');await go('session-0');await tickAll(p);await p.click('[data-a=finish]');await go('check-in');await checkIn(p);await p.waitForSelector('h1:has-text("Week 3")');await settle(1800);await p.click('summary >> nth=0');await p.focus('#day0');
+  await p.evaluate(()=>{const m=window.mainDocs();m['week-003']={kind:'gone'};for(const d of Object.values(window.db.coll('data/users/tester/lists/rev')))if(d.of==='week-003')d.e=[];window.db.emit()});await p.waitForTimeout(100);await raw('[data-a=undoWeek]');await p.waitForTimeout(150);await settle(900);A.equal((await main())['week-002'].kind,'week');A.deepEqual(errors,[]);await c.close();
+});
+
+T('an open max-out session drops a maximum that became unreasonable',async()=>{
+  const {c,p,errors,go,main}=await open('account',{seed:{profile:{...PROFILE,est:{}}}});
+  await p.evaluate(()=>{const m=window.mainDocs(),w=ENG.makeWeek({p:ENG.view(m.profile),cycle:m['cycle-1'],n:13,b:1,wk:6,ph:0,test:true,days:[0,2,4]});w.start='2026-03-30';w.why=[];m['week-013']=w;window.db.emit()});await p.waitForTimeout(200);
+  await go('session-1');A.match(await p.textContent('main'),/Two misses/);await p.focus('#jt');await p.evaluate(()=>{const m=window.mainDocs();m.profile=JSON.parse(JSON.stringify(m.profile));m.profile.est={sn:1};window.db.emit()});await p.waitForTimeout(200);
+  A.doesNotMatch(await p.textContent('main'),/Two misses/);A.match(await p.textContent('main'),/brought up to date/);A.deepEqual(errors,[]);await c.close();
+});
+
 for(const [name,size,scheme] of [['320 px light',{width:320,height:640},'light'],['390 px dark',{width:390,height:844},'dark'],['430 px light',{width:430,height:932},'light'],['desktop dark',{width:1200,height:800},'dark']])T(`layout, ${name}`,async()=>{
   const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE},size,scheme}),bad=[];
   for(const big of [false,true]){
-    if(big)await p.addStyleTag({content:'html{font-size:125%}#board *{letter-spacing:.04em}'});
+    if(big)await p.addStyleTag({content:'html{font-size:125%}#board *{letter-spacing:.1em}'});
     for(const h of ['today','plan','log','standards','mobility','check-in','profile','session-0']){
       await go(h);if(h==='session-0'){await p.click('.tgt >> nth=0')}
       bad.push(...await p.evaluate(([h,big])=>{

@@ -71,6 +71,6 @@ svg.hist{width:100%;height:200px;display:block;background:var(--fill);border:1px
 input[type=range]{width:100%;accent-color:var(--blue);height:44px}
 pre{overflow:auto;max-height:260px;font-size:.8rem;background:var(--fill);padding:12px}
 @media(max-width:560px){#board.slim .b small{display:none}main .go{width:100%}.cock .go,.track .go,dialog .go,.hero .go{width:auto}.hero .go{width:100%}}
-@media(max-width:380px){#board.slim .set1{padding-inline:4px}#tabs a{font-size:.8125rem}.chips span{padding-inline:12px}}
+@media(max-width:380px){#board.slim .w small{display:none}#board.slim .w{padding-inline:12px}#board.slim .b{padding-inline:10px}#board.slim .set1{padding-inline:4px}#tabs a{font-size:.8125rem}.chips span{padding-inline:12px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 .std{grid-template-rows:1fr auto auto}.std>:nth-child(n+4){align-self:center}.rnd{margin-block:12px}#board .set1 svg{width:16px;height:16px;flex:none}svg.hist text.v{transform:translateY(-6px)}
