@@ -60,10 +60,14 @@ const weeks=()=>all('week').sort((a,b)=>a.n-b.n),W=()=>weeks().pop(),cyc=n=>{con
 const lid=(n,k)=>`log-${pad(n)}-${k}`,L=(w,k)=>{const l=D()[lid(w.n,k)];return l?.kind==='log'?l:undefined},logsOf=w=>w.sessions.map((_,k)=>L(w,k)),pairs=()=>weeks().map(w=>[w,logsOf(w)]);
 const mob=()=>D().mob?.lv?D().mob:{kind:'mob',lv:{},days:{}};
 const doneN=w=>logsOf(w).filter(l=>l?.done).length,due=w=>doneN(w)===w.sessions.filter(s=>!s.rest).length||today()>=plus(w.start,6);
-const coachOn=()=>{const p=prof();return !!sample&&(p.coach===true||(p.coach===undefined&&!p.made))};
+const agreed=p=>!!p&&(p.coach===true||(p.coach===undefined&&!p.made));
+// Practice works with a copy of real answers, so the real consent has to hold as well.
+const coachOn=()=>!!sample&&agreed(prof())&&(!sand||agreed(real.docs.profile));
 const testDates=(not)=>weeks().flatMap(w=>w.sessions.map((s,k)=>{const l=L(w,k);return s.test&&l?.tests&&lid(w.n,k)!==not?l.tdate||l.date:null})).filter(Boolean);
 // The session as it may be done today. changed: the stored one breaks a present safety rule.
-const safe=(w,k)=>L(w,k)?.done?{s:w.sessions[k],changed:false}:E.safeSession(w.sessions[k],P(),w.pain||[],w.sessions[k].test?E.liftWeeks(pairs()):{});
+const safeNow=(w,k)=>E.safeSession(w.sessions[k],P(),w.pain||[],w.sessions[k].test?E.liftWeeks(pairs()):{});
+// For lists: a finished session is history and stays as it was done.
+const safe=(w,k)=>L(w,k)?.done?{s:w.sessions[k],changed:false}:safeNow(w,k);
 const realDone=w=>w.sessions.filter((s,k)=>!s.rest&&E.isDone(s,L(w,k))).length;
 const testWait=(w,k)=>w.sessions[k].test?E.testWait(today(),testDates(lid(w.n,k))):null;
 
@@ -114,9 +118,10 @@ const standing=prev=>prev.test&&prev.resume?{...prev,...prev.resume,test:false,l
 const testsOwed=prev=>prev.test&&prev.resume?E.testsLeft(prev,logsOf(prev)):prev.owed?.left||[];
 function plan(sv,adj,cycleReply,limit){ // works everything out without saving; shared by rules and coach
   const last=W(),prev=standing(last),cur=cyc(prev.cycle),raw=cp(prof());if(sv.bw)raw.bw=sv.bw;
-  const owed=sv.skipTests?[]:testsOwed(last),recovery=owed.length>0||prev!==last;
-  const left=sv.skipTests||recovery?[]:E.testsLeft(prev,logsOf(prev)),ready=E.testReady(pairs(),sv),more=owed.length>0&&ready.ok;
-  const slot=more?{test:true}:E.slotFor(prev,cur,{hold:adj.hold,ready:ready.ok,left});
+  const owed=sv.skipTests||sv.noTests?[]:testsOwed(last),recovery=owed.length>0||prev!==last;
+  const left=sv.skipTests||sv.noTests||recovery?[]:E.testsLeft(prev,logsOf(prev)),ready=E.testReady(pairs(),sv),more=owed.length>0&&ready.ok;
+  let slot=more?{test:true}:E.slotFor(prev,cur,{hold:adj.hold,ready:ready.ok,left});
+  if(slot.test&&sv.noTests)slot={cycleEnd:true};
   const mine=weeks().filter(w=>w.cycle===cur.n),full=!!slot.cycleEnd&&!mine.some(w=>w.test&&!w.resume),got=absorb(raw,full?mine:[last],full);
   if(full)for(const k in prev.lift)if(prev.lift[k]<1&&!got.includes(k)){raw.v[k]*=prev.lift[k];if(raw.trained?.[k])raw.trained[k]=raw.v[k];if(E.HEAVY.includes(k)&&!P().un[k])raw.tested={...raw.tested,[k]:1}}
   const p=E.view(raw,all('std')),known=E.liftWeeks(pairs()),lv=mob().lv,lastTest=testDates().sort((a,b)=>a.localeCompare(b)).pop(),of=last.owed?.of??last.of,run=weeks().filter(w=>w.test&&(owed.length?w.n===of||w.of===of:w.cycle===prev.cycle&&!w.resume)),had=[...new Set(run.flatMap(w=>logsOf(w).flatMap(l=>Object.keys(l?.tests||{}))))],from=lastTest?Math.max(0,2-gap(lastTest,nextStart())):0,days=sv.days;
@@ -132,15 +137,28 @@ function plan(sv,adj,cycleReply,limit){ // works everything out without saving; 
     if(cycleReply)c=E.clampCycle(cycleReply,c,since,E.rankGaps(p,cycles()),open);
     w=open(c);
   }else w=E.advance({prev:{...prev,n:last.n},cycle:cur,adj:{...adj,days},p,lv,ready:ready.ok,left,known,from,had});
+  // Every open test turned out to be done or not reasonable now: go on without a test week.
+  if(w.test&&!w.sessions.length)return plan({...sv,noTests:true},adj,cycleReply,limit);
   if(owed.length&&!more)w.owed={left:owed,of};
   let harder=false;
   if(limit&&!w.test){E.easeTo(w,limit,p,adj.pain);harder=!E.noHarder(w,limit)}
   return {raw,p,c,w,got,slot,ready,harder,bad:E.validate(w,p,adj.pain)};
 }
+const marksOf=p=>cp({v:p.v,est:p.est||{},trained:p.trained||{},tested:p.tested||{},bw:p.bw});
+// Take back what a check-in did to the numbers, and only that: later corrections stay.
+function takeBack(u){
+  const p=cp(prof()),now=marksOf(p),maps=['v','est','trained','tested'];
+  for(const id of Object.keys(p.v)){
+    if(!maps.every(m=>(now[m][id]??null)===(u.after[m][id]??null)))continue;
+    for(const m of maps){p[m]=p[m]||{};if(u.before[m][id]==null)delete p[m][id];else p[m][id]=u.before[m][id]}
+  }
+  if(p.bw===u.after.bw)p.bw=u.before.bw;
+  save('profile',p);
+}
 function commit(r,sv,adj,rules){
   const before=prof(),ids=[];
   for(const id of r.got){const d=`std-${id}-${Date.now()}`;ids.push(d);save(d,{kind:'std',id,raw:E.shown(id,r.raw),one:r.raw.v[id],date:today(),src:'training'})}
-  const undo={v:before.v,est:before.est||{},bw:before.bw,trained:before.trained||{},tested:before.tested||{},std:ids};
+  const undo={before:marksOf(before),after:marksOf(r.raw),std:ids};
   if(sv.skipTests)save('week-'+pad(W().n),{...W(),skipped:true});
   save('profile',r.raw);
   if(r.c){save('cycle-'+r.c.n,r.c);undo.cycle=r.c.n}
@@ -177,7 +195,7 @@ async function ask(prompt){const ac=new AbortController,t=setTimeout(()=>ac.abor
 // still in front of the person when it arrives.
 let op=null;
 // Everything the answer was built on: the week, its logs, the numbers, the consent, the cycle.
-const basis=()=>{const w=W();return canon([mode,w,w&&logsOf(w),prof(),w&&cyc(w.cycle),all('std')])};
+const basis=()=>{const w=W();return canon([mode,agreed(real.docs.profile),w,w&&logsOf(w),prof(),w&&cyc(w.cycle),all('std')])};
 const opLive=o=>op===o&&st()===o.store&&o.store.gen===o.gen&&basis()===o.print;
 async function submit(sv){
   if(op&&opLive(op))return;
@@ -205,20 +223,20 @@ async function submit(sv){
 }
 function useRules(){ // back to the rules' version of a week Claude eased, while nothing is logged
   const w=W(),sv=w.survey,rules=w.rules,u=w.undo;
-  st().save('profile',{...prof(),v:u.v,est:u.est,trained:u.trained||{},tested:u.tested||{}});
+  takeBack(u);
   st().remove('week-'+pad(w.n));if(u.cycle)st().remove('cycle-'+u.cycle);u.std.forEach(i=>st().remove(i));
   commit(plan(sv,rules),sv,rules);render();
 }
 function undoWeek(){
   const w=W(),u=w.undo;
-  st().save('profile',{...prof(),v:u.v,est:u.est,trained:u.trained||{},tested:u.tested||{},bw:u.bw});
+  takeBack(u);
   st().remove('week-'+pad(w.n));if(u.cycle)st().remove('cycle-'+u.cycle);u.std.forEach(i=>st().remove(i));
   draft(w.survey?{...w.survey,bw:null}:null);
 }
 const clean=w=>!logsOf(w).some(Boolean);
 // Store the up-to-date session. Logged sets whose exercise or prescription changed are set aside.
 function makeSafe(k){
-  const w=cp(W()),n=safe(w,k);if(!n.changed)return;
+  const w=cp(W()),n=safeNow(w,k);if(!n.changed)return;
   const old=w.sessions[k];w.sessions[k]=n.s;
   const moved=canon(old.blocks.map(b=>b.kind+b.items?.length))!==canon(n.s.blocks.map(b=>b.kind+b.items?.length));
   if(L(w,k))edit(k,l=>{
@@ -290,8 +308,9 @@ today(){
   return h},
 session(k){
   const w=W(),s=w.sessions[k];if(!s)return V.today();
-  const l=L(w,k)||{},wait=testWait(w,k),now=safe(w,k);
+  const l=L(w,k)||{},wait=testWait(w,k),now=safeNow(w,k);
   const head=`<div class="cock"><div><button data-go="today" aria-label="Back to today">${backSvg}</button><h1 tabindex="-1">${esc(s.name)}</h1><b id="count"></b></div><p id="strip" aria-hidden="true"></p></div>`;
+  if(now.changed&&l.done)return head+`<div class="note"><b>This session is finished.</b><p>Your numbers or the safety rules changed since then, so its old loads are not offered again. What you logged stays as it is.</p></div><p>${lines({s,l})||'No sets logged.'}</p>${l.journal?.text?`<h2>Journal</h2><p>${esc(l.journal.text)}</p>`:''}`;
   if(now.changed)return head+`<div class="note"><b>This session has to be brought up to date first.</b><p>It was written before your numbers or the safety rules changed. Loads and exercises that no longer fit are replaced. Sets you already logged stay in your logbook.</p><button class="go" data-a="makeSafe" data-k="${k}">Update this session</button></div>${preview(now.s)}`;
   if(wait)return head+`<div class="note"><b>Rest first.</b><p>Test sessions need a full rest day between them. This one opens in ${wait} ${wait===1?'day':'days'}.</p></div>${preview(s)}`;
   return `${head}<p><small>Week ${w.n}, about ${s.min} minutes. Tap the tick to log the target, or the numbers to change them.</small></p>${s.rest?preview(s):s.blocks.map((b,bi)=>`<div id="b${bi}">${block(w,k,bi)}</div>`).join('')}
@@ -362,7 +381,8 @@ function lostTests(w){
     const next=ws.find(y=>y.n===x.n+1),left=E.testsLeft(x,logsOf(x));
     if(!left.length||!next||next.test||next.left?.length||next.owed)return null;
     if(ws.some(y=>y.owed?.of===x.n||y.of===x.n))return null;
-    return {n:x.n,left};
+    const had=logsOf(x).flatMap(l=>Object.keys(l?.tests||{}));
+    return E.testWeek(P(),{},{which:left,known:E.liftWeeks(pairs()),had}).length?{n:x.n,left}:null;
   }
   return null;
 }
@@ -567,7 +587,7 @@ const A={
     const k=curK(),w=W(),was=L(w,k)?.done;
     if(testWait(w,k)){render();return}
     edit(k,l=>{l.done=true;if(!was){l.date=today();l.mins=Math.min(180,Math.round((Date.now()-(l.t0||Date.now()))/60000))}l.journal={...l.journal,text:$('#jt').value}});
-    stopT();toast(E.isDone(w.sessions[k],L(w,k))||w.sessions[k].rest?'Session saved.':'Saved. Less than half of the sets are logged, so it will not count as a full session.');go('today');
+    stopT();toast(E.isDone(w.sessions[k],L(w,k))||w.sessions[k].rest?'Session saved.':w.sessions[k].test?'Saved. Tests without a result stay open.':'Saved. Less than half of the sets are logged, so it will not count as a full session.');go('today');
   },
   makeSafe(b){makeSafe(+b.dataset.k);swapDraft();render()},
   reopen(){edit(curK(),l=>{l.done=false});render()},
@@ -592,7 +612,7 @@ const A={
       if(r.sets.length){l.sets[r.key]=r.sets;if(r.rx)(l.rx=l.rx||{})[r.key]=r.rx}
     }));
     quietly(()=>save('week-'+pad(w.n),w));swapDraft();
-    if(safe(W(),k).changed){makeSafe(k);render(true);toast('Swap undone, with loads for your present numbers.')}else{redraw(bi);toast('Swap undone.')}
+    if(safeNow(W(),k).changed){makeSafe(k);render(true);toast('Swap undone, with loads for your present numbers.')}else{redraw(bi);toast('Swap undone.')}
   },
   confirm(b){const {n,k,s}=b.dataset,w=weeks().find(x=>x.n===+n),[bi,ii]=s.split('.').map(Number);edit(+k,l=>{(l.rx=l.rx||{})[s]=E.rxOf(w.sessions[k].blocks[bi],ii)},w);render(true)},
   setAside(b){const {n,k,s}=b.dataset,w=weeks().find(x=>x.n===+n);edit(+k,l=>{(l.replaced=l.replaced||[]).push({key:s,rx:l.rx?.[s]||null,sets:l.sets[s],at:Date.now()});delete l.sets[s];if(l.rx)delete l.rx[s]},w);render(true)},

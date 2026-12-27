@@ -224,3 +224,9 @@ test('a failed restore removes only its own safety copy',async()=>{
   a.s.save('mob',A1.mob);await a.s.restore(B1);await a.s.restore(A1);const keys=a.s.recovered.map(r=>r.key).join();A.equal(a.s.recovered.length,2);
   ls.quota=Object.values(ls.m).reduce((n,v)=>n+v.length,0)+200;await A.rejects(a.s.restore({mob:{kind:'mob',lv:{},days:{},t:'q'.repeat(3000)}}),{code:'full'});A.equal(a.s.recovered.map(r=>r.key).join(),keys);
 });
+test('a rival value survives an edit made while recovery is stuck',async()=>{
+  const db=new Fake,ls=new FakeLs;main(db)['log-1']=log({journal:{text:'x'}});const a=device(db,{ls}),b=device(db);await settle();
+  const used=()=>Object.values(ls.m).reduce((n,v)=>n+v.length,0);a.s.update('log-1',d=>{d.journal.text='AAA'});b.s.update('log-1',d=>{d.journal.text='BBB'});await settle(20);ls.quota=used()+500;await settle(200);
+  a.s.update('log-1',d=>{d.journal.text='third'});await settle(200);ls.quota=Infinity;a.s.retry();await settle(700);
+  const kept=JSON.stringify([a.s.recovered,b.s.recovered,db.coll('rev'),main(db)]);A.ok(kept.includes('AAA')&&kept.includes('BBB'));
+});

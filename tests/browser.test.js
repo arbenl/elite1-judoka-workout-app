@@ -230,6 +230,27 @@ T('undoing a swap after the maximum was corrected gives the present load',async(
   await p.click(`#b${i} [data-a=unswap]`);await p.waitForTimeout(100);await settle();const x=(await main())['week-001'].sessions[0].blocks.flatMap(b=>b.items||[]).find(q=>q.id==='bs');A.ok(x.load<=175,x.load);A.doesNotMatch(await p.textContent('main'),/230 lb/);A.deepEqual(errors,[]);await c.close();
 });
 
+T('a finished session does not bring old loads back',async()=>{
+  const {c,p,errors,go,main}=await open('account',{seed:{profile:PROFILE}});await go('session-0');const i=(await main())['week-001'].sessions[0].blocks.findIndex(b=>b.items.some(x=>x.main));
+  await p.click(`[data-a=swap][data-b="${i}"][data-i="0"]`);await p.click('#dlg [data-id=fs]');await tickAll(p);await p.click('[data-a=finish]');await go('profile');await p.fill('#p-bs','220');await p.click('#fp .go');
+  await go('session-0');A.match(await p.textContent('main'),/This session is finished/);A.equal(await p.locator('[data-a=unswap],[data-a=set]').count(),0);A.match(await p.textContent('main'),/Front squat/);A.deepEqual(errors,[]);await c.close();
+});
+
+T('undoing a check-in keeps numbers corrected afterwards; practice respects a withdrawn consent',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE},coach:true});await go('profile');await p.click('[data-a=sandOn]');
+  await p.evaluate(()=>{const m=window.mainDocs();m.profile={...m.profile,coach:false};window.db.emit()});await p.waitForTimeout(150);await p.selectOption('#fillsel','ok');await p.click('text=Write next week');await p.waitForSelector('h1:has-text("Week 2")');A.equal(await p.evaluate(()=>window.prompts.length),0);
+  await p.click('[data-a=sandOff]');await go('session-1');await tickAll(p);await p.click('[data-a=finish]');await go('check-in');await p.fill('#bw','95');await checkIn(p);await p.waitForSelector('h1:has-text("Week 2")');
+  await go('profile');await p.fill('#p-bs','220');await p.fill('#p-sn','');await p.click('#fp .go');await go('plan');await p.click('text=Undo the last check-in');await p.waitForSelector('text=Check-in for week 2');await settle(1500);
+  const m=(await main()).profile;A.equal(m.v.bs,220);A.equal(m.est.sn,1);A.equal(m.bw,200);A.equal(m.v.bn,240);A.deepEqual(errors,[]);await c.close();
+});
+
+T('when only an unreasonable test is left, training goes on without an empty week',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:{...PROFILE,est:{}}}});
+  for(let k=0;k<4;k++){await go('session-'+k);await tickAll(p);await p.click('[data-a=finish]');await p.waitForTimeout(40)}await settle(900);
+  await p.evaluate(()=>{const m=window.mainDocs(),w=ENG.makeWeek({p:ENG.view(m.profile),cycle:m['cycle-1'],n:13,b:1,wk:6,ph:0,test:true,days:[0,2,4]});w.left=[];w.sessions=[w.sessions[1]];w.days=[2];w.start='2026-03-30';w.why=[];m['week-013']=w;m['log-013-0']={kind:'log',n:13,k:0,date:'2026-04-01',tdate:'2026-04-01',done:true,sets:{},tests:{fs:320,ps:40}};window.db.emit()});await p.waitForTimeout(200);
+  await go('profile');await p.fill('#p-sn','');await p.click('#fp .go');await go('check-in');await checkIn(p);await p.waitForSelector('h1:has-text("Week 14")');await settle(1500);const m=await main();A.ok(!m['week-014'].test);A.ok(m['week-014'].sessions.length>1);A.ok(m['cycle-2']);A.deepEqual(errors,[]);await c.close();
+});
+
 for(const [name,size,scheme] of [['320 px light',{width:320,height:640},'light'],['390 px dark',{width:390,height:844},'dark'],['430 px light',{width:430,height:932},'light'],['desktop dark',{width:1200,height:800},'dark']])T(`layout, ${name}`,async()=>{
   const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE},size,scheme}),bad=[];
   for(const big of [false,true]){

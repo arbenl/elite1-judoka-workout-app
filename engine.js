@@ -231,6 +231,7 @@ function applyPain(s,pain,p,lift){
 // Every rule a finished week must meet, whoever wrote it. Returns what is wrong.
 function validate(w,p,pain=w.pain||[]){
   const bad=[];
+  if(!w.sessions.length)bad.push('a week without sessions');
   for(const s of w.sessions){
     if(s.blocks.reduce((t,b)=>t+blockMin(b),0)>CAP+.01)bad.push(s.name+': over an hour');
     for(const b of s.blocks){
@@ -303,7 +304,7 @@ const worked=(q,it)=>!!q&&!!q.d&&+q.r>0&&(!it?.load||+q.w>0);
 // Was the work of a session really logged? A tick on the last page is not enough.
 function evidence(s,l){
   if(!l)return false;
-  if(s.test)return s.blocks.some(b=>b.std&&l.tests?.[b.std]!=null);
+  if(s.test)return s.blocks.every(b=>!b.std||l.tests?.[b.std]!=null);
   let want=0,did=0;
   s.blocks.forEach((b,bi)=>{if(strength(b))b.items.forEach((it,ii)=>{const k=itemKey(bi,ii);want+=b.rounds;if(rxSame(l.rx?.[k],rxOf(b,ii)))did+=Math.min(b.rounds,(l.sets?.[k]||[]).filter(q=>worked(q,it)).length)})});
   if(want)return did>=want/2;
@@ -527,12 +528,16 @@ function easeTo(w,limit,p,pain=[]){
   return w;
 }
 function safeTest(s,p,pain,known){
-  const ok=s.blocks.filter(b=>!b.std||(mayTest(b.std,p,known)&&!validate({sessions:[{...s,blocks:[b]}]},p,pain).length));
-  if(ok.length===s.blocks.length)return {s,changed:false};
-  const t={...clone(s),t:testNo(s),blocks:clone(ok)};
-  if(!ok.some(b=>b.std)){t.rest=true;t.blocks=[{label:'Rest',kind:'warm',min:1,rounds:1,items:[],drills:[],how:'Nothing here can be tested safely now: the lift has no tested number yet, or the area hurts.'}]}
+  const keep=s.blocks.filter(b=>!b.std||mayTest(b.std,p,known));
+  if(keep.length===s.blocks.length&&!validate({sessions:[s]},p,pain).length)return {s,changed:false};
+  const t={...clone(s),t:testNo(s),blocks:clone(keep)};
+  if(pain.length)applyPain(t,pain,p,{}); // warm-up and drills as well
+  if(!t.blocks.some(b=>b.std)){
+    t.rest=true;
+    t.blocks=[{label:'Rest',kind:'warm',min:1,rounds:1,items:[],drills:[],how:'Nothing here can be tested safely now: the lift has no tested number yet, or the area hurts.'}];
+  }
   t.min=sessionMin(t);
-  return {s:t,changed:true,left:[]};
+  return {s:t,changed:true,left:validate({sessions:[t]},p,pain)};
 }
 // A stored session, brought inside today's rules: earlier versions, backups and corrected
 // numbers can leave loads or exercises behind that would not be written now.

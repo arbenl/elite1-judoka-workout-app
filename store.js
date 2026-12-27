@@ -224,7 +224,10 @@ function createStore(o){
       if(!alive())return;
       const now0=flatten(first.exists?first.data():null),unseen=k=>before[k]&&before[k].now!==null&&!NOISE.has(k)&&before[k].now!==sent[k].now&&!same(now0,k,before[k].now)&&before[k].now!==sent[k].was&&!(sent[k].old||[]).includes(hashOf(before[k].now));
       const risk=Object.keys(sent).filter(unseen);
-      if(risk.length){const kept={...now0};for(const k of risk)setField(kept,k,before[k].now);noteFirst([{of:id,why:'Replaced by another device or an earlier app version',data:unflatten(kept)}])}
+      const spare=[];
+      if(risk.length){const kept={...now0};for(const k of risk)setField(kept,k,before[k].now);spare.push({of:id,why:'Replaced by another device or an earlier app version',data:unflatten(kept)})}
+      for(const k in sent)for(const v of before[k]?.rivals||[]){const kept={...now0};setField(kept,k,v.now);spare.push({of:id,why:'Changed on two devices at the same time',data:unflatten(kept)})}
+      if(spare.length)noteFirst(spare);
       const m=mark(id,numbered);
       await side.doc(cpId(id,o.device)).set(checkpoint(id,m));
       if(!alive())return;

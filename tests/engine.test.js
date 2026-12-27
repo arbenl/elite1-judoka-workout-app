@@ -132,8 +132,8 @@ test('a stored session from before is brought inside the present rules',()=>{
 test('a plank swap respects a very short best hold',()=>{const p=P();p.v.pl=1;A.equal(E.swapItem({id:'abwheel',reps:8},'plank',p).sec,1)});
 test('stored max-out sessions obey the present eligibility',()=>{
  const p=P();p.un={sn:1,pc:1};const w=E.testWeek(P());for(const s of w){const r=E.safeSession(s,p,[]);A.ok(!r.s.blocks.some(b=>['sn','pc'].includes(b.std)));A.equal(r.changed,s.blocks.some(b=>['sn','pc'].includes(b.std)))}
- const only={name:'x',test:true,min:20,blocks:[{label:'Snatch',kind:'test',rounds:1,items:[],std:'sn',min:17,how:''}]};A.ok(E.safeSession(only,p,[]).s.rest);A.ok(!E.safeSession(w[0],{...p,un:{bs:1}},[],{bs:4}).changed);A.ok(E.safeSession(w[0],P(),['legs']).changed)});
+ const only={name:'x',test:true,min:20,blocks:[{label:'Snatch',kind:'test',rounds:1,items:[],std:'sn',min:17,how:''}]};A.ok(E.safeSession(only,p,[]).s.rest);A.ok(!E.safeSession(w[0],{...p,un:{bs:1}},[],{bs:4}).changed);for(const a of E.AREAS)for(const s of w){const r=E.safeSession(s,P(),[a]);A.deepEqual(E.validate({sessions:[r.s]},P(),[a]),[])}A.ok(E.validate({sessions:[]},P()).length)});
 test('a max-out week written by version 1 can be picked up again, and half-done sessions stay open',()=>{
- const w={test:true,sessions:E.testWeek(P()).map(({t,...s})=>s)};A.deepEqual(E.testsLeft(w,[]),[0,1,2,3]);A.deepEqual(E.testsLeft(w,[{tests:{vj:1}},{tests:{sn:1,fs:1,ps:1}}]),[0,2,3]);
+ const w={test:true,sessions:E.testWeek(P()).map(({t,...s})=>s)};A.deepEqual(E.testsLeft(w,[]),[0,1,2,3]);A.ok(!E.isDone(w.sessions[0],{done:true,tests:{vj:1}}));A.deepEqual(E.testsLeft(w,[{tests:{vj:1}},{tests:{sn:1,fs:1,ps:1}}]),[0,2,3]);
  const again=E.testWeek(P(),{},{which:[0],had:['vj']});A.deepEqual(again[0].blocks.filter(b=>b.std).map(b=>b.std),['bj','bs','pu'])});
 if(process.argv[2]==='show'){const w=wk({base:['bj','gi','cp']});for(const s of w.sessions){console.log('\n'+s.name,s.min);for(const b of s.blocks)console.log(' ',b.label,b.rounds+'x',E.blockMin(b).toFixed(1),b.items.map(i=>X[i.id].n+' '+(i.reps||i.sec+'s')+(i.load?'@'+i.load:'')).join(' + ')||b.how)}}
