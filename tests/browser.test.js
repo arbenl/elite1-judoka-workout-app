@@ -338,6 +338,30 @@ T('check-in answers are not carried into a week that arrived meanwhile',async()=
   A.match(await p.textContent('h1'),/week 3/);A.equal(await p.evaluate(()=>localStorage.getItem('judo2:draft:tester:2')),null);A.deepEqual(errors,[]);await c.close();
 });
 
+T('set-up: numbers typed before changing the unit keep their weight',async()=>{
+  const {c,p,errors,settle}=await open('plain',{start:false});await p.fill('#p-bw','90');await p.click('label:has(#unit-lb)');await p.fill('#p-bs','200');await p.fill('#p-vj','60');await p.click('label:has(#unit-kg)');A.equal(await p.inputValue('#p-bs'),'90.7');A.equal(await p.inputValue('#p-vj'),'60');await p.fill('#p-bn','70');await p.click('label:has(#unit-kg)');A.equal(await p.inputValue('#p-bs'),'90.7');
+  await p.click('#fp .go');await settle(200);const v=await p.evaluate(()=>JSON.parse(localStorage.getItem('judo:local')).docs.profile);A.ok(Math.abs(v.v.bs-200)<.2,v.v.bs);A.ok(Math.abs(v.v.bn-154.3)<.2);A.equal(v.unit,'kg');A.deepEqual(errors,[]);await c.close();
+});
+
+T('switching the unit never puts older words back, and keeps unsaved results and cycle choices',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:{...PROFILE,est:{}}}});const ev=f=>p.evaluate(f=>{const m=window.mainDocs();for(const k in m)m[k]=JSON.parse(JSON.stringify(m[k]));new Function('m',f)(m);window.db.emit()},f);
+  await go('session-0');await p.focus('#jt');await p.keyboard.type('mine');await settle(1500);await ev('m["log-001-0"].journal={text:"corrected on B"}');await p.waitForTimeout(100);await p.click('.unit:visible');await p.waitForTimeout(100);A.equal(await p.inputValue('#jt'),'corrected on B');await p.focus('#jt');await p.keyboard.press('End');await p.keyboard.type(' ok');await settle(1500);A.match((await main())['log-001-0'].journal.text,/corrected on B/);
+  await go('plan');await p.click('text=Change this cycle');await p.selectOption('#ef0','dl');await p.click('.unit:visible');A.equal(await p.inputValue('#ef0'),'dl');
+  await p.evaluate(()=>{const m=window.mainDocs(),w=ENG.makeWeek({p:ENG.view(m.profile),cycle:m['cycle-1'],n:13,b:1,wk:6,ph:0,test:true,days:[0,2,4]});w.start='2026-03-30';w.why=[];m['week-013']=w;window.db.emit()});await p.waitForTimeout(200);await go('session-0');await p.fill('#t-bs','300');const kgNow=/kg/.test(await p.textContent('.unit:visible .on'));await p.click('.unit:visible');A.equal(await p.inputValue('#t-bs'),kgNow?'661.4':'136.1');A.deepEqual(errors,[]);await c.close();
+});
+
+T('a set editor never writes into an exercise that was swapped elsewhere',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:{...PROFILE,est:{}}}});await go('session-0');const i=(await main())['week-001'].sessions[0].blocks.findIndex(b=>b.items.some(x=>x.main));await p.click(`#b${i} .tick >> nth=0`);await settle(1500);await p.click(`#b${i} .tgt >> nth=0`);
+  await p.evaluate(i=>{const m=window.mainDocs();for(const k in m)m[k]=JSON.parse(JSON.stringify(m[k]));const b=m['week-001'].sessions[0].blocks[i];b.items[0]={id:'fs',reps:5,load:200,pct:.6,main:1};const l=m['log-001-0'];l.rx={[i+'.0']:ENG.rxOf(b,0)};l.sets={[i+'.0']:[{w:200,r:5,d:1}]};window.db.emit()},i);await p.waitForTimeout(80);
+  await p.evaluate(s=>{const e=document.querySelector(s);if(e){e.value='300';e.dispatchEvent(new Event('input',{bubbles:true}))}},`#s-${i}-0-0-w`);await settle(1500);A.equal((await main())['log-001-0'].sets[i+'.0'][0].w,200);A.match(await p.textContent('#b'+i),/Front squat/);A.deepEqual(errors,[]);await c.close();
+});
+
+T('Today shows no maximum attempts on a required rest day',async()=>{
+  const {c,p,errors,go}=await open('account',{seed:{profile:{...PROFILE,est:{}}}});
+  await p.evaluate(()=>{const f=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,d=new Date(),wd=(d.getDay()+6)%7,mon=new Date(d);mon.setDate(d.getDate()-wd);const y=new Date(d);y.setDate(d.getDate()-1);const m=window.mainDocs(),w=ENG.makeWeek({p:ENG.view(m.profile),cycle:m['cycle-1'],n:13,b:1,wk:6,ph:0,test:true,days:[0,2,4]});w.start=f(mon);w.why=[];w.days=[wd,wd,wd];m['week-013']=w;m['log-013-0']={kind:'log',n:13,k:0,date:f(y),tdate:f(y),done:true,sets:{},tests:{vj:66,bj:220,bs:310,pu:8}};window.db.emit()});await p.waitForTimeout(200);
+  await go('today');const t=await p.textContent('main');A.match(t,/Rest first/);A.match(t,/opens in 1 day/);A.doesNotMatch(t,/attempts|Two misses/);A.equal(await p.locator('[data-go^=session]').count(),0);A.deepEqual(errors,[]);await c.close();
+});
+
 for(const [name,size,scheme] of [['320 px light',{width:320,height:640},'light'],['390 px dark',{width:390,height:844},'dark'],['430 px light',{width:430,height:932},'light'],['desktop dark',{width:1200,height:800},'dark']])T(`layout, ${name}`,async()=>{
   const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE},size,scheme}),bad=[];
   for(const big of [false,true]){

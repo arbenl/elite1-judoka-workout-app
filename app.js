@@ -206,7 +206,7 @@ async function ask(prompt){const ac=new AbortController,t=setTimeout(()=>ac.abor
 // still in front of the person when it arrives.
 let op=null;
 // Everything the answer was built on: the week, its logs, the numbers, the consent, the cycle.
-const basis=()=>{const w=W();return canon([mode,agreed(real.docs.profile),w,w&&logsOf(w),prof(),w&&cyc(w.cycle),all('std')])};
+const basis=()=>{const w=W();return canon([mode,agreed(real.docs.profile),w,w&&logsOf(w),{...prof(),unit:0},w&&cyc(w.cycle),all('std')])};
 const opLive=o=>op===o&&st()===o.store&&o.store.gen===o.gen&&basis()===o.print;
 async function submit(sv){
   if(op&&opLive(op))return;
@@ -305,7 +305,8 @@ start(){
 today(){
   const w=W(),inWeek=today()>=w.start&&today()<=plus(w.start,6),open=w.sessions.map((s,k)=>k).filter(k=>!w.sessions[k].rest&&!fin(w,k));
   let k=inWeek?open.find(k=>w.days[k]===dow()):undefined;const started=open.find(k=>L(w,k));if(started!=null)k=started;
-  const next=[...open].sort((a,b)=>w.days[a]-w.days[b])[0];
+  const rest=k!=null&&testWait(w,k);if(rest)k=undefined; // a max-out waits: today is a mobility day
+  const next=[...open].sort((a,b)=>w.days[a]-w.days[b])[0],hold=next!=null?testWait(w,next):null;
   const top=s=>`<ul>${s.blocks.filter(b=>b.kind!=='warm').slice(0,3).map(b=>`<li>${b.items?.length?itemTxt(b,b.items[0]):title(b)}</li>`).join('')}</ul>`;
   let h=notices(w);
   if(due(w))h+=`<div class="call"><h2 style="margin:0 0 6px">Weekly check-in</h2><p>Two minutes on how last week went, and the next one gets written.</p><button data-go="check-in">Start check-in</button></div>`;
@@ -315,7 +316,7 @@ today(){
   }else{
     const s=next!=null?safe(w,next).s:null;
     const did=w.sessions.some((_,i)=>L(w,i)?.done&&L(w,i).date===today());
-    h+=`<div class="hero">${mat(did||!open.length)}<h1 tabindex="-1">${open.length?'Off day: mobility':'Week complete'}</h1><p style="margin-top:8px">${s?`Next: ${esc(s.name)} on ${DAYL[w.days[next]]}${today()<w.start?', '+nice(plus(w.start,w.days[next])).split(', ')[1]:''}, about ${s.min} minutes.`:'All sessions are logged. Recover well.'}</p><button class="go wide" data-a="mobStart">Start mobility</button>${s?`<button class="wide" data-go="session-${next}">Do ${esc(s.name)} today</button>`:''}</div><div id="flow">${flow()}</div>`;
+    h+=`<div class="hero">${mat(did||!open.length)}<h1 tabindex="-1">${rest?'Rest day: mobility':open.length?'Off day: mobility':'Week complete'}</h1><p style="margin-top:8px">${s&&hold?`Rest first. Test sessions need a full rest day between them: ${esc(s.name)} opens in ${hold} ${hold===1?'day':'days'}.`:s?`Next: ${esc(s.name)} on ${DAYL[w.days[next]]}${today()<w.start?', '+nice(plus(w.start,w.days[next])).split(', ')[1]:''}, about ${s.min} minutes.`:'All sessions are logged. Recover well.'}</p><button class="go wide" data-a="mobStart">Start mobility</button>${s&&!hold?`<button class="wide" data-go="session-${next}">Do ${esc(s.name)} today</button>`:''}</div><div id="flow">${flow()}</div>`;
   }
   return h},
 session(k){
@@ -508,7 +509,9 @@ const dataPrint=()=>canon([mode,D()]),isStale=()=>dataPrint()!==lastData;
 const pageNow=()=>canon([mode,W()?.n,W()?.born]),samePage=()=>page===pageNow();
 const printOf=()=>canon([D(),st().status,phase,real.recovered.length,real.localOk,real.halted]);
 // The page on screen may no longer be used as it is: another week, or a safety correction arrived.
-const outdated=()=>/^session-\d$/.test(route())&&!!W()&&(!samePage()||(!!W().sessions[curK()]&&!!$('#live')&&(safeNow(W(),curK()).changed||testWait(W(),curK())!=null)));
+let lastPlan='';
+const planPrint=()=>/^session-\d$/.test(route())?canon(W()?.sessions[curK()]):'';
+const outdated=()=>/^session-\d$/.test(route())&&!!W()&&(!samePage()||lastPlan!==planPrint()||(!!W().sessions[curK()]&&!!$('#live')&&(safeNow(W(),curK()).changed||testWait(W(),curK())!=null)));
 function refreshView(){ // something arrived or was saved: redraw only if it changes the page and nobody is typing
   const lab=$('#saved');if(lab)lab.textContent=sand?'Practice':real.label();
   if(!real.ready)return;
@@ -523,7 +526,7 @@ let selfEdit=false;
 function keepTyped(){if(samePage()){selfEdit=true;try{flushTyping()}finally{selfEdit=false}}else typed=null}
 const quietly=fn=>{ // our own small edit: no redraw, but what others changed must still be drawn
   const current=printOf()===lastPrint,fresh=!isStale();selfEdit=true;
-  try{return fn()}finally{selfEdit=false;if(current)lastPrint=printOf();if(fresh)lastData=dataPrint()}
+  try{return fn()}finally{selfEdit=false;if(current)lastPrint=printOf();if(fresh){lastData=dataPrint();lastPlan=planPrint()}}
 };
 function render(keep){
   try{draw(keep===true)}
@@ -534,7 +537,8 @@ function render(keep){
 }
 function draw(keep){
   pageKg=prof()?.unit==='kg';
-  page=pageNow();lastData=dataPrint();
+  if(shownRoute===route()&&lastPlan!==planPrint())swapDraft(); // another exercise now: no editor stays open
+  page=pageNow();lastData=dataPrint();lastPlan=planPrint();
   $('#sand').innerHTML=sand?`<b>Practice</b>${W()?'<select id="fillsel" aria-label="Fill this week"><option value="">Fill this week…</option><option value="easy">as easy</option><option value="ok">as challenging</option><option value="hard">as too hard</option><option value="skip">Skip to end of cycle</option></select>':''}<button data-a="sandOff">Exit</button>`:'';
   let r=route(),h;const lift=/^session-\d$/.test(r);
   if(!st().ready||(!sand&&phase==='account'&&real.status==='wait'&&!prof())){
@@ -611,6 +615,8 @@ function keepSet(k,w,bi,ii,j,p,v){
   const l=L(w,k),cur=l&&setOf(l,bi,ii,j)[p];
   if(cur!==undefined&&cur!==''&&cur!==v&&cur!==seen[`${bi}.${ii}-${j}-${p}`])st().note({of:lid(w.n,k),why:'Set corrected on another device while you were changing it here',data:cp(l)});
 }
+// The same weight in the other unit. Anything that is not a load, or not a number, stays as typed.
+function inUnit(el,f){const n=E.parseNum(el.value);return 'load' in el.dataset&&!Number.isNaN(n)?trim(n*f):el.value}
 const swapDraft=()=>{ui={open:{},edit:{}}};
 const A={
   set(b){
@@ -687,11 +693,12 @@ const A={
     if(!prof())return;
     keepTyped();
     const to=kg()?'lb':'kg',f=to==='kg'?1/KG:KG,open=[];
-    for(const el of view.querySelectorAll('input[id]:not([type=radio]):not([type=file]):not([data-p]),textarea[id]')){
+    // Unsaved results, settings and cycle choices. Journal, notes and check-in answers are saved as they
+    // are typed, so they are drawn from there, with whatever another device changed.
+    for(const el of view.querySelectorAll('input[id^=t-],#fp input[id]:not([type=radio]),#fe select')){
       if(el.type==='checkbox'){if(el.checked!==el.defaultChecked)open.push([el.id,'checked',el.checked]);continue}
-      if(el.value===el.defaultValue)continue;
-      const n=E.parseNum(el.value);
-      open.push([el.id,'value','load' in el.dataset&&!Number.isNaN(n)?trim(n*f):el.value]);
+      if(el.tagName==='SELECT'){if(!el.selectedOptions[0]?.defaultSelected)open.push([el.id,'value',el.value]);continue}
+      if(el.value!==el.defaultValue)open.push([el.id,'value',inUnit(el,f)]);
     }
     const lists=[...view.querySelectorAll('details')].map(d=>d.open),y=scrollY,h=$('#hx')?.value,find=$('#q')?.value;
     st().update('profile',p=>{p.unit=to});
@@ -814,7 +821,12 @@ document.addEventListener('input',e=>{
   else if(t.name==='mood'||t.name==='rpe'){flushTyping();const v=t.name==='rpe'?+t.value:t.value;quietly(()=>edit(curK(),l=>{l.journal={...l.journal,[t.name]:v}}))}
   else if(t.closest('#fc')&&!samePage()){render(true);toast(MOVED)}
   else if(t.closest('#fc')){$('#painf').hidden=!$('#hurt-yes').checked;draft(survey(true))}
-  else if(t.name==='unit'){if(!prof())document.querySelectorAll('.un').forEach(x=>{x.textContent=t.value});else if((t.value==='kg')!==kg())A.unit()}
+  else if(t.name==='unit'){
+    if(!prof()){ // first set-up: numbers already typed keep their weight, not their digits
+      const f=t.value==='kg'?1/KG:KG;
+      if(document.querySelector('.un')?.textContent!==t.value)for(const el of view.querySelectorAll('#fp input[data-load]'))el.value=inUnit(el,f);
+      document.querySelectorAll('.un').forEach(x=>{x.textContent=t.value});
+    }else if((t.value==='kg')!==kg())A.unit()}
   else if(t.id==='q'){const q=t.value.toLowerCase();document.querySelectorAll('#ll details').forEach(x=>{x.hidden=!x.dataset.t.includes(q)})}
 });
 document.addEventListener('focusout',()=>{if(typed)flushTyping();setTimeout(lateDraw,300)}); // what arrived while typing is drawn now
