@@ -444,10 +444,20 @@ T('minutes in a recovered part are put back',async()=>{
   await go('profile');A.match(await p.textContent('main'),/undone on another device/);await p.evaluate(()=>{for(const d of document.querySelectorAll('details'))d.open=true});await p.locator('details',{hasText:'"own": 45'}).locator('[data-a=putBack]').click();await settle(1500);const all=await main(),old=Object.entries(all).filter(([k,l])=>k.startsWith('log-old-')&&l.own===45);A.equal(old.length,1);A.ok(old[0][1].born!==all['week-001'].born);A.equal(all['log-001-0']?.own,undefined);await go('log');A.match(await p.textContent('main'),/45 min/);A.deepEqual(errors,[]);await c.close();
 });
 
+T('minutes of a week from version 1 never merge into the week that replaced it',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});
+  await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));delete w.born;m['week-001']=w;window.db.emit()});await p.waitForTimeout(500);await go('plan');await go('session-0');await p.focus('#mins');await p.keyboard.type('45');
+  await p.evaluate(()=>{const m=window.mainDocs();window.keep=JSON.parse(JSON.stringify(m['week-001']));m['week-001']={kind:'gone'};for(const d of Object.values(window.db.coll('data/users/tester/lists/rev')))if(d.of==='week-001')d.e=[];window.db.emit()});await settle(1500);
+  await p.evaluate(()=>{const m=window.mainDocs(),born=Date.now()+5;m['week-001']={...window.keep,born};m['log-001-0']={kind:'log',n:1,k:0,born,date:window.keep.start,own:45,sets:{}};window.db.emit()});await settle(1200);
+  await go('profile');await p.evaluate(()=>{for(const d of document.querySelectorAll('details'))d.open=true});const mine=p.locator('details',{hasText:'"own": 45'}).locator('[data-a=putBack]');A.ok(await mine.count()>0);await mine.first().click();await settle(1500);
+  A.equal(Object.entries(await main()).filter(([k,l])=>k.startsWith('log-old-')&&l.own===45).length,1);A.deepEqual(errors,[]);await c.close();
+});
+
 T('pain that rules out every drill leaves nothing to start on Today',async()=>{
   const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE}});
-  await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001'])),d=(new Date().getDay()+6)%7;w.pain=['back'];w.days=[0,1,2,3].map(i=>(d+1+i)%7);m['week-001']=w;window.db.emit()});await p.waitForTimeout(300);await go('plan');await go('today');
-  A.equal(await p.locator('[data-a=mobStart]').count(),0);A.equal(await p.locator('.hero svg.mv').count(),0);A.match(await p.textContent('.hero h1'),/^Rest day$/);A.match(await p.textContent('main'),/Rest today/);A.deepEqual(errors,[]);await c.close();
+  await p.waitForTimeout(1500);A.equal(await p.locator('.why[open]').count(),0);
+  await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001'])),d=(new Date().getDay()+6)%7;w.pain=['back'];w.why=['New cycle written.','Sharp pain in: back.'];w.days=[0,1,2,3].map(i=>(d+1+i)%7);m['week-001']=w;window.db.emit()});await p.waitForTimeout(300);await go('plan');await go('today');
+  A.equal(await p.locator('[data-a=mobStart]').count(),0);A.equal(await p.locator('.hero svg.mv').count(),0);A.match(await p.textContent('.hero h1'),/^Rest day$/);A.match(await p.textContent('main'),/Rest today/);A.match(await p.textContent('.why[open]'),/Sharp pain in: back/);A.deepEqual(errors,[]);await c.close();
 });
 
 T('figures move in the session, open large with a tap, and rest off screen',async()=>{

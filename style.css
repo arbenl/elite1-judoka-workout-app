@@ -61,6 +61,7 @@ details.card{background:var(--fill);border:0;border-radius:6px;padding:2px 14px;
 dialog .big{width:min(260px,100%);aspect-ratio:1;margin:0 auto 12px}.pick{display:flex;align-items:center;gap:12px;text-align:left}.pick .mv{width:52px;height:52px;flex:none}
 /* history */
 .cal{margin:14px 0 8px}.cal h2{margin:0;font-size:1.5rem}.cal .row button{width:44px;padding:0;border:0;background:none}.cal .row svg{width:22px;display:block;margin:auto}.cal .row button:last-child svg{transform:scaleX(-1)}
+.cal .grid{margin-inline:-12px}.tick[aria-pressed=false] svg{opacity:.5}
 .grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));row-gap:4px;margin-top:10px;text-align:center}.grid .wd{font-weight:600;color:var(--soft)}.grid>span:not(.wd),.grid>button{position:relative;min-height:48px;display:grid;place-items:center;padding:0;border:0;background:none;border-radius:0;font-weight:500;font-size:1.06rem;isolation:isolate}
 .grid b{font-weight:inherit;width:42px;height:42px;display:grid;place-items:center;border-radius:50%}.grid .later{color:var(--soft)}
 .grid .on b{background:var(--blue);color:#fff;font-weight:700}.grid .on::before{content:"";position:absolute;z-index:-1;top:3px;height:42px;left:50%;right:50%;background:var(--blue)}.grid .jl::before{left:0}.grid .jr::before{right:0}
