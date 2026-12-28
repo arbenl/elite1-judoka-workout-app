@@ -576,7 +576,7 @@ T('three answers give the first session; nothing has to be tested',async()=>{
 T('pain stops the session, keeps the sets and protects the rest of the week',async()=>{
   const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-1');await p.locator('.tick').nth(0).click();await p.locator('.tick').nth(1).click();const before=(await main())['week-001'];
   await p.click('[data-a=pain]');await p.click('#fh .go');A.match(await p.textContent('#he'),/Pick a place/);await p.click('#fh >> text=Legs');await p.click('#fh .go');await p.waitForSelector('text=Protecting your legs');await settle(1500);
-  let m=await main(),l=m['log-001-1'];A.equal(l.done,true);A.deepEqual(l.hurt,['legs']);A.equal(Object.values(l.sets).flat().filter(q=>q.d).length,2);A.deepEqual(m['week-001'].pain,['legs']);
+  let m=await main(),l=m['log-001-1'];A.equal(l.done,true);A.deepEqual(l.hurt,{legs:1});A.equal(Object.values(l.sets).flat().filter(q=>q.d).length,2);A.deepEqual(m['week-001'].pain,['legs']);
   A.deepEqual(await p.evaluate(()=>{const m=window.mainDocs();return ENG.validate({sessions:m['week-001'].sessions.filter((_,k)=>k!==1)},ENG.view(m.profile),['legs'])}),[]);
   A.deepEqual((await p.evaluate(()=>window.toasts)).filter(t=>/another device/.test(t)),[]);await go('check-in');A.equal(await p.isChecked('#hurt-yes'),true);A.equal(await p.isChecked('#pain-legs'),true);A.equal(await p.isVisible('#painf'),true);
   await go('profile');await p.click('[data-a=backup]');await p.waitForSelector('#bt');A.equal(await p.evaluate(t=>BACKUP.checkBackup(t).error??null,await p.inputValue('#bt')),null);await p.click('#dlg [data-a=close]');
@@ -604,7 +604,7 @@ T('two pain reports: taking back the last keeps the first; the check-in hears bo
 });
 T('pain reported on two devices protects both areas',async()=>{
   const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await hurts(p,go,0,'Legs');await settle(1200);
-  await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));w.pain=['push'];w.sessions=w.hurt.sessions;m['week-001']=w;m['log-001-1']={kind:'log',n:1,k:1,born:w.born,date:w.start,t1:Date.now(),done:true,stopped:w.start,hurt:['push'],sets:{}};window.db.emit()});await p.waitForTimeout(900);
+  await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));w.pain=['push'];w.sessions=w.sessions.map(s=>s.full||s);m['week-001']=w;m['log-001-1']={kind:'log',n:1,k:1,born:w.born,date:w.start,t1:Date.now(),done:true,stopped:w.start,hurt:{push:1},sets:{}};window.db.emit()});await p.waitForTimeout(900);
   await go('today');A.match(await p.textContent('main'),/Protecting your legs, chest and shoulders/);for(const k of [2,3]){await go('session-'+k);await settle(900)}A.deepEqual(await broken(p,['legs','push']),[]);A.deepEqual(errors,[]);await c.close();
 });
 T('a warm-up alone does not hold a competition off',async()=>{
@@ -640,6 +640,42 @@ T('a competition in a max-out week: tests wait, are owed for every version, and 
   await p.click('[data-a=event]');await p.click('[data-a=eventDrop]');await settle(1200);w=(await main())['week-001'];A.deepEqual(w.sessions,all);A.equal(w.left,undefined);
   await go('session-0');const id=await p.getAttribute('[data-a=test] >> nth=0','data-id');await p.fill('#t-'+id,'70');await p.click('[data-a=test] >> nth=0');await p.click('section [data-a=finish]');await go('session-0');A.equal(await p.locator('[data-a=pain]').count(),1,'open tests keep the Pain button');
   await go('today');await event(p,1);await go('session-0');A.match(await p.textContent('main'),/Maximal tests wait/);A.equal(await p.locator('[data-a=test]').count(),0);A.deepEqual(errors,[]);await c.close();
+});
+T('pain in the same place again is asked about again; two devices in one session add up',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await hurts(p,go,0,'Legs');await settle(1200);await go('check-in');await p.click('label:has(#hurt-no)');await p.waitForTimeout(100);await go('today');await go('check-in');A.equal(await p.isChecked('#hurt-no'),true,'an answer stays');
+  await hurts(p,go,1,'Legs');await go('check-in');A.equal(await p.isChecked('#hurt-yes'),true);A.equal(await p.isChecked('#pain-legs'),true);await settle(1200);
+  await p.evaluate(()=>{const m=window.mainDocs(),l=JSON.parse(JSON.stringify(m['log-001-1']));l.hurt.push=1;m['log-001-1']=l;window.db.emit()});await p.waitForTimeout(700);await go('today');A.match(await p.textContent('main'),/legs, chest and shoulders/);for(const k of [2,3]){await go('session-'+k);await settle(800)}A.deepEqual(await broken(p,['legs','push']),[]);A.deepEqual(errors,[]);await c.close();
+});
+T('missed sessions stay missed, rest in front of a competition does not count as missed',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});
+  await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001'])),d=new Date();d.setHours(12,0,0,0);const iso=n=>{const x=new Date(d);x.setDate(x.getDate()+n);return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`};w.start=iso(-6);w.days=[0,1,3,5];m['week-001']=w;m.profile={...m.profile,events:{[iso(-1)]:1}};window.db.emit()});await p.waitForTimeout(200);
+  await go('check-in');A.match(await p.textContent('main'),/0 of 2 sessions/);await checkIn(p);await p.waitForSelector('h1:has-text("Week 2")');await settle(1200);const m=await main();A.deepEqual(m['week-001'].sessions.map(s=>!!s.rest),[false,false,true,true]);A.deepEqual(errors,[]);await c.close();
+});
+T('a max-out session with one result: nothing more is offered before a competition, and it opens again',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));w.test=true;w.sessions=ENG.testWeek(ENG.view(m.profile));w.days=[0,2,4,6];m['week-001']=w;window.db.emit()});await p.waitForTimeout(150);const all=(await main())['week-001'].sessions;
+  await hurts(p,go,3,'Grip and forearms');await go('session-1');await p.click('section [data-a=finish]');await go('session-0');const id=await p.getAttribute('[data-a=test] >> nth=0','data-id');await p.fill('#t-'+id,'70');await p.click('[data-a=test] >> nth=0');await go('today');await event(p,7);await settle(1200);
+  let w=(await main())['week-001'];A.ok(!w.sessions[0].blocks.some(b=>b.std&&b.std!==id));A.deepEqual(w.left,[0,1,2,3]);A.equal(await p.locator('.hero [data-go=session-0]').count(),0);
+  await p.click('[data-a=painUndo]');await settle(1200);w=(await main())['week-001'];A.deepEqual(w.left,[0,1,2,3]);A.equal(w.pain,undefined);
+  await p.click('[data-a=event]');await p.click('[data-a=eventDrop]');await settle(1200);w=(await main())['week-001'];A.deepEqual(w.sessions,all);A.equal(w.left,undefined);await go('session-1');A.match(await p.textContent('main'),/Rest first/,'a session closed without a result is open again, after its rest day');A.doesNotMatch(await p.textContent('main'),/This session is finished/);A.deepEqual(errors,[]);await c.close();
+});
+T('tests that were all done are not owed because the warm-up changed',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:{...PROFILE,est:{pc:1,sn:1}}}});await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));w.test=true;w.sessions=ENG.testWeek(ENG.view(m.profile));w.days=[0,2,4,6];m['week-001']=w;window.db.emit()});await p.waitForTimeout(150);
+  await hurts(p,go,0,'Legs');await settle(1200);const s=(await main())['week-001'].sessions[2],ids=s.blocks.filter(b=>b.std).map(b=>b.std);A.deepEqual(ids,['bn','gi']);await p.evaluate(ids=>{const m=window.mainDocs(),w=m['week-001'];m['log-001-2']={kind:'log',n:1,k:2,born:w.born,date:w.start,done:true,sets:{},tests:Object.fromEntries(ids.map(i=>[i,10]))};window.db.emit()},ids);await p.waitForTimeout(200);
+  const left=await p.evaluate(()=>{const m=window.mainDocs(),w=m['week-001'];return ENG.testsLeft(w,w.sessions.map((_,k)=>m['log-001-'+k]))});A.ok(!left.includes(2),left);A.deepEqual(errors,[]);await c.close();
+});
+T('a conditioning result keeps the name of its work on every device',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});const bi=(await main())['week-001'].sessions[3].blocks.findIndex(b=>b.kind==='cond');
+  await p.evaluate(bi=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001'])),n=w.sessions[3].blocks[bi].label;w.pain=['grip'];w.hurt={was:[]};w.sessions[3]=JSON.parse(JSON.stringify(ENG.sessionFor(w.sessions[3],ENG.view(m.profile),['grip'],{},null,[]).s));m['week-001']=w;m['log-001-3']={kind:'log',n:1,k:3,born:w.born,date:w.start,sets:{},cond:{[bi]:{t:'125 kcal',n}}};window.db.emit()},bi);await p.waitForTimeout(200);
+  await go('log');await p.evaluate(()=>document.querySelectorAll('details').forEach(d=>{d.open=true}));A.match(await p.textContent('main'),/Match-length bike rounds: 125 kcal/);
+  await go('session-3');A.equal(await p.inputValue(`#c-${bi}`),'');await p.fill(`#c-${bi}`,'1 km');await settle(1200);await go('log');await p.evaluate(()=>document.querySelectorAll('details').forEach(d=>{d.open=true}));const t=await p.textContent('main');A.match(t,/Easy run: 1 km/);A.match(t,/Match-length bike rounds: 125 kcal/);A.deepEqual(errors,[]);await c.close();
+});
+T('a new week, an undone check-in and a swap follow the competition too',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});const near=w=>p.evaluate(w=>{const m=window.mainDocs(),ev=Object.keys(m.profile.events),iso=x=>`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`,t=new Date();t.setHours(12,0,0,0);return m[w].sessions.map((s,k)=>{const d=new Date(m[w].start+'T12:00');d.setDate(d.getDate()+m[w].days[k]);return [s.near||null,ENG.nearEvent(iso(d<t?t:d),ev)?.phase||null]})},w);
+  await event(p,8);await go('check-in');await checkIn(p);await p.waitForSelector('h1:has-text("Week 2")');await settle(1500);for(const [a,b] of await near('week-002'))A.equal(a,b);
+  await go('today');await event(p,1);await go('plan');await p.click('text=Undo the last check-in');await settle(1500);for(const [a,b] of await near('week-001'))A.equal(a,b);
+  await go('today');for(let i=0;i<2;i++){await p.click('[data-a=event]');await p.click('[data-a=eventDrop] >> nth=0')}await event(p,8);await go('session-0');
+  const sw=p.locator('[data-a=swap]').nth(2),b=await sw.getAttribute('data-b'),i=await sw.getAttribute('data-i');await sw.click();const id=await p.getAttribute('#dlg [data-a=swapTo] >> nth=0','data-id');await p.click('#dlg [data-a=swapTo] >> nth=0');await settle(1200);await go('today');await go('session-0');await settle(1200);
+  const s=(await main())['week-001'].sessions[0];A.equal(s.blocks[b].items[i].id,id);A.ok(s.full.blocks.some(x=>x.items?.some(q=>q.id===id)));A.deepEqual(errors,[]);await c.close();
 });
 T('a new block does not start in front of a competition',async()=>{
   const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001'])),c=m['cycle-1'],n=ENG.makeWeek({p:ENG.view(m.profile),cycle:c,n:1,b:0,wk:c.blocks[0].len-1,ph:3,count:4});m['week-001']={...w,...n};window.db.emit()});await p.waitForTimeout(150);

@@ -338,7 +338,7 @@ const worked=(q,it)=>!!q&&!!q.d&&+q.r>0&&(!it?.load||+q.w>0);
 // Was the work of a session really logged? A tick on the last page is not enough.
 function evidence(s,l){
   if(!l)return false;
-  if(s.test)return s.blocks.every(b=>!b.std||l.tests?.[b.std]!=null);
+  if(s.test)return whole0(s).blocks.every(b=>!b.std||l.tests?.[b.std]!=null); // also what waits for now
   let want=0,did=0;
   s.blocks.forEach((b,bi)=>{if(strength(b))b.items.forEach((it,ii)=>{const k=itemKey(bi,ii);want+=b.rounds;if(rxSame(l.rx?.[k],rxOf(b,ii)))did+=Math.min(b.rounds,(l.sets?.[k]||[]).filter(q=>worked(q,it)).length)})});
   if(want)return did>=want/2;
@@ -695,24 +695,27 @@ function nearEvent(day,events){
   }
   return best;
 }
-function taper(s,near){
+function taper(s,near,has={}){
   if(s.rest)return s;
   if(near.phase==='off')return restDay(s,near.d<0?'The day after a competition is for recovery.':'No lifting on the day of a competition or the day before.').s;
   if(near.phase==='easy')return restDay(s,'Easy technique and mobility only. The lifting is done, now arrive fresh.').s;
   const half=near.phase==='half',t=clone(s);
-  t.blocks=t.blocks.filter(b=>b.kind!=='test'&&!(half&&b.kind==='cond'));
+  t.blocks=t.blocks.filter(b=>!(b.kind==='test'&&has[b.std]==null)&&!(half&&b.kind==='cond'));
   if(!trains(t))return restDay(s,'Tests and hard finishers wait until after your competition.').s;
   if(half)for(const b of t.blocks)if(LIFTS.has(b.kind))b.rounds=Math.ceil(b.rounds/2);
   t.min=sessionMin(t);
   return t;
 }
 const steady=v=>JSON.stringify(v,(k,o)=>o&&typeof o==='object'&&!Array.isArray(o)?Object.fromEntries(Object.entries(o).sort(([a],[b])=>a<b?-1:1)):o);
-// The session for one day. It is always worked out from the whole session (full), so a date that
-// moves or goes away gives the plan back, and nothing is halved twice.
-function sessionFor(s,p,pain,known,near){
-  if(!near&&!s.full&&!s.test)return safeSession(s,p,pain,known);
+// The session for one day. It is always worked out from the whole session (full), so a date or a pain
+// report that goes away gives the plan back, and nothing is halved twice. was: the pain the week was
+// written with. has: test results that are there already, which stay.
+function sessionFor(s,p,pain,known,near,was=pain,has={}){
+  if(!near&&!s.full&&!s.test&&steady(pain)===steady(was))return safeSession(s,p,pain,known);
   const {full,near:_,...bare}=s,base=whole0(s)===s?bare:clone(full);delete base.full;delete base.near;
-  const r=safeSession(base,p,pain,known),t=near?taper(r.s,near):r.s,cut=near&&steady(t)!==steady(r.s),want=cut?{...t,full:base,near:near.phase}:base.test&&r.changed?{...r.s,full:base}:r.s; // a test taken out is still owed
+  const plain=safeSession(base,p,was,known).s,r=steady(pain)===steady(was)?plain:safeSession(base,p,pain,known).s,t=near?taper(r,near,has):r;
+  const stds=x=>x.blocks.filter(b=>b.std&&b.kind==='test').length,less=steady(t)!==steady(plain)||(base.test&&stds(t)<stds(base));
+  const want=less?{...t,full:base,...(steady(t)!==steady(r)?{near:near.phase}:{})}:plain;
   return {s:want,changed:steady(want)!==steady(s),left:[]};
 }
 globalThis.ENG={whole:whole0,nearEvent,sessionFor,kilos,mostLoad,testNo,mayTest,easeTo,safeSession,worked,parseNum,inRange,implausible,view,capLoad,banned,allowed,swapOptions,swapIn,validate,finalize,spacedDays,testWait,rxOf,rxSame,evidence,isDone,strength,liftWeeks,testReady,testsLeft,slotFor,noHarder,AREAS,AREA_N,BLOCK,C,CAP,FLOOR,HEAVY,WORK,e1,fromOne,goal,shown,ratio,blockMin,sessionMin,build,testWeek,itemKey,readLogs,autoAdjust,clampAdj,swapItem,cycleLen,makeWeek,nextSlot,advance,rankGaps,writeCycle,finishCycle,clampCycle,fit};

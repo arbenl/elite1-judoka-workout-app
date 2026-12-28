@@ -29,6 +29,7 @@ What version 1 does not understand:
 
 Same way, with that tag's files. The log, competition dates and pain reports stay stored, but the older version does not act on them by itself:
 - The present week was already fitted when the date or the pain was entered, and stays fitted. Later weeks are written without looking at the competition.
+- A session with sets already logged is not rewritten for a competition. The older version lets it go on, so close such a session first.
 - Tests that a competition or pain put off are kept as open test sessions.
 - A session that was halved or taken out stays so until version 2.2 is back, which then gives the whole one again.
 
