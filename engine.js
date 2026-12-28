@@ -714,7 +714,7 @@ function swapped(s,sw,p,pain){
   const t=clone(s);
   for(const q of sw){
     const item=soundItem(q?.item);if(!item||!allowed(item.id,p,pain)||tooHeavy(item,p))continue;
-    const all=t.blocks.flatMap(b=>LIFTS.has(b.kind)?b.items.map((i,ii)=>[b,ii]).filter(([b,ii])=>b.items[ii].id===q.from):[]),[b,ii]=all[q.n||0]||all.at(-1)||[];if(!b)continue;
+    const all=t.blocks.flatMap(b=>LIFTS.has(b.kind)?b.items.map((i,ii)=>[b,ii]).filter(([b,ii])=>b.items[ii].id===q.from):[]),at=Number.isInteger(q.n)&&q.n>=0?q.n:0,[b,ii]=all[at]||all.at(-1)||[];if(!b)continue;
     b.items[ii]=clone(item);if(b.kind==='complex')b.kind='superset';
   }
   finalize(t,p);
