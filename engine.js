@@ -722,13 +722,13 @@ function swapped(s,sw,p,pain){
 }
 // The session for one day. It is always worked out from the whole session (full), so a date or a pain
 // report that goes away gives the plan back, and nothing is halved twice. was: the pain the week was
-// written with. has: test results that are there already, which stay.
+// written with. The phase a session was fitted to stays with it, also while pain makes it a day of rest. has: test results that are there already, which stay.
 function sessionFor(s,p,pain,known,near,was=pain,has={}){
   if(!near&&!s.full&&!s.test&&steady(pain)===steady(was))return safeSession(s,p,pain,known);
   const {full,near:_,sw,...bare}=s,base=whole0(s)===s?bare:clone(full);delete base.full;delete base.near;delete base.sw;
   const own=x=>swapped(x,sw,p,pain),plain=own(safeSession(base,p,was,known).s),r=steady(pain)===steady(was)?plain:own(safeSession(base,p,pain,known).s),t=near?taper(r,near,has):r;
   const stds=x=>x.blocks.filter(b=>b.std&&b.kind==='test').length,less=steady(t)!==steady(plain)||(base.test&&stds(t)<stds(base));
-  const want=less?{...t,full:base,...(sw?{sw}:{}),...(steady(t)!==steady(r)?{near:near.phase}:{})}:plain;
+  const want=less?{...t,full:base,...(sw?{sw}:{}),...(near&&(steady(t)!==steady(r)||s.near===near.phase)?{near:near.phase}:{})}:plain;
   return {s:want,changed:steady(want)!==steady(s),left:[]};
 }
 globalThis.ENG={whole:whole0,nearEvent,sessionFor,kilos,mostLoad,testNo,mayTest,easeTo,safeSession,worked,parseNum,inRange,implausible,view,capLoad,banned,allowed,swapOptions,swapIn,validate,finalize,spacedDays,testWait,rxOf,rxSame,evidence,isDone,strength,liftWeeks,testReady,testsLeft,slotFor,noHarder,AREAS,AREA_N,BLOCK,C,CAP,FLOOR,HEAVY,WORK,e1,fromOne,goal,shown,ratio,blockMin,sessionMin,build,testWeek,itemKey,readLogs,autoAdjust,clampAdj,swapItem,cycleLen,makeWeek,nextSlot,advance,rankGaps,writeCycle,finishCycle,clampCycle,fit};

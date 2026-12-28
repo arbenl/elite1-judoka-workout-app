@@ -315,3 +315,8 @@ test('a weight goes down slower than it comes up, and a stretch is held',()=>{
  const k=MOVES.film('butterfly',200).map(p=>p.k[0][1]),top=Math.max(...k);A.ok(k.filter(v=>v>top-.2).length>70)});
 test('a tested lift stays tested when training raised its number',()=>{const v=P().v,p={...P(),v:{...v,bs:350},v0:v,est:{}};A.ok(E.view(p).un.bs);A.ok(!E.view({...p,tested:{bs:1}}).un.bs);A.equal(E.view({...p,tested:{bs:1}}).v.bs,350)});
 if(process.argv[2]==='show'){const w=wk({base:['bj','gi','cp']});for(const s of w.sessions){console.log('\n'+s.name,s.min);for(const b of s.blocks)console.log(' ',b.label,b.rounds+'x',E.blockMin(b).toFixed(1),b.items.map(i=>X[i.id].n+' '+(i.reps||i.sec+'s')+(i.load?'@'+i.load:'')).join(' + ')||b.how)}}
+test('a backup keeps swaps written before they carried their place',()=>{
+  const w=E.makeWeek({p:E.view(P()),cycle:E.writeCycle({p:E.view(P()),past:[],n:1,len:6}),n:1,b:0,wk:0,ph:0,count:4});
+  const it=w.sessions[0].blocks.flatMap(b=>b.items||[]).find(i=>i.load);w.sessions[0].sw=[{from:it.id,item:it}];Object.assign(w,{kind:'week',start:'2026-12-28',days:[0,1,3,5]});
+  require('../backup.js');A.equal(BACKUP.checkDoc('week-001',w,{'cycle-1':{kind:'cycle',blocks:[1,2]}}),true);
+});

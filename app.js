@@ -106,7 +106,7 @@ const dueNow=(w,k)=>{const d=planned(w,k);return safeNow(w,k,d,d<today()?painOf(
 // What may be done today, and still has something to do.
 const openToday=(w,k)=>{const s=safeNow(w,k,today()).s,l=L(w,k);return !s.rest&&!barred(w,k)&&!(s.test&&s.blocks.every(b=>!b.std||l?.tests?.[b.std]!=null))};
 // Ahead of its day, and a competition asks for something else today: that is for the person to decide.
-const early=(w,k)=>planned(w,k)>today()&&!begun(L(w,k))&&!fin(w,k)&&events().length>0&&canon(safeNow(w,k,today()).s.blocks)!==canon(safeNow(w,k).s.blocks);
+const early=(w,k)=>planned(w,k)>today()&&!begun(L(w,k))&&!L(w,k)?.stopped&&events().length>0&&canon(safeNow(w,k,today()).s.blocks)!==canon(safeNow(w,k).s.blocks);
 // A session with work in it is not rewritten for a competition, but it goes no further when lifting,
 // or a maximal test, is out by now.
 function barred(w,k){
@@ -670,7 +670,7 @@ const minsOf=l=>{const n=Math.round(+(l?.own||l?.mins));return n>0&&n<=300?n:nul
 const effort=m=>m?`<span class="st"><span>${m} min</span></span>`:'';
 let calMonth=null;
 // Every session with a log, the latest first.
-const logged=()=>weeks().flatMap(w=>w.sessions.map((s,k)=>({w,s,k,l:L(w,k)}))).filter(q=>q.l).sort((a,b)=>(b.l.date||'').localeCompare(a.l.date||'')||b.w.n-a.w.n||b.k-a.k);
+const logged=()=>weeks().flatMap(w=>w.sessions.map((s,k)=>({w,s,k,l:L(w,k)}))).filter(q=>q.l).sort((a,b)=>(b.l.date||'').localeCompare(a.l.date||'')||(+b.l.t1||0)-(+a.l.t1||0)||b.w.n-a.w.n||b.k-a.k);
 // Everything that has a figure, by name: first the exercises, then the mobility drills.
 const DRILLS=M.flatMap(m=>m.lv.map((q,i)=>({id:MOVES.DRILL[m.id][i],n:q.n,d:q.d,c:q.c,of:m.n}))).filter(q=>MOVES.has(q.id));
 const byName=(a,b)=>a.n.localeCompare(b.n);
@@ -755,10 +755,9 @@ function flow(full){
 let ui={open:{},edit:{},skip:{}};
 // The latest session with this exercise and its best set there.
 function lastSet(id,w,k){
-  for(const x of weeks().reverse())for(let j=x.sessions.length-1;j>=0;j--){
-    if(x.n===w?.n&&j===k)continue;
-    const l=L(x,j);if(!l)continue;
-    const z=doneSets({s:x.sessions[j],l}).filter(q=>q.sure&&q.id===id).flatMap(q=>q.sets);
+  for(const x of logged()){ // by the day it was done, not by its place in the plan
+    if(x.w.n===w?.n&&x.k===k)continue;
+    const l=x.l,z=doneSets(x).filter(q=>q.sure&&q.id===id).flatMap(q=>q.sets);
     if(z.length)return {l,q:z.reduce((a,c)=>E.e1(+c.w||1,+c.r)>E.e1(+a.w||1,+a.r)?c:a,z[0])};
   }
   return null;
@@ -783,6 +782,8 @@ function putCond(l,b,bi,v){
 const condLines=(l,name)=>Object.entries(l.cond||{}).flatMap(([bi,q])=>{
   const out={},at=n=>n??name(bi);if(q?.d)out[at(q.dn)]='done';if(q?.t)out[at(textOf(q))]=q.t;
   return Object.entries(out).map(([n,t])=>`${esc(n)}: ${esc(t)}`)});
+// A result typed but not saved yet waits here while the person looks something up.
+const testDraft={},draftKey=(id,k=curK())=>[mode,W()?.n,W()?.born,k,id].join();
 const setOf=(l,bi,ii,j)=>l.sets?.[bi+'.'+ii]?.[j]||{};
 function block(w,k,bi){
   let l=L(w,k)||{};
@@ -793,8 +794,8 @@ function block(w,k,bi){
   }
   if(laterTest(b,l))return `<section class="blk"><h2 style="margin:0">${title(b)}</h2><p>Waits until after your competition.</p></section>`;
   if(b.kind==='test'){
-    const q=std[b.std],v=l.tests?.[b.std];
-    return `<section class="blk"><header><h2 style="margin:0">${title(b)}</h2>${min}</header><div class="dr">${fig(LIB.TEST_ITEM[b.std]||'run',q.n)}<p>${esc(b.how)}</p></div><div class="row" style="align-items:end"><label class="f" style="margin:0">${HINT(q)}<input id="t-${b.std}" ${q.kind==='load'?'data-load':''} autocomplete="off" inputmode="${q.kind==='sec'?'text':'decimal'}" value="${esc(v==null?'':q.kind==='sec'?mmss(v):q.kind==='load'?show(v):v)}"></label><button data-a="test" data-b="${bi}" data-id="${b.std}">${v==null?'Save result':'Saved, change it'}</button></div><p class="err" id="te-${b.std}" role="alert"></p></section>`;
+    const q=std[b.std],v=l.tests?.[b.std],d=testDraft[draftKey(b.std)];
+    return `<section class="blk"><header><h2 style="margin:0">${title(b)}</h2>${min}</header><div class="dr">${fig(LIB.TEST_ITEM[b.std]||'run',q.n)}<p>${esc(b.how)}</p></div><div class="row" style="align-items:end"><label class="f" style="margin:0">${HINT(q)}<input id="t-${b.std}" ${q.kind==='load'?'data-load':''} autocomplete="off" inputmode="${q.kind==='sec'?'text':'decimal'}" value="${esc(d?(q.kind==='load'&&d.kg!==kg()?inUnit({value:d.v,dataset:{load:1}},kg()?1/KG:KG):d.v):v==null?'':q.kind==='sec'?mmss(v):q.kind==='load'?show(v):v)}"></label><button data-a="test" data-b="${bi}" data-id="${b.std}">${v==null?'Save result':'Saved, change it'}</button></div><p class="err" id="te-${b.std}" role="alert"></p></section>`;
   }
   if(b.kind==='cond'){
     const q=condOf(l,b,bi);
@@ -988,7 +989,7 @@ let tt;const toast=t=>{$('#toast').textContent=t;clearTimeout(tt);tt=setTimeout(
 // The best set of every session as a line: the same picture wherever an exercise is opened.
 function progress(id,width){
   const x=X[id],pts=[],load=x.t==='load'&&x.unit!=='m',c=v=>load&&kg()?v/KG:v;
-  for(const w of weeks())w.sessions.forEach((s,k)=>{const l=L(w,k);if(!l)return;let b=0;for(const q of doneSets({s,l}))if(q.sure&&q.id===id)for(const z of q.sets)b=Math.max(b,load?E.e1(+z.w||0,Math.min(12,+z.r||0)):+z.r||0);if(b)pts.push({b:Math.round(c(b)),n:w.n})});
+  for(const x of logged().reverse()){let b=0;for(const q of doneSets(x))if(q.sure&&q.id===id)for(const z of q.sets)b=Math.max(b,load?E.e1(+z.w||0,Math.min(12,+z.r||0)):+z.r||0);if(b)pts.push({b:Math.round(c(b)),n:x.w.n})}
   if(!pts.length)return '';
   if(pts.length<2)return `<h3>Progress</h3><p class="s">${load?`Estimated 1RM ${pts[0].b} ${U()}. `:''}The line starts with your second session.</p>`;
   const W0=Math.max(236,width),H=200,mx=Math.max(...pts.map(p=>p.b)),mn=Math.min(...pts.map(p=>p.b)),X0=i=>pts.length<2?W0/2:36+i*(W0-72)/(pts.length-1),Y=v=>mx===mn?H/2-10:48+(mx-v)/(mx-mn)*(H-110),un=load?' '+U():x.t==='sec'?' s':x.unit==='m'?' m':' reps',lab=[0,pts.length-1].filter((v,i,a)=>a.indexOf(v)===i),anc=i=>i?'end':pts.length<2?'middle':'start';
@@ -1147,7 +1148,7 @@ const A={
     if(wait){toast('Test sessions need a full rest day between them.');render();return}
     if(L(w,k)?.stopped||barred(w,k)||laterTest({kind:'test',std:id},L(w,k))){render();return}
     if(Number.isNaN(v)){$('#te-'+id).textContent=BADNUM(std[id]);return}
-    quietly(()=>{edit(k,l=>{l.tests=l.tests||{};l.tests[id]=v;if(w.sessions[k].test)l.tdate=today()});record(id,v,'test',`std-${id}-w${w.n}`)});
+    quietly(()=>{edit(k,l=>{l.tests=l.tests||{};l.tests[id]=v;if(w.sessions[k].test)l.tdate=today()});record(id,v,'test',`std-${id}-w${w.n}`)});delete testDraft[draftKey(id)];
     redraw(+b.dataset.b);toast(`${std[id].n} saved: ${fmt(id,v)}`);
   },
   finish(){
@@ -1163,12 +1164,12 @@ const A={
   makeSafe(b){makeSafe(+b.dataset.k);swapDraft();render()},
   reopen(){edit(curK(),l=>{l.done=false;delete l.stopped;delete l.hurt});render()},
   // Pain: stop at once, keep what was done, and take what loads the area out of the rest of the week.
-  pain(){
-    flushTyping();stopT();
-    dialog('Stop here. Where does it hurt?',`<form id="fh"><fieldset class="chips" style="margin:0 0 14px"><legend class="sr">Where does it hurt?</legend>${E.AREAS.map(a=>check('at',a,cap(E.AREA_N[a]),false)).join('')}${check('at','all','Other or not sure',false)}</fieldset><p class="err" id="he" role="alert"></p><div class="stack"><button class="go">End session and protect this area</button><button type="button" data-a="painNone">End without pain</button><button type="button" class="link" data-a="close">Keep training</button></div></form>`);
+  pain(b,k=curK(),here=true){
+    flushTyping();if(here)stopT();
+    dialog('Stop here. Where does it hurt?',`<form id="fh" data-k="${k}"><fieldset class="chips" style="margin:0 0 14px"><legend class="sr">Where does it hurt?</legend>${E.AREAS.map(a=>check('at',a,cap(E.AREA_N[a]),false)).join('')}${check('at','all','Other or not sure',false)}</fieldset><p class="err" id="he" role="alert"></p><div class="stack"><button class="go">End session and protect this area</button>${here?'<button type="button" data-a="painNone">End without pain</button>':''}<button type="button" class="link" data-a="close">${here?'Keep training':'Cancel'}</button></div></form>`);
   },
-  // From the card on Today: the session opens with the question already asked.
-  painHere(b){painAt=+b.dataset.k;go('session-'+painAt)},
+  // From the card on Today: the same question for that session, without opening it.
+  painHere(b){A.pain(b,+b.dataset.k,false)},
   painNone(){$('#dlg').close();A.finish()},
   painUndo(){ // the last report; earlier ones, also of the same session, stay
     const w=W(),all=reports(w),last=Math.max(...all.map(q=>q.at)),mine=all.filter(q=>q.at===last);if(!mine.length)return;
@@ -1316,7 +1317,7 @@ const A={
   },
   sandOff(){sand=null;mode++;sandDraft=null;swapDraft();stopT();go('today');render()}
 };
-let pendingRestore=null,painAt=null;
+let pendingRestore=null;
 async function restoreNow(r){
   if(!r||r.gen!==real.gen){toast('Something changed in the meantime. Try again.');$('#dlg').close();return}
   const say={incomplete:'Your account could not be read completely, so nothing was replaced. Try again with a better connection.',full:'There is no room for a safety copy, so nothing was replaced.',moved:'The account changed, so nothing was replaced.'};
@@ -1362,7 +1363,7 @@ function showEntries(all){
   clearFind();if(!all.length)return;
   all.forEach(d=>{d.open=true;d.closest('.wk').hidden=false});all[0].scrollIntoView({block:'start',behavior:calm.matches?'auto':'smooth'});all[0].querySelector('summary').focus({preventScroll:true});
 }
-const FREE=new Set(['painHere','index','openLog','findEnd','unit','how','phase','figPlay','figSlow','calMove','calDay','moreWeeks','close','reload','t30','tx','tback','noAccount','backup','copyBackup','pasteOpen','checkRestore','doRestore','csv','sandOn','sandOff','mobStart','notNow']);
+const FREE=new Set(['index','openLog','findEnd','unit','how','phase','figPlay','figSlow','calMove','calDay','moreWeeks','close','reload','t30','tx','tback','noAccount','backup','copyBackup','pasteOpen','checkRestore','doRestore','csv','sandOn','sandOff','mobStart','notNow']);
 const MOVED='Something changed on another device, so this page was updated first. Nothing was written.';
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a],[data-go]');if(!b)return;
@@ -1392,6 +1393,7 @@ document.addEventListener('input',e=>{
       edit(k,l=>putSet(l,b,bi,ii,+d.j,q=>{q[d.p]=v;seen[mark(d.p)]=v;if(q[other]===undefined&&!Number.isNaN(m))seen[mark(other)]=q[other]=ov}),w);if(numAtFocus?.at===t.id)numAtFocus.last=v;nowBar();
     });
   }
+  else if(/^t-/.test(t.id))testDraft[draftKey(t.id.slice(2))]={v:t.value,kg:kg()};
   else if(d.c){const w=W(),k=curK(),v=t.value;typing(()=>quietly(()=>writeText(k,w,d.c,v)))}
   else if(t.id==='jt'){const w=W(),k=curK(),v=t.value;typing(()=>quietly(()=>writeText(k,w,'jt',v)))}
   else if(t.id==='mins'){ // saved when the field is left, never half a number
@@ -1431,7 +1433,7 @@ function survey(raw){
 const FORMS={
   fh(f){
     const at=new FormData(f).getAll('at');if(!at.length){$('#he').textContent='Pick a place, or end without pain.';return}
-    const k=curK(),w=W(),areas=at.includes('all')?[...E.AREAS]:at,at0=Date.now();
+    const k=+f.dataset.k,w=W(),areas=at.includes('all')?[...E.AREAS]:at,at0=Date.now();
     quietly(()=>{
       edit(k,l=>{closeLog(l);l.stopped=today();l.hurt={...l.hurt,[at0]:Object.fromEntries(areas.map(a=>[a,1]))}});
       st().update('week-'+pad(w.n),d=>{if(!d.hurt)d.hurt={was:d.pain||[]};d.pain=painOf(W())});
@@ -1500,11 +1502,10 @@ document.addEventListener('submit',e=>{
   f(e.target);
 });
 addEventListener('hashchange',()=>{
-  flushTyping();
+  flushTyping();$('#dlg').close(); // a question belongs to the page it was asked on
   const m=/^session-(\d)$/.exec(route()),w=st().ready?W():null;
   if(m&&w?.sessions[+m[1]]&&prof()&&(sand||real.status!=='wait')&&!L(w,+m[1])&&!early(w,+m[1])&&safe(w,+m[1]).changed){makeSafe(+m[1]);toast(E.nearEvent(today(),events())?'Session fitted to your competition.':'Session updated to your present numbers and safety rules.')}
   render();
-  if(painAt!=null){const mine=m&&+m[1]===painAt;painAt=null;if(mine&&$('.ouch'))A.pain()} // a session that is closed for today says so itself
 });
 render();
 connect().catch(e=>{console.error(e);if(phase!=='local')goLocal()});
