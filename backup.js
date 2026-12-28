@@ -1,0 +1,84 @@
+// Checks a backup file completely before anything is replaced. Returns {docs} or {error}.
+{
+const {X,std,M}=LIB,E=ENG;
+const obj=v=>v&&typeof v==='object'&&!Array.isArray(v),num=(v,a,b)=>typeof v==='number'&&Number.isFinite(v)&&v>=a&&v<=b,int=(v,a,b)=>Number.isInteger(v)&&num(v,a,b);
+const text=(v,n)=>typeof v==='string'&&v.length<=n,date=v=>typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v)&&!Number.isNaN(Date.parse(v));
+const need=(ok,msg)=>{if(!ok)throw new Error(msg)};
+const KINDS=['warm','cond','test','complex','superset','giant','straight'],AREA=v=>E.AREAS.includes(v);
+const goodRx=r=>obj(r)&&Object.hasOwn(X,r.id)&&int(r.rounds,1,20)&&(r.load==null||num(r.load,0,1200))&&(r.reps==null||num(r.reps,0,500))&&(r.sec==null||num(r.sec,0,3600));
+const goodSets=a=>Array.isArray(a)&&a.length<=60&&a.every(s=>obj(s)&&['w','r'].every(k=>s[k]===undefined||s[k]===''||num(s[k],0,5000)));
+const CHECK={
+  profile(d){
+    need(num(d.bw,60,560),'the bodyweight is out of range');need(obj(d.v),'the profile has no numbers');
+    for(const k in d.v)need(Object.hasOwn(std,k)&&num(d.v[k],0,6000),'a standard in the profile is not valid');
+    for(const k of ['est','v0','ok','tested','trained'])need(d[k]===undefined||obj(d[k]),'the profile is damaged');
+    need(d.unit===undefined||['lb','kg'].includes(d.unit),'the unit is unknown');
+  },
+  mob(d){
+    need(obj(d.lv)&&obj(d.days),'the mobility log is damaged');
+    for(const k in d.lv)need(M.some(m=>m.id===k)&&int(d.lv[k],0,20),'a mobility level is not valid');
+    for(const k in d.days)need(date(k)&&obj(d.days[k]),'a mobility day is not valid');
+  },
+  cycle(d,id){
+    need('cycle-'+d.n===id&&int(d.n,1,9999),id+' has the wrong number');
+    need(Array.isArray(d.focus)&&d.focus.length>0&&d.focus.length<=2&&d.focus.every(f=>Object.hasOwn(std,f)),id+' has no valid focus');
+    need(Array.isArray(d.blocks)&&d.blocks.length>0&&d.blocks.length<4&&d.blocks.every(b=>Object.hasOwn(E.BLOCK,b.type)&&int(b.len,1,12)),id+' has no valid blocks');
+    need(Array.isArray(d.why)&&d.why.every(t=>text(t,2000)),id+' is damaged');
+  },
+  week(d,id,all){
+    need('week-'+String(d.n).padStart(3,'0')===id&&int(d.n,1,99999),id+' has the wrong number');
+    const c=all['cycle-'+d.cycle];need(c&&c.kind==='cycle',id+' belongs to a cycle that is not in the file');
+    need(int(d.b,0,c.blocks.length-1)&&int(d.wk,0,20)&&num(d.ph,0,20)&&date(d.start),id+' has no valid place in its cycle');
+    need(d.test||Object.hasOwn(E.BLOCK,d.block),id+' has no valid block');need(obj(d.lift),id+' is damaged');
+    need(Array.isArray(d.sessions)&&d.sessions.length>0&&d.sessions.length<=4&&Array.isArray(d.days)&&d.days.length>=d.sessions.length&&d.days.every(n=>int(n,0,6)),id+' has no valid sessions');
+    need(d.pain===undefined||(Array.isArray(d.pain)&&d.pain.every(AREA)),id+' is damaged');
+    need(d.owed===undefined||(obj(d.owed)&&Array.isArray(d.owed.left)&&d.owed.left.every(n=>int(n,0,3))),id+' is damaged');
+    need(d.resume===undefined||(obj(d.resume)&&Object.hasOwn(all,'cycle-'+d.resume.cycle)&&int(d.resume.b,0,2)&&int(d.resume.wk,0,20)&&num(d.resume.ph,0,20)&&obj(d.resume.lift)),id+' is damaged');
+    need(d.left===undefined||(Array.isArray(d.left)&&d.left.every(n=>int(n,0,3))),id+' is damaged');
+    need(d.why===undefined||(Array.isArray(d.why)&&d.why.every(t=>text(t,2000))),id+' is damaged');
+    for(const s of d.sessions){
+      need(obj(s)&&text(s.name,200)&&num(s.min,0,300)&&Array.isArray(s.blocks)&&s.blocks.length<=20,id+' has a damaged session');
+      for(const b of s.blocks){
+        need(obj(b)&&KINDS.includes(b.kind)&&text(b.label,200)&&int(b.rounds,1,60)&&(b.how===undefined||text(b.how,2000)),id+' has a damaged block');
+        need(b.min===undefined||num(b.min,0,120),id+' has a damaged block');
+        need(b.kind!=='test'||Object.hasOwn(std,b.std),id+' tests something unknown');
+        need(b.kind!=='cond'||(num(b.work,0,3600)&&num(b.off,0,3600)),id+' has damaged conditioning');
+        need((b.drills||[]).every(q=>M.some(m=>m.id===q.track)&&int(q.level,0,20)),id+' has an unknown drill');
+        need((b.items||[]).every(i=>obj(i)&&Object.hasOwn(X,i.id)&&(num(i.reps,1,500)||num(i.sec,1,3600))&&(X[i.id].t!=='load'||num(i.load,1,1200))),id+' has an exercise that is not valid');
+        need(['warm','cond','test'].includes(b.kind)||(b.items?.length>0&&num(b.rest,0,900)),id+' has an empty block');
+      }
+    }
+  },
+  log(d,id,all){
+    // The plan may be gone (undone on another device): then the log stands alone and is kept.
+    const w=all['week-'+String(d.n).padStart(3,'0')],s=w?.kind==='week'&&!id.startsWith('log-old-')&&(d.born==null||w.born==null||d.born===w.born)?w.sessions[d.k]:null;
+    need(int(d.n,1,99999)&&int(d.k,0,3)&&(id.startsWith('log-old-')||`log-${String(d.n).padStart(3,'0')}-${d.k}`===id),id+' has the wrong number');
+    need(d.date===undefined||date(d.date),id+' has no valid date');
+    const at=k=>/^\d{1,2}\.\d{1,2}$/.test(k)&&(!s||d.rx?.[k]||s.blocks[k.split('.')[0]]?.items?.[k.split('.')[1]]!==undefined);
+    need(d.sets===undefined||obj(d.sets),id+' is damaged');
+    for(const k in d.sets||{})need(at(k)&&goodSets(d.sets[k]),id+' has sets that fit no exercise');
+    for(const k in d.rx||{})need(goodRx(d.rx[k]),id+' has a damaged prescription');
+    need(d.replaced===undefined||(Array.isArray(d.replaced)&&d.replaced.every(q=>obj(q)&&goodSets(q.sets||[])&&(!q.rx||goodRx(q.rx)))),id+' is damaged');
+    for(const k in d.tests||{})need(Object.hasOwn(std,k)&&num(d.tests[k],0,6000),id+' has a test result that is not valid');
+    const j=d.journal;need(j===undefined||(obj(j)&&(j.text===undefined||text(j.text,50000))&&(j.rpe==null||num(j.rpe,1,10))),id+' has a damaged journal');
+  },
+  std(d,id){need(Object.hasOwn(std,d.id)&&num(d.raw,0,6000)&&num(d.one,0,6000)&&date(d.date),id+' is not valid')}
+};
+const ID={profile:/^profile$/,mob:/^mob$/,cycle:/^cycle-\d+$/,week:/^week-\d{3,}$/,log:/^log-(\d{3,}-\d|old-[\w-]+)$/,std:/^std-[\w-]+$/};
+function checkBackup(raw){
+  try{
+    need(raw.length<30e6,'the file is too large');
+    let f;try{f=JSON.parse(raw)}catch{throw new Error('this is not a backup file')}
+    need(obj(f)&&f.app==='judo-strength-log'&&obj(f.docs),'this is not a backup of this app');
+    need(f.format===1,'it was made by a newer version of the app');need(f.complete===true,'the file says it is incomplete');
+    need(obj(f.docs.profile),'it has no profile');
+    for(const id in f.docs){
+      const d=f.docs[id],kind=['profile','mob'].includes(id)?id:d?.kind;
+      need(obj(d)&&Object.hasOwn(CHECK,kind)&&ID[kind].test(id),`“${id.slice(0,40)}” is not part of this app`);
+      CHECK[kind](d,id,f.docs);
+    }
+    return {docs:f.docs};
+  }catch(e){return {error:e.message}}
+}
+globalThis.BACKUP={checkBackup};
+}
