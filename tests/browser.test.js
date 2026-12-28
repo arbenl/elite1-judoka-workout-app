@@ -541,6 +541,11 @@ T('undoing a swap keeps numbers without a tick, and a wrong weight never gets in
   await go('profile');await p.click('[data-a=backup]');await p.waitForSelector('#bt');A.equal(await p.evaluate(t=>BACKUP.checkBackup(t).error??null,await p.inputValue('#bt')),null);A.deepEqual(errors,[]);await c.close();
 });
 
+T('opening a session just as a sending ends is not news from another device',async()=>{
+  const {c,p,errors}=await open('account',{seed:{profile:PROFILE}});await p.waitForTimeout(300);
+  await p.evaluate(()=>{location.hash='session-0';dispatchEvent(new Event('storage'))});await p.waitForSelector('#live',{state:'attached'});
+  A.deepEqual(await p.evaluate(()=>window.toasts),[]);A.deepEqual(errors,[]);await c.close();
+});
 T('days that became rest do not hold the athlete back at the check-in',async()=>{
   const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});
   await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001'])),warm=w.sessions[0].blocks[0],max=std=>({name:'Max',tag:'Lower',min:25,blocks:[warm,{label:'Max',kind:'test',rounds:1,items:[],std,min:18,how:''}]});

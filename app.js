@@ -753,7 +753,9 @@ const outdated=()=>/^session-\d$/.test(route())&&!!W()&&(!samePage()||lastPlan!=
 function refreshView(){ // something arrived or was saved: redraw only if it changes the page and nobody is typing
   const lab=$('#saved');if(lab)lab.textContent=sand?'Practice':real.label();
   if(!real.ready)return;
-  if(!selfEdit&&outdated()){$('#dlg').close();keepTyped();render(true);toast('Something changed on another device, so this page was updated.');return}
+  if(!selfEdit&&shownRoute===route()&&outdated()){ // just opened and not drawn yet is not behind
+    $('#dlg').close();keepTyped();render(true);toast('Something changed on another device, so this page was updated.');return;
+  }
   const f=printOf();
   if(f===lastPrint||typed||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')||$('#dlg').open)return;
   if(selfEdit){lastPrint=f;return}

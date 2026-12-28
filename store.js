@@ -103,7 +103,7 @@ function createStore(o){
   const now=o.now||Date.now,later=o.later||((f,ms)=>setTimeout(f,ms));
   const S={id:null,docs:{},gen:0,status:'wait',localOk:true,recovered:[],ready:false,stuck:false,halted:false};
   let open={},marks={},remote={},col=null,cps=null,live=false,stops=[],raw={};
-  let busy=new Set,queued=new Set,loaded=new Set,suspects={},seenCps={},held={};
+  let busy=new Set,queued=new Set,loaded=new Set,suspects={},seenCps={};
   const K=()=>({env:'judo:'+S.id,open:`judo2:${S.id}:open`,cp:`judo2:${S.id}:cp`,rec:`judo2:${S.id}:rec`,stage:`judo2:${S.id}:stage`});
   const read=k=>{try{const s=o.ls.getItem(k);raw[k]=s;return s?JSON.parse(s):null}catch{return null}};
   const write=(k,v)=>{const s=JSON.stringify(v);if(raw[k]===s)return true;try{o.ls.setItem(k,s);if(o.ls.getItem(k)!==s)return false;raw[k]=s;return true}catch{return false}};
@@ -132,7 +132,7 @@ function createStore(o){
   }
   function identity(id){
     stops.forEach(f=>f());stops=[];
-    S.id=id;S.gen++;S.halted=S.stuck=false;col=cps=null;live=false;remote={};busy=new Set;queued=new Set;loaded=new Set;suspects={};seenCps={};held={};raw={};
+    S.id=id;S.gen++;S.halted=S.stuck=false;col=cps=null;live=false;remote={};busy=new Set;queued=new Set;loaded=new Set;suspects={};seenCps={};raw={};
     const env=load();S.ready=true;
     // Unsent work left by version 1: it has no field history, so it is compared on arrival.
     S.legacy=id==='local'?[]:Object.keys(env?.dirty||{}).filter(i=>!hasOpen(i)&&S.docs[i]);
@@ -318,18 +318,7 @@ function createStore(o){
     const next=unflatten(flat);
     if(next)S.docs[id]=next;
   }
-  // The listener can be slower than our own sending: it then still brings the version from before
-  // an edit the account has already confirmed. True only if every difference is such an older value.
-  function behind(id,data){
-    if(!live||!remote[id])return false;
-    const flat=flatten(data),cur=flatten(remote[id]),diff=Object.keys(changes(cur,flat));
-    if(!diff.length)return false;
-    const k=known(Object.values(seenCps[id]||{}));
-    return diff.every(p=>k[p]&&same(cur,p,k[p].now)&&k[p].old.includes(hashOf(flat[p]??null)));
-  }
   function arrive(id,data){
-    if(behind(id,data)){held[id]=clone(data);suspect(id,true);return} // not shown before the account was read again
-    delete held[id];
     remote[id]=clone(data);
     if(S.legacy?.includes(id)){
       S.legacy=S.legacy.filter(x=>x!==id);
@@ -359,10 +348,10 @@ function createStore(o){
     }
     return all;
   }
-  function suspect(id,sure){
+  function suspect(id){
     if(!cps||!live||hasOpen(id))return;
     const flat=flatten(remote[id]||null),k=known(Object.values(seenCps[id]||{}));
-    if(!sure&&!Object.keys(k).some(p=>k[p].rivals.length||(!same(flat,p,k[p].now)&&!settledOrphan(id,p,flat,k[p]))))return;
+    if(!Object.keys(k).some(p=>k[p].rivals.length||(!same(flat,p,k[p].now)&&!settledOrphan(id,p,flat,k[p]))))return;
     if(suspects[id])return;
     const gen=S.gen;
     suspects[id]=true;later(()=>{delete suspects[id];if(gen===S.gen)void repair(id)},400);
@@ -394,7 +383,6 @@ function createStore(o){
     try{
       const [d,q]=await Promise.all([col.doc(id).get(),cps.where('of','==',id).limit(PAGE).get()]);
       if(gen!==S.gen||hasOpen(id))return;
-      delete held[id];
       remote[id]=d.exists?clone(d.data()):null;
       const flat=flatten(remote[id]),lists=q.docs.map(x=>clone(x.data().e)),k=known(lists),fix={},lost={},aside=[],copies=[];
       const moved=p=>{const [t,key]=p.split(SEP),x=['rx',key].join(SEP);return (t==='rx'||t==='sets')&&!!k[x]&&!same(flat,x,k[x].now)&&!k[x].old.includes(hashOf(flat[x]??null))};
@@ -429,7 +417,7 @@ function createStore(o){
         schedule(id,0);
       }else settle(id);
       persist();changed();
-    }catch(e){if(gen===S.gen){if(held[id]&&!hasOpen(id)){remote[id]=held[id];delete held[id];settle(id)}again(id);wait['r'+id]=later(()=>{if(gen===S.gen)void repair(id)},60000);changed()}}
+    }catch(e){if(gen===S.gen){again(id);wait['r'+id]=later(()=>{if(gen===S.gen)void repair(id)},60000);changed()}}
   }
 
   /* ---- connecting ---- */
@@ -460,7 +448,7 @@ function createStore(o){
     },fail);
     const kind=(name,field)=>main.where('kind','==',name).orderBy(field,'desc').limit(PAGE).onSnapshot(q=>{
       if(!alive()||q.metadata?.fromCache)return;
-      for(const d of q.docs)if(remote[d.id]===undefined||canon(remote[d.id])!==canon(d.data()))arrive(d.id,d.data());else delete held[d.id];
+      for(const d of q.docs)if(remote[d.id]===undefined||canon(remote[d.id])!==canon(d.data()))arrive(d.id,d.data());
       if(q.docs.length>=PAGE)void older();
       got(name);persist();changed();
     },fail);

@@ -30,14 +30,15 @@ test('the echo of our own write is no change, not even for empty groups',async()
   s.save('log-1',log({rx:{},sets:{'2.0':[]},replaced:[]}));const mine=STORE.canon(s.docs['log-1']);
   await settle(150);A.equal(s.label(),'Saved');A.equal(STORE.canon(s.docs['log-1']),mine);
 });
-test('a listener slower than our sending never takes the page back to an older version',async()=>{
-  const db=new Fake,{s}=device(db),seen=[];await settle();
-  db.slowWrite=5;db.slowEcho=150;s.save('log-1',log({rx:{'2.0':rx('bs')}}));
-  for(let i=1;i<=4;i++){s.update('log-1',d=>{d.sets['2.0']=[...(d.sets['2.0']||[]),{w:200,r:5,d:1}]});for(let j=0;j<20;j++){await settle(3);seen.push((s.docs['log-1'].sets['2.0']||[]).length-i)}}
-  for(let j=0;j<80;j++){await settle(5);seen.push((s.docs['log-1'].sets['2.0']||[]).length-4)}
-  A.ok(seen.every(d=>d===0),seen.join());A.equal(s.label(),'Saved');A.equal(s.recovered.length,0);A.equal(main(db)['log-1'].sets['2.0'].length,4);
+test('what another device takes back is shown at once, also when its checkpoint is late',async()=>{
+  const db=new Fake,b=device(db),c=db.client(),ls=new FakeLs,s=createStore({ls,device:'late',later:(f,ms)=>setTimeout(f,ms/10).unref()});
+  const rev=c.collection('rev'),late=q=>({...q,where:(...x)=>late(q.where(...x)),limit:n=>late(q.limit(n)),onSnapshot:(f,e)=>q.onSnapshot(v=>setTimeout(()=>f(v),slow),e)});let slow=0;
+  s.identity('me');s.connect(c.collection('main'),{...late(rev),doc:rev.doc});await settle();
+  s.save('profile',{bw:1,v:{},coach:false});await settle(250);s.update('profile',p=>{p.coach=true});await settle(250);A.equal(b.s.docs.profile.coach,true);
+  slow=200;b.s.update('profile',p=>{p.coach=false});for(let i=0;i<50&&main(db).profile.coach;i++)await settle(3);await settle(4);
+  A.equal(s.docs.profile.coach,false);await settle(400);A.equal(s.docs.profile.coach,false);A.equal(main(db).profile.coach,false);
 });
-test('another device that takes a tick back is still heard, also when its checkpoint is late',async()=>{
+test('another device that takes a tick back is still heard, also when all news is late',async()=>{
   const db=new Fake,a=device(db),b=device(db);await settle();
   a.s.save('log-1',log({rx:{'2.0':rx('bs')},sets:{'2.0':[{w:200,r:5}]}}));await settle(150);
   a.s.update('log-1',d=>{d.sets['2.0'][0].d=1});await settle(150);A.equal(b.s.docs['log-1'].sets['2.0'][0].d,1);

@@ -50,18 +50,19 @@ function view(p,stds=[]){
   }
   return q;
 }
-// The most any plan may put on the bar for these reps.
-function capLoad(id,reps,p){
+// The most anyone may lift for these reps. The lightest weight there is, 5 lb, can already be too much.
+function mostLoad(id,reps,p){
   const e=X[id];
   let lim=.97/(1+(reps||1)/30);
   if(OLYMPIC.includes(id))lim=Math.min(lim,.93);
   if(e.unit==='m')lim=1.1;
   if(p.un?.[e.ref])lim=Math.min(lim,.6);
-  return r5((p.v[e.ref]||GUESS[e.ref]*p.bw)*e.k*lim);
+  return (p.v[e.ref]||GUESS[e.ref]*p.bw)*e.k*lim;
 }
+const capLoad=(id,reps,p)=>r5(mostLoad(id,reps,p)),tooHeavy=(i,p)=>X[i.id].t==='load'&&mostLoad(i.id,i.reps,p)<5;
 const banned=(id,pain)=>(pain||[]).some(a=>X[id].a.includes(a)||PAIN[a].includes(id));
 const allowed=(id,p,pain)=>!(OLYMPIC.includes(id)&&p.un?.[X[id].ref])&&!banned(id,pain);
-const swapOptions=(id,p,pain)=>X[id].alt.filter(a=>allowed(a,p,pain));
+const swapOptions=(id,p,pain)=>X[id].alt.filter(a=>allowed(a,p,pain)&&!tooHeavy({id:a,reps:15},p));
 
 /* ---------- timing ---------- */
 const LIFTS=new Set(['complex','superset','giant','straight']);
@@ -174,7 +175,7 @@ function build(ctx){
     const duo=s.tag==='Upper'?[hip[2],hip[3]]:[hip[0],s.tag==='Lower'?hip[3]:hip[1]];
     s.blocks.unshift({label:'Warm-up',kind:'warm',min:7,rounds:1,items:[],drills:duo,how:{Lower:'2 min easy bike, 10 squats, 10 band pull-aparts, 5 snap-down jumps.',Upper:'2 min easy bike, 10 scap pull-ups, 10 push-ups, 10 band pull-aparts.',Power:'2 min easy bike, 10 hip hinges, '+(p.un?.pc?LIGHT:CLEANS)+', 5 pogo jumps.',Engine:'2 min easy bike, 10 squats, 20 m of skips, 20 m of high knees.'}[s.tag]});
     if(pain.length)applyPain(s,pain,p,lift);
-    finalize(s,p);
+    lighten(s,p,pain);finalize(s,p);
     fit(s,pain);
   }
   return out;
@@ -188,6 +189,20 @@ function twoDays(all,focus){
     if(n>score){score=n;best=[a,b]}
   }
   return best.map(i=>all[i]);
+}
+// Exercises for which even the lightest weight is too much: another one, or none.
+function lighten(s,p,pain=[]){
+  for(const b of s.blocks){
+    if(!LIFTS.has(b.kind)||!b.items.some(i=>tooHeavy(i,p)))continue;
+    b.items=b.items.flatMap(i=>{
+      if(!tooHeavy(i,p))return [i];
+      const to=swapOptions(i.id,p,pain).find(a=>!b.items.some(q=>q.id===a));
+      return to?[swapItem(i,to,p)]:[];
+    });
+    b.kind=b.items.length>1?(b.kind==='giant'?'giant':'superset'):'straight';
+    if(!b.items.some(i=>i.main)){delete b.ramp;if(b.items.length&&b.kind!=='giant')b.label=X[b.items[0].id].n}
+  }
+  s.blocks=s.blocks.filter(b=>!LIFTS.has(b.kind)||b.items.length);
 }
 // Last word on every load: the cap, one bar weight within a complex, and an honest percentage.
 function finalize(s,p){
@@ -251,6 +266,7 @@ function validate(w,p,pain=w.pain||[]){
         if(!isExercise(i.id)){bad.push('unknown exercise');continue}
         if(!(i.reps>0||i.sec>0))bad.push(i.id+': no amount');
         if(X[i.id].t==='load'&&!(i.load>0&&i.load<=capLoad(i.id,i.reps,p)))bad.push(`${i.id}: ${i.load} lb x ${i.reps} over the cap`);
+        if(tooHeavy(i,p))bad.push(i.id+': too heavy at any weight');
         if(!allowed(i.id,p,pain))bad.push(i.id+': not allowed now');
         if(b.kind==='complex')loads.add(i.load);
       }
@@ -438,7 +454,7 @@ function makeWeek({p,cycle,n,b,wk,ph,vol=0,lift={},cond=0,count=4,ease=[],swaps=
     if(!swaps.length||s.rest)continue;
     s.blocks=s.blocks.filter(k=>k.label!=='Mobility cool-down');
     for(const q of swaps)s.blocks.forEach((k,bi)=>(k.items||[]).forEach((i,ii)=>{if(i.id===q.from&&allowed(q.to,p,pain))swapIn(s,bi,ii,q.to,p,lift)}));
-    finalize(s,p);fit(s,pain);
+    lighten(s,p,pain);finalize(s,p);fit(s,pain);
   }
   return w;
 }
@@ -536,7 +552,7 @@ function easeTo(w,limit,p,pain=[]){
       for(const i of b.items){const t=l.items.find(x=>x.id===i.id);if(!t)continue;for(const k of ['reps','sec','load'])if(i[k]&&t[k])i[k]=Math.min(i[k],t[k])}
     }
     s.blocks=s.blocks.filter(b=>b.label!=='Mobility cool-down');
-    finalize(s,p);fit(s,pain);
+    lighten(s,p,pain);finalize(s,p);fit(s,pain);
   }
   return w;
 }
@@ -569,7 +585,7 @@ function soundItem(i){
   if(X[q.id].t==='load'){delete q.sec;if(!q.load)return null}else delete q.load;
   return q.reps||q.sec?q:null;
 }
-function soundBlock(b,p){
+function soundBlock(b,p,test){
   if(!b||typeof b!=='object'||!words(b.kind,20)||!words(b.label,200))return null;
   const q={...b},lift=LIFTS.has(b.kind);
   if(!whole(q.rounds,1,60))q.rounds=lift?3:1;
@@ -577,7 +593,7 @@ function soundBlock(b,p){
   if(q.how!==undefined&&!words(q.how,2000))delete q.how;
   if(b.kind==='test'){
     if(typeof b.std!=='string'||!Object.hasOwn(std,b.std))return null;
-    q.min=Math.max(q.min||0,BASE_MIN[b.std]||TEST_MIN[b.std]);q.items=[];return q;
+    q.min=Math.max(q.min||0,!test&&BASE_MIN[b.std]||TEST_MIN[b.std]);q.items=[];return q;
   }
   delete q.std;if(b.kind!=='warm')delete q.min;
   if(!lift){
@@ -598,7 +614,7 @@ function soundBlock(b,p){
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 function sound(s,p){
   const old=Array.isArray(s.blocks)?s.blocks:[],blocks=old.map(b=>{
-    const q=soundBlock(b,p);if(!q)return null;
+    const q=soundBlock(b,p,s.test===true);if(!q)return null;
     for(const k of ['items','drills'])if(q[k]&&!q[k].length&&b[k]===undefined)delete q[k];
     return same(q,b)?b:q;
   }).filter(Boolean),t={...s};
@@ -645,7 +661,7 @@ function judge(s,p,pain,known){
   }
   t.blocks=t.blocks.filter(b=>['warm','cond','test'].includes(b.kind)||b.items.length);
   if(!t.rest&&!trains(t))return restDay(t,'Nothing in this session fits your numbers, so rest today.');
-  finalize(t,p);fit(t,pain);
+  lighten(t,p,pain);finalize(t,p);fit(t,pain);
   return {s:t,changed:true,left:validate({sessions:[t]},p,pain)};
 }
 globalThis.ENG={testNo,mayTest,easeTo,safeSession,worked,parseNum,inRange,implausible,view,capLoad,banned,allowed,swapOptions,swapIn,validate,finalize,spacedDays,testWait,rxOf,rxSame,evidence,isDone,strength,liftWeeks,testReady,testsLeft,slotFor,noHarder,AREAS,AREA_N,BLOCK,C,CAP,FLOOR,HEAVY,WORK,e1,fromOne,goal,shown,ratio,blockMin,sessionMin,build,testWeek,itemKey,readLogs,autoAdjust,clampAdj,swapItem,cycleLen,makeWeek,nextSlot,advance,rankGaps,writeCycle,finishCycle,clampCycle,fit};
