@@ -576,6 +576,13 @@ T('a backup brings recovered copies along; one that cannot be checked is for rea
   await p.click('[data-a=backup]');await p.waitForSelector('#bt');A.match(await p.inputValue('#bt'),/newer words/);A.deepEqual(errors,[]);await c.close();
 });
 
+T('a copy in a backup cannot pass as deleted, or as another kind, to skip the check',async()=>{
+  const {c,p,errors}=await open('account',{seed:{profile:PROFILE}});
+  const raw=await p.evaluate(()=>{const docs=JSON.parse(JSON.stringify(window.mainDocs())),x='<img src=x>',all=more=>({at:1,of:'*',why:'w',data:{...docs,...more}}),one=(of,data)=>({at:1,of,why:'w',data}),list=[all({}),all({'log-001-0':{kind:'gone'}}),all({'log-001-0':{kind:'gone',sets:{'1.0':[{r:x}]}}}),all({profile:{...docs.profile,kind:'gone'}}),all({profile:{...docs.profile,kind:'log',n:x}}),one('mob',{kind:'log',n:x,k:0,lv:{},days:{},sets:{}}),one('log-001-0',{kind:'gone',sets:{'1.0':[{r:x}]}})];
+    const got=BACKUP.checkBackup(JSON.stringify({app:'judo-strength-log',format:1,complete:true,docs,recovered:list}));const bad=BACKUP.checkBackup(JSON.stringify({app:'judo-strength-log',format:1,complete:true,docs:{...docs,mob:{kind:'log',n:x,lv:{},days:{}}}}));return [got.error??null,got.copies?.map(q=>!!q.raw),!!bad.error]});
+  A.equal(raw[0],null);A.deepEqual(raw[1],[false,false,true,true,true,true,true]);A.equal(raw[2],true);A.deepEqual(errors,[]);await c.close();
+});
+
 T('signing in takes check-in answers along and leaves none behind for the next person',async()=>{
   const {c,p,errors,settle}=await open('account',{seed:{profile:PROFILE}});
   await p.evaluate(()=>{const m=window.mainDocs();localStorage['judo:local']=JSON.stringify({docs:JSON.parse(JSON.stringify({profile:m.profile,'cycle-1':m['cycle-1'],'week-001':m['week-001']}))});localStorage['judo2:draft:local:1']=JSON.stringify({note:'private knee note'})});

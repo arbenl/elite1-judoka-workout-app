@@ -654,7 +654,7 @@ function block(w,k,bi){
     const tick=`<button class="tick" aria-label="${name} done" aria-pressed="${!!q.d}" data-a="set" ${a}>${tickSvg}</button>`;
     if(ui.edit[key+'-'+j]){seen[`${key}-${j}-w`]=q.w;seen[`${key}-${j}-r`]=q.r}
     if(ui.edit[key+'-'+j])return `<div class="set ed"><span>${tag(ii)}</span><div>${wt?`<label>${U()}<input inputmode="decimal" autocomplete="off" id="s-${bi}-${ii}-${j}-w" data-p="w" ${a} value="${esc(w0===''?'':show(w0))}" aria-label="${name}, weight in ${U()}"></label>`:''}<label>${u}<input inputmode="decimal" autocomplete="off" id="s-${bi}-${ii}-${j}-r" data-p="r" ${a} value="${esc(r0)}" aria-label="${name}, ${u}"></label></div>${tick}</div>`;
-    return `<div class="set"><span>${tag(ii)}</span><button class="tgt" data-a="edit" ${a} aria-label="Change ${name}: ${wt?show(w0)+' '+U()+' times ':''}${r0} ${u}">${wt?`${show(w0)} ${U()} × `:''}${r0}${wt&&u==='reps'?'':' '+u}<small>${esc(x.n)}</small></button>${tick}</div>`;
+    return `<div class="set"><span>${tag(ii)}</span><button class="tgt" data-a="edit" ${a} aria-label="Change ${name}: ${wt?show(w0)+' '+U()+' times ':''}${esc(r0)} ${u}">${wt?`${show(w0)} ${U()} × `:''}${esc(r0)}${wt&&u==='reps'?'':' '+u}<small>${esc(x.n)}</small></button>${tick}</div>`;
   };
   const roundsHtml=Array.from({length:n},(_,j)=>{
     const f=full(j),o=ui.open[bi+':'+j]??(j===cur);
@@ -776,7 +776,7 @@ calm.addEventListener?.('change',()=>figures(document));
 // Version 1 writes into a session that was deleted without taking its mark away: it is work again.
 function revive(){
   if(!real.ready||real.halted||sand)return;
-  for(const id in real.docs){const l=real.docs[id],m=/^log-(\d+)-(\d)$/.exec(id);if(m&&l?.kind==='gone'&&hasWork(l))real.save(id,{...l,kind:'log',n:+m[1],k:+m[2],sets:l.sets||{}})}
+  for(const id in real.docs){const l=real.docs[id],m=/^log-(\d+)-(\d)$/.exec(id);if(!m||l?.kind!=='gone'||!hasWork(l))continue;const back={...l,kind:'log',n:+m[1],k:+m[2],sets:l.sets||{}};if(BACKUP.checkDoc(id,back,{}))real.save(id,back)}
 }
 function draw(keep){
   selfEdit=true;try{revive()}finally{selfEdit=false}
