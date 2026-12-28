@@ -87,13 +87,13 @@ const testDates=(not)=>weeks().flatMap(w=>w.sessions.map((s,k)=>{const l=L(w,k);
 // The session as it may be done today. changed: the stored one breaks a present safety rule.
 // Work already logged is never cut for a competition date; everything else follows the day it is done on.
 const events=()=>Object.keys(prof()?.events||{}).filter(d=>/^\d{4}-\d\d-\d\d$/.test(d)).sort(),planned=(w,k)=>plus(w.start,w.days[k]);
-const dayFor=(w,k)=>route()==='session-'+k||planned(w,k)<today()?today():planned(w,k);
+const dayFor=(w,k)=>planned(w,k)<today()?today():planned(w,k);
 // Every pain reported in this week counts, on whichever device and in however many reports.
 const reports=w=>(w?.sessions||[]).flatMap((_,k)=>Object.entries(L(w,k)?.hurt||{}).flatMap(([at,q])=>E.AREAS.filter(a=>q?.[a]).map(area=>({k,area,at:+at||0}))));
 // day: only what was known by then, for a session that should have been done on that day.
 const painOf=(w,day)=>{const all=new Set([...(day&&w?.hurt?w.hurt.was||[]:w?.pain||[]),...reports(w).filter(q=>!day||iso(new Date(q.at))<=day).map(q=>q.area)]);return E.AREAS.filter(a=>all.has(a))};
 // Work was logged: a ticked warm-up or a word in the journal is not work yet.
-const begun=l=>!!l&&(Object.values(l.sets||{}).some(a=>a?.some?.(held))||Object.keys(l.tests||{}).length>0||Object.values(l.cond||{}).some(q=>q?.d||q?.t));
+const begun=l=>!!l&&(Object.values(l.sets||{}).some(a=>a?.some?.(held))||Object.keys(l.tests||{}).length>0||Object.values(l.cond||{}).some(q=>q?.d||q?.t)||(l.replaced||[]).some(q=>q?.moved));
 const safeNow=(w,k,day=dayFor(w,k),pain=painOf(w))=>{
   const s=w.sessions[k],l=L(w,k),known=s.test?E.liftWeeks(pairs()):{};
   // Work already in it: only pain and new numbers change it, a competition found it as it is. A stopped test
@@ -105,6 +105,8 @@ const safeNow=(w,k,day=dayFor(w,k),pain=painOf(w))=>{
 const dueNow=(w,k)=>{const d=planned(w,k);return safeNow(w,k,d,d<today()?painOf(w,d):painOf(w))};
 // What may be done today, and still has something to do.
 const openToday=(w,k)=>{const s=safeNow(w,k,today()).s,l=L(w,k);return !s.rest&&!barred(w,k)&&!(s.test&&s.blocks.every(b=>!b.std||l?.tests?.[b.std]!=null))};
+// Ahead of its day, and a competition asks for something else today: that is for the person to decide.
+const early=(w,k)=>planned(w,k)>today()&&!begun(L(w,k))&&!fin(w,k)&&events().length>0&&canon(safeNow(w,k,today()).s.blocks)!==canon(safeNow(w,k).s.blocks);
 // A session with work in it is not rewritten for a competition, but it goes no further when lifting,
 // or a maximal test, is out by now.
 function barred(w,k){
@@ -372,7 +374,7 @@ function makeSafe(k,day){
     }
     for(const [bi,q] of Object.entries(l.cond||{})){ // results of earlier versions get the name of their work before it moves
       const n=old.blocks[bi]?.label;if(!q||!n)continue;
-      if(q.t&&textOf(q)==null)q.tn=[n,q.t];if(q.d&&q.dn==null)q.dn=n;
+      if(q.t&&textOf(q)==null){keepOld(l,bi,q);q.tn=[n,q.t]}if(q.d&&q.dn==null)q.dn=n;
     }
   });
   if(old.test){const left=oweTests(w);if(left.length)w.left=left;else delete w.left}
@@ -452,8 +454,12 @@ session(k){
   const w=W(),s=w.sessions[k];if(!s)return V.today();
   const l=L(w,k)||{},wait=testWait(w,k),now=safeNow(w,k);
   seen={jt:l.journal?.text||'',mins:l.own||''};for(const i in l.cond||{})seen[i]=condOf(l,s.blocks[i],i)?.t||'';
-  const head=`<div class="cock"><div><button data-go="today" aria-label="Back to today">${backSvg}</button><h1 tabindex="-1">${esc(s.name)}</h1><b id="count"></b>${s.rest||fin(w,k)||now.changed||wait||barred(w,k)?'':'<button class="ouch" data-a="pain">Pain</button>'}${unitBtn()}</div><p id="strip" aria-hidden="true"></p></div>`;
+  const head=`<div class="cock"><div><button data-go="today" aria-label="Back to today">${backSvg}</button><h1 tabindex="-1">${esc(s.name)}</h1><b id="count"></b>${s.rest||fin(w,k)||now.changed||wait||barred(w,k)||early(w,k)?'':'<button class="ouch" data-a="pain">Pain</button>'}${unitBtn()}</div><p id="strip" aria-hidden="true"></p></div>`;
   if(l.stopped)return head+`<div class="note"><b>You stopped this session.</b><p>What you logged is kept. If the report was a mistake, take it back under Today.</p></div><p>${lines({s,l})||'No sets logged.'}</p>${l.journal?.text?`<h2>Journal</h2><p>${esc(l.journal.text)}</p>`:''}`;
+  if(early(w,k)){
+    const t=safeNow(w,k,today()).s,inWeek=today()>=w.start;
+    return head+`<div class="note"><b>Planned for ${DAYL[w.days[k]]}.</b><p>${t.rest?'Your competition rules out lifting today.':inWeek?'Because of your competition it is a different session today.':'It opens on its day, because of your competition.'}</p>${t.rest||!inWeek?'':'<button class="go" data-a="doToday">Do it today</button>'}</div>${preview(t.rest||!inWeek?now.s:t)}`;
+  }
   const stop=barred(w,k);
   if(stop)return head+`<div class="note"><b>Stop here: competition ${stop.d<0?'was yesterday':inDays(stop.d)}.</b><p>${s.test?'Maximal tests wait until it is over.':'No more lifting now.'} What you logged is kept.</p>${l.done?'':'<button class="go" data-a="closeNow">Close this session</button>'}</div><p>${lines({s,l})}</p>`;
   if(now.changed&&fin(w,k))return head+`<div class="note"><b>This session is finished.</b><p>Your numbers or the safety rules changed since then, so its old loads are not offered again. What you logged stays as it is.</p></div><p>${lines({s,l})||'No sets logged.'}</p>${l.journal?.text?`<h2>Journal</h2><p>${esc(l.journal.text)}</p>`:''}`;
@@ -736,10 +742,12 @@ const rounds=(b,l,bi)=>Math.max(b.rounds,...b.items.map((_,ii)=>(l.sets?.[bi+'.'
 // tn is [work, text]: an earlier version changes the text alone, and then the name no longer counts.
 const textOf=q=>Array.isArray(q?.tn)&&q.tn[1]===q.t?q.tn[0]:null;
 const condOf=(l,b,bi)=>{const q=l?.cond?.[bi],mine=n=>n==null||n===b?.label;return q&&((q.t&&mine(textOf(q)))||(q.d&&mine(q.dn)))?{t:mine(textOf(q))?q.t:undefined,d:mine(q.dn)?q.d:0}:undefined};
+// An earlier version wrote over a result; the one before is still known.
+function keepOld(l,bi,q){if(Array.isArray(q.tn)&&q.tn[1]&&q.tn[1]!==q.t)(l.replaced=l.replaced||[]).push({key:'c'+bi,rx:null,sets:[],text:`${q.tn[0]}: ${q.tn[1]}`.slice(0,2000),at:Date.now()})}
 function putCond(l,b,bi,v){
   l.cond=l.cond||{};const q=l.cond[bi]={...l.cond[bi]};
   const aside=(n,t)=>(l.replaced=l.replaced||[]).push({key:'c'+bi,rx:null,sets:[],text:`${n}: ${t}`.slice(0,2000),at:Date.now()}),was=textOf(q);
-  if('t' in v){if(q.t&&was!=null&&was!==b.label)aside(was,q.t);q.t=v.t;q.tn=[b.label,v.t]}
+  if('t' in v){if(was==null)keepOld(l,bi,q);if(q.t&&was!=null&&was!==b.label)aside(was,q.t);q.t=v.t;q.tn=[b.label,v.t]}
   if('d' in v){if(q.d&&q.dn!=null&&q.dn!==b.label)aside(q.dn,'done');q.d=v.d;q.dn=b.label}
 }
 // All results of a log as text: the name of the work and what was entered.
@@ -858,7 +866,7 @@ const printOf=()=>canon([D(),route()==='check-in'?draft()??null:null,st().status
 // The page on screen may no longer be used as it is: another week, or a safety correction arrived.
 let lastPlan='';
 const planPrint=()=>/^session-\d$/.test(route())?canon(W()?.sessions[curK()]):'';
-const outdated=()=>/^session-\d$/.test(route())&&!!W()&&(!samePage()||lastPlan!==planPrint()||(!!W().sessions[curK()]&&!!$('#live')&&(safeNow(W(),curK()).changed||!!barred(W(),curK())||testWait(W(),curK())!=null)));
+const outdated=()=>/^session-\d$/.test(route())&&!!W()&&(!samePage()||lastPlan!==planPrint()||(!!W().sessions[curK()]&&!!$('#live')&&(safeNow(W(),curK()).changed||early(W(),curK())||!!barred(W(),curK())||testWait(W(),curK())!=null)));
 function refreshView(){ // something arrived or was saved: redraw only if it changes the page and nobody is typing
   const lab=$('#saved');if(lab)lab.textContent=sand?'Practice':real.label();
   if(!real.ready)return;
@@ -914,16 +922,9 @@ function workAgain(id,l){
 function revive(){
   if(!real.ready||real.halted||sand)return;
   for(const id in real.docs){const back=workAgain(id,real.docs[id]);if(back)real.save(id,back)}
-  const w=W();if(!w||!prof()||!reports(w).length)return; // two devices
-  const pain=painOf(w);if(pain.some(a=>!(w.pain||[]).includes(a))){st().update('week-'+pad(w.n),d=>{if(!d.hurt)d.hurt={was:d.pain||[]};d.pain=pain});fitWeek()}
-}
-function mend(){
-  if(!st().ready||st().halted||/^session-\d$/.test(route()))return;
-  const w=W();if(!w||!prof())return;
-  if(w.sessions.some((s,k)=>planned(w,k)>=today()&&!fin(w,k)&&!begun(L(w,k))&&(s.full||E.nearEvent(planned(w,k),events()))&&safeNow(w,k).changed))fitWeek();
 }
 function draw(keep){
-  selfEdit=true;try{revive();mend()}finally{selfEdit=false}
+  selfEdit=true;try{revive()}finally{selfEdit=false}
   pageKg=prof()?.unit==='kg';
   if(shownRoute===route()&&lastPlan!==planPrint())swapDraft(); // another exercise now: no editor stays open
   page=pageNow();lastData=dataPrint();lastPlan=planPrint();
@@ -1149,6 +1150,7 @@ const A={
     });
     render(true);toast('Report taken back.'+(painOf(W()).length?' Your other report still protects the week.':' The plan is as it was.'));
   },
+  doToday(){const k=curK();quietly(()=>{st().update('week-'+pad(W().n),w=>{w.days[k]=gap(w.start,today())});fitWeek()});render(true);toast('Moved to today.')},
   closeNow(){edit(curK(),l=>closeLog(l));go('today');toast('Session closed. What you logged is kept.')},
   event(){
     const list=events().filter(e=>e>=today());
@@ -1162,8 +1164,8 @@ const A={
   swapTo(b){
     const {b:bi,i,id}=b.dataset,k=curK(),w=cp(W()),before=cp(w.sessions[k].blocks[bi]),key=bi+'.'+i;
     E.swapIn(w.sessions[k],+bi,+i,id,P(),w.lift);
-    const s=w.sessions[k];if(s.full){const from=before.items[i].id,n=s.blocks.slice(0,bi).flatMap(b=>b.items||[]).concat(before.items.slice(0,i)).filter(q=>q.id===from).length;s.sw=[...(s.sw||[]),{from,...(n?{n}:{}),item:cp(s.blocks[bi].items[i])}]}
-    quietly(()=>{edit(k,l=>{(l.replaced=l.replaced||[]).push({bi:+bi,key,rx:l.rx?.[key]||null,block:before,sets:l.sets[key]||[],at:Date.now()});delete l.sets[key];if(l.rx)delete l.rx[key]},w);save('week-'+pad(w.n),w)});
+    const s=w.sessions[k];const at=Date.now();if(s.full)s.sw=[...(s.sw||[]),{at,b:+bi,in:before.label,i:+i,from:before.items[i].id,item:cp(s.blocks[bi].items[i])}];
+    quietly(()=>{edit(k,l=>{(l.replaced=l.replaced||[]).push({bi:+bi,key,rx:l.rx?.[key]||null,block:before,sets:l.sets[key]||[],at});delete l.sets[key];if(l.rx)delete l.rx[key]},w);save('week-'+pad(w.n),w)});
     $('#dlg').close();swapDraft();redraw(+bi);
   },
   unswap(b){
@@ -1172,7 +1174,7 @@ const A={
       const at=l.replaced.map(r=>r.bi===bi&&!!r.block).lastIndexOf(true),r=l.replaced[at],now=l.sets[r.key];
       l.replaced.splice(at,1);
       if(now?.some(held))l.replaced.push({key:r.key,rx:l.rx?.[r.key]||null,sets:now,at:Date.now()}); // also numbers without a tick
-      const s=w.sessions[k],i=+r.key.split('.')[1],from=r.block.items[i]?.id,here=s.blocks[bi].items[i]?.id,j=(s.sw||[]).map(q=>q.from===from&&q.item?.id===here).lastIndexOf(true);
+      const s=w.sessions[k],j=(s.sw||[]).findIndex(q=>q.at===r.at);
       if(j>=0){s.sw.splice(j,1);if(!s.sw.length)delete s.sw}
       s.blocks[bi]={...r.block,rounds:s.blocks[bi].rounds};
       delete l.sets[r.key];if(l.rx)delete l.rx[r.key];
@@ -1462,7 +1464,7 @@ document.addEventListener('submit',e=>{
 addEventListener('hashchange',()=>{
   flushTyping();
   const m=/^session-(\d)$/.exec(route()),w=st().ready?W():null;
-  if(m&&w?.sessions[+m[1]]&&prof()&&!L(w,+m[1])&&safe(w,+m[1]).changed){makeSafe(+m[1]);toast(E.nearEvent(today(),events())?'Session fitted to your competition.':'Session updated to your present numbers and safety rules.')}
+  if(m&&w?.sessions[+m[1]]&&prof()&&(sand||real.status!=='wait')&&!L(w,+m[1])&&!early(w,+m[1])&&safe(w,+m[1]).changed){makeSafe(+m[1]);toast(E.nearEvent(today(),events())?'Session fitted to your competition.':'Session updated to your present numbers and safety rules.')}
   render();
 });
 render();

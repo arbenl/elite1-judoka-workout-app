@@ -13,7 +13,7 @@ const goodItem=i=>obj(i)&&has(X,i.id)&&(i.reps!=null||i.sec!=null)&&(i.reps==nul
 const goodOld=b=>obj(b)&&KINDS.includes(b.kind)&&!['warm','cond','test'].includes(b.kind)&&text(b.label,200)&&int(b.rounds,1,60)&&num(b.rest,0,900)&&(b.min===undefined||num(b.min,0,120))&&['how','drills','std','work','off'].every(k=>b[k]===undefined)&&Array.isArray(b.items)&&b.items.length>0&&b.items.every(goodItem);
 const goodSets=a=>Array.isArray(a)&&a.length<=60&&a.every(s=>obj(s)&&['w','r'].every(k=>s[k]===undefined||s[k]===''||num(s[k],0,5000)));
 function goodSession(s,id){
-  need(s?.sw===undefined||(Array.isArray(s.sw)&&s.sw.length<=1000&&s.sw.every(q=>obj(q)&&has(X,q.from)&&(q.n===undefined||int(q.n,0,1000))&&goodItem(q.item))),id+' has a swap that is not valid');
+  need(s?.sw===undefined||(Array.isArray(s.sw)&&s.sw.length<=1000&&s.sw.every(q=>obj(q)&&has(X,q.from)&&num(q.at,0,1e14)&&int(q.b,0,50)&&text(q.in,200)&&int(q.i,0,50)&&goodItem(q.item))),id+' has a swap that is not valid');
   need(obj(s)&&text(s.name,200)&&num(s.min,0,300)&&Array.isArray(s.blocks)&&s.blocks.length<=20,id+' has a damaged session');
   for(const b of s.blocks){
     need(obj(b)&&KINDS.includes(b.kind)&&text(b.label,200)&&int(b.rounds,1,60)&&(b.how===undefined||text(b.how,2000)),id+' has a damaged block');

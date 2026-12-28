@@ -707,15 +707,15 @@ function taper(s,near,has={}){
   return t;
 }
 const steady=v=>JSON.stringify(v,(k,o)=>o&&typeof o==='object'&&!Array.isArray(o)?Object.fromEntries(Object.entries(o).sort(([a],[b])=>a<b?-1:1)):o);
-// Swaps made in a shortened session are kept by exercise, not by place: [{from,n,item}],
-// n: which one, when the session has the exercise more than once.
+// Swaps made in a shortened session are kept beside it: [{at,b,in,i,from,item}],
+// at: which swap of the log it was, b, in and i: the block, its name and the place, from: the exercise that stood there.
 function swapped(s,sw,p,pain){
   if(!Array.isArray(sw)||!sw.length||s.rest)return s;
   const t=clone(s);
   for(const q of sw){
     const item=soundItem(q?.item);if(!item||!allowed(item.id,p,pain)||tooHeavy(item,p))continue;
-    const all=t.blocks.flatMap(b=>LIFTS.has(b.kind)?b.items.map((i,ii)=>[b,ii]).filter(([b,ii])=>b.items[ii].id===q.from):[]),at=Number.isInteger(q.n)&&q.n>=0?q.n:0,[b,ii]=all[at]||all.at(-1)||[];if(!b)continue;
-    b.items[ii]=clone(item);if(b.kind==='complex')b.kind='superset';
+    const has=b=>LIFTS.has(b.kind)&&b.items.some(i=>i.id===q.from),here=b=>!!b&&has(b)&&b.items[q.i]?.id===q.from&&b.label===q.in,own=Number.isInteger(q.b)?t.blocks[q.b]:null,b=here(own)?own:t.blocks.find(here)||t.blocks.find(has);if(!b)continue;
+    b.items[b.items[q.i]?.id===q.from?q.i:b.items.findIndex(i=>i.id===q.from)]=clone(item);if(b.kind==='complex')b.kind='superset';
   }
   finalize(t,p);
   return t;

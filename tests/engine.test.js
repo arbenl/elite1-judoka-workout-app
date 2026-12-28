@@ -276,7 +276,7 @@ test('tests taken out for pain are still owed, and come back with the area',()=>
  A.deepEqual(E.testsLeft({test:true,sessions:cut},[]),[0,1,2,3]);cut.forEach((s,i)=>{A.equal(E.sessionFor(s,p,E.AREAS,{},null).changed,false);const back=E.sessionFor(s,p,[],{},null);A.ok(back.changed);A.deepEqual(back.s,all[i])})});
 test('a damaged swap, phase or whole session is passed over, never a crash',()=>{
  const p=P(),s=wk().sessions[0],id=s.blocks.find(b=>b.items.length).items[0].id,item={id:'goblet',reps:8,load:40},bad=[null,'length','at','constructor',-1,1.5,1e9,{},[],true,'x'];
- for(const n of bad)for(const pain of [[],['grip']])for(const near of [null,{phase:'half',d:7,date:'2027-02-20'}]){const r=E.sessionFor({...s,full:s,near:n,sw:[{from:id,n,item}]},p,pain,{},near,[]).s;A.deepEqual(E.validate({sessions:[r]},p,pain),[])}
+ for(const n of bad)for(const pain of [[],['grip']])for(const near of [null,{phase:'half',d:7,date:'2027-02-20'}]){const r=E.sessionFor({...s,full:s,near:n,sw:[{at:n,b:n,in:n,i:n,from:id,item}]},p,pain,{},near,[]).s;A.deepEqual(E.validate({sessions:[r]},p,pain),[])}
  for(const sw of [...bad,...bad.map(x=>[x]),[{from:id,item:'x'}],[{from:{},item}],[{from:id,item:{id:['bs'],reps:1}}]])A.ok(E.sessionFor({...s,full:s,sw},p,['legs'],{},null,[]).s.blocks.length);
  for(const full of bad)A.ok(E.sessionFor({...s,full},p,['legs'],{},null,[]).s.blocks.length);for(const x of bad)A.ok(E.sessionFor({...s,full:{blocks:[x,x]}},p,[],{},null).s.blocks.length)});
 test('pain reported during the week changes the warm-up too, once',()=>{
