@@ -36,7 +36,7 @@ button:disabled{opacity:.55;cursor:default}:focus-visible{outline:3px solid var(
 #tabs a{flex:1;max-width:144px;display:grid;justify-items:center;gap:3px;text-align:center;padding:6px 1px 8px;text-decoration:none;color:var(--soft);font-weight:600;font-size:.875rem;border-top:3px solid transparent}#tabs a.on{color:var(--link);border-color:var(--red)}#tabs svg{width:24px;height:24px}#tabs a.on svg{fill:color-mix(in srgb,var(--mark) 22%,transparent)}
 #board.home .w,#board.home .b{min-height:56px}
 #now{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;background:var(--fill);border-top:1px solid var(--edge);padding:8px 12px}#now>*{max-width:640px}#now .at,#now div{border:0;background:none;padding:0;text-align:left;min-height:48px;display:grid;align-content:center}#now b,#now small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#now small{color:var(--ink);font-weight:500}#now .skip{border:0;background:none;color:var(--link);padding-inline:10px}#now .go{min-width:84px;min-height:52px;width:auto;font-size:1.06rem}
-body:not(.up) #board{display:block;min-height:76px}body:not(.up) #tabs{min-height:65px}body.lift{padding-bottom:14.5rem}body.lift #toast{bottom:14rem}@media(max-height:700px){body.lift #tabs{display:none}}
+body:not(.up) #board{display:block;min-height:76px}body:not(.up) #tabs{min-height:65px}body.lift{padding-bottom:14.5rem}body.lift #toast{bottom:14rem}@media(max-height:700px){body.lift #tabs svg{display:none}body.lift #tabs a{padding:8px 1px;min-height:44px;align-content:center}#timer{padding-block:4px}}
 #timer{background:#12151d;color:#fff;border-top:1px solid #8a92a6;padding:6px 12px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}#timer[hidden]{display:none}
 #timer b{font:700 2.3rem/1 var(--num);min-width:80px;text-align:center;font-variant-numeric:tabular-nums}#timer.up{background:var(--red)}#timer button{background:none;border-color:#fff;color:#fff;padding-inline:10px}
 /* session */
@@ -145,7 +145,7 @@ svg.hist{width:100%;height:200px;display:block;background:var(--fill);border:1px
 input[type=range]{width:100%;accent-color:var(--blue);height:44px}
 pre{overflow:auto;max-height:260px;font-size:.8rem;background:var(--fill);padding:12px}
 @media(max-width:560px){#board.slim em{display:none}#board.slim .b small{display:none}main .go{width:100%}.cock .go,.track .go,dialog .go{width:auto}}
-@media(max-width:380px){#board.slim .w small{display:none}.days b{width:38px;height:38px}#board.slim .w{padding-inline:12px}#board.slim .b{padding-inline:10px}#board.slim .set1{padding-inline:4px}#tabs a{font-size:.8125rem}.chips span{padding-inline:12px}}
+@media(max-width:380px){#timer{gap:6px}#timer>span{display:none}#board.slim .w small{display:none}.days b{width:38px;height:38px}#board.slim .w{padding-inline:12px}#board.slim .b{padding-inline:10px}#board.slim .set1{padding-inline:4px}#tabs a{font-size:.8125rem}.chips span{padding-inline:12px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 .std{grid-template-rows:1fr auto auto}.std>:nth-child(n+4){align-self:center}.rnd{margin-block:12px}#board .set1 svg{width:16px;height:16px;flex:none}svg.hist text.v{transform:translateY(-6px)}
 .cock div{grid-template-columns:44px minmax(0,1fr) auto auto auto}.cock button.ouch{min-height:44px;min-width:56px;padding:0 10px;font-weight:700;color:var(--ink);background:linear-gradient(var(--red),var(--red)) 50% calc(100% - 7px)/calc(100% - 20px) 3px no-repeat}
@@ -154,3 +154,12 @@ ul.ev{list-style:none;margin:0 0 14px;padding:0}ul.ev li{display:grid;grid-templ
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media(max-width:430px){#count span{display:none}}
 .note.ev{padding-bottom:4px}
+/* three taps: Pain on the card, the day in the plan row, one field to find everything */
+.hero .acts{grid-column:1/-1;display:flex;gap:10px;margin-top:12px}.hero .acts button{margin:0}.hero .acts .go{flex:1}.hero .acts button:not(.go){flex:none;min-width:76px}
+.prow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 12px;border-top:1px solid var(--line);align-items:start}.prow details{border:0}.prow select{width:72px;padding:8px 6px 8px 10px;margin-top:12px;font:700 1.15rem var(--num)}.prow .day{grid-template-columns:minmax(0,1fr) auto}.prow .day>span:first-child{font:inherit}
+.finder{display:flex;gap:10px;margin:12px 0 4px}.finder input{flex:1}#found{max-height:56vh;overflow-y:auto;border:1px solid var(--edge);border-radius:6px;margin:4px 0 20px}#found button,.index button{width:100%;min-height:52px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;text-align:left;font-weight:500}#found button{display:block}#found b,#found small{display:block}
+.lifts{margin-bottom:6px}.rail.lifts>button{flex-basis:auto;max-width:240px;display:block;padding:10px 14px}.lifts b{font-size:1rem}.rail.lifts small{font:700 1.3rem/1.2 var(--num);color:var(--ink)}
+.cal .row .month{width:auto;font:inherit;padding:0 8px}.month::after{content:"";display:inline-block;width:9px;height:9px;margin:0 0 5px 10px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.index h3{margin:18px 0 4px}.index button{display:grid;grid-template-columns:68px minmax(0,1fr);align-items:center;padding-inline:0}.index small{display:block}.shut{position:sticky;bottom:0;width:100%;margin-top:12px}
+.last{margin:-2px 0 10px}#dlg h3{margin-top:14px}#dlg svg.hist{margin-bottom:12px}
+.finding #calbox,.finding .lifts,.finding .onlist{display:none}
