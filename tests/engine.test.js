@@ -141,6 +141,69 @@ test('every exercise, drill, test and conditioning block has a moving figure',()
  for(const id of need){A.ok(MOVES.has(id),id);const v=MOVES.svg(id,'a<b');A.ok(v.includes('data-u='),id+' does not move');A.doesNotMatch(v,/NaN|undefined|Infinity|§/);A.ok(v.includes('a&lt;b'));A.ok(v.length<17000,id+v.length);const q=MOVES.svg(id,'',true);A.ok(!/data-(u|mv)=/.test(q)&&!/NaN|undefined/.test(q),id)}
  const ids=v=>[...v.matchAll(/ id="([^"]+)"/g)].map(m=>m[1]),two=[...ids(MOVES.svg('bs')),...ids(MOVES.svg('bs'))];A.equal(new Set(two).size,two.length); // two pictures on a page never share a colour
  A.equal(MOVES.svg('constructor'),'')});
+test('squat and deadlift keep both feet planted and the load over mid-foot',()=>{
+ for(const id of ['bs','dl','pushpress']){
+  const film=MOVES.film(id,400);
+  for(const f of film){
+   for(const foot of [f.foot,f.foot2])for(const [i,[x,y]] of foot.entries())
+    A.ok(Math.hypot(x-[50,54.8][i],y-[88,89.44][i])<.001,id);
+   if(id!=='pushpress')A.ok(Math.abs(f.held[0]-52.4)<.8,id);
+   if(id==='dl'&&f.held[1]>72)A.ok(Math.abs(f.t-64)<1);
+  }
+ }
+ const s=MOVES.film('bs',100);
+ A.ok(s[20].h[0]<47&&s[20].shin[0][0]>55&&s[45].h[1]>s[45].shin[0][1]);
+});
+test('extension precedes turnover, the dip drives the rack, and the hang starts straight',()=>{
+ const reach=f=>Math.hypot(f.ha[0]-f.s[0],f.ha[1]-f.s[1]);
+ for(const id of ['powerclean','hangclean','powersnatch','hangsnatch','cleanpull']){
+  const film=MOVES.film(id,200),i=film.findIndex(f=>f.f[1]<86.01),top=film[i];
+  A.ok(i>0&&top.h[1]<53&&Math.abs(top.t)<5,id);
+  A.ok(film.slice(0,i+1).every(f=>reach(f)>23.99),id);
+  A.ok(film.every(f=>Math.abs(f.foot[1][0]-54.8)<.001),id);
+  if(id!=='cleanpull')A.ok(film.slice(i,i+45).some(f=>f.h[1]>61&&f.held[1]<35),id);
+ }
+ const p=MOVES.film('pushpress',100),h=MOVES.film('pullup',100);
+ A.ok(p[19].h[1]>57&&p.slice(0,32).every(f=>reach(f)<7)&&reach(p[51])>23.99);
+ A.ok(h[9].h[1]<h[0].h[1]-1&&h.slice(0,10).every(f=>reach(f)>23.99));
+ A.ok(h.every(f=>Math.hypot(f.ha[0]-50,f.ha[1]-10)<.001));
+});
+test('jumps fly, absorb and stand on the same spot. Strides exchange legs in flight',()=>{
+ for(const [id,x,y] of [['boxjump',70,68],['depth',78,66],['broad',80,88],['cmj',50,88]]){
+  const f=MOVES.film(id,100);
+  for(const k of ['foot','foot2']){
+   A.ok(f.slice(26,39).every(p=>Math.hypot(p[k][0][0]-f[26][k][0][0],p[k][0][1]-88)<.001),id);
+   A.ok(f.slice(51,56).every(p=>p[k][1][1]<y-6),id);
+   A.ok(f.slice(66).every(p=>Math.hypot(p[k][0][0]-x,p[k][0][1]-y)<.001),id);
+  }
+  A.ok(f[73].h[1]>f[66].h[1]+9&&f[92].h[1]<f[73].h[1]-10,id);
+ }
+ const r=MOVES.film('run',200);
+ for(let i=0;i<=100;i++)for(const k of ['foot','arm','shin'])
+  r[i][k].forEach(([x,y],j)=>A.ok(Math.hypot(x-r[i+100][k+'2'][j][0],y-r[i+100][k+'2'][j][1])<.001));
+ for(const i of [80,180])A.ok(r[i].foot[1][1]<85&&r[i].foot2[1][1]<85);
+});
+test('support points stay put, and the bell trails the handle',()=>{
+ const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+ for(const id of ['pushup','legraise']){
+  const f=MOVES.film(id,120);
+  for(const p of f){
+   A.ok(dist(p.ha,f[0].ha)<.001&&dist(p.ha2,f[0].ha2)<.001,id);
+   if(id==='pushup')A.ok(dist(p.foot[1],f[0].foot[1])<.001);
+   else A.ok(dist(p.h,p.f)>33.99);
+  }
+ }
+ const b=MOVES.film('bn',100),k=MOVES.film('kbswing',100);
+ A.ok(Math.abs(b[0].held[0]-b[0].s[0])<.01&&Math.abs(b[45].held[0]-b[45].arm[1][0])<1);
+ A.ok(k[19].roll>0&&k[69].roll<0&&dist(k[19].held,k[69].held)<.01);
+ A.deepEqual(MOVES.parts('plank'),[]);A.deepEqual(MOVES.parts('pushpress').map(p=>p.name),['Dip','Drive','Press','Hold','Lower']);
+});
+test('the names under the figure say what it does',()=>{
+ for(const id of [...Object.keys(X),'boxjump']){
+  const parts=MOVES.parts(id),f=MOVES.film(id,200);if(!f[0].h||!parts.length)continue;
+  const y=q=>X[id]&&q.held&&/^(dl|trap|rdl|slrdl|cleanpull|bn|dbbench|floor|dbrow|dbpress|pushpress|powerclean|hangclean|powersnatch|hangsnatch)$/.test(id)?q.held[1]:q.s[1];let at=0;
+  for(const {name,part} of parts){const from=y(f[Math.round(at*200)]),to=y(f[Math.round((at+part)*200)]);at+=part;if(['Down','Lower','Sink in'].includes(name)&&name!=='Sink in')A.ok(to>from+.5,`${id} ${name} ${from} ${to}`);if(['Up','Stand','Press'].includes(name))A.ok(to<from-.5,`${id} ${name} ${from} ${to}`)}}
+});
 const PARTS=['thigh','shin','arm','hand','thigh2','shin2','arm2','hand2'];
 test('limbs keep their length through every movement',()=>{
  for(const id of Object.keys(X)){const f=MOVES.film(id);if(!f[0].thigh)continue;for(const k of PARTS){const l=f.map(p=>Math.hypot(p[k][0][0]-p[k][1][0],p[k][0][1]-p[k][1][1]));A.ok(Math.max(...l)-Math.min(...l)<.1,id+' '+k)}}});

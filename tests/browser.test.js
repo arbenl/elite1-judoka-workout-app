@@ -583,6 +583,12 @@ T('a copy in a backup cannot pass as deleted, or as another kind, to skip the ch
   A.equal(raw[0],null);A.deepEqual(raw[1],[false,false,true,true,true,true,true]);A.equal(raw[2],true);A.deepEqual(errors,[]);await c.close();
 });
 
+T('a backup with names that would be read differently later is refused',async()=>{
+  const {c,p,errors}=await open('account',{seed:{profile:PROFILE}});
+  const out=await p.evaluate(()=>{const docs=JSON.stringify(window.mainDocs()),file=(d,r='[]')=>BACKUP.checkBackup(`{"app":"judo-strength-log","format":1,"complete":true,"docs":${d},"recovered":${r}}`).error??null,add=x=>docs.replace('"profile":{','"profile":{'+x+',');return [file(docs),file(add('"v\\u001fbs":"<img>"')),file(add('"__proto__":{"x":1}')),file(docs,'[{"at":1,"of":"log-001-0","why":"w","data":{"kind":"log","n":1,"k":0,"sets":{},"tests\\u001fbj":"<img>"}}]')]});
+  A.equal(out[0],null);for(const e of out.slice(1))A.match(String(e),/names that do not belong/);A.deepEqual(errors,[]);await c.close();
+});
+
 T('signing in takes check-in answers along and leaves none behind for the next person',async()=>{
   const {c,p,errors,settle}=await open('account',{seed:{profile:PROFILE}});
   await p.evaluate(()=>{const m=window.mainDocs();localStorage['judo:local']=JSON.stringify({docs:JSON.parse(JSON.stringify({profile:m.profile,'cycle-1':m['cycle-1'],'week-001':m['week-001']}))});localStorage['judo2:draft:local:1']=JSON.stringify({note:'private knee note'})});
@@ -603,7 +609,9 @@ T('zero without a tick is kept by a swap, a partial wrong number is not, and an 
   const blk=p.locator('.blk:has(.set .tgt:has-text(" lb "))').first(),at=await blk.evaluate(e=>e.parentElement.id),b=p.locator('#'+at);
   await b.locator('.tgt:has-text(" lb ")').first().click();const w=b.locator('.ed input[data-p=w]').first();
   await w.fill('');await settle(700);await p.reload();await p.waitForSelector('#now .go');A.doesNotMatch(await p.textContent('main'),/could not be shown/);
-  await b.locator('.tgt:has-text(" lb ")').first().click();await w.fill('');await w.pressSequentially('225');await settle(500);await b.locator('.ed input[data-p=r]').first().focus();await w.focus();await w.fill('');await w.pressSequentially('5500');await settle(700);
+  await b.locator('.tgt:has-text(" lb ")').first().click();await w.fill('');await w.pressSequentially('225');await settle(500);await b.locator('.ed input[data-p=r]').first().focus();await w.focus();await w.fill('');await w.pressSequentially('5500');
+  // what the account holds in the end, however long the sending takes
+  await p.waitForFunction(()=>Object.values(window.mainDocs()['log-001-0']?.sets||{}).flat().some(q=>q?.w===225),null,{timeout:8000});await settle(700);
   let all=Object.values((await main())['log-001-0'].sets).flat();A.ok(all.some(q=>q?.w===225)&&!all.some(q=>q?.w===550),JSON.stringify(all));await w.fill('225');
   await b.locator('[data-a=swap]').first().click();await p.click('#dlg [data-a=swapTo] >> nth=0');await settle(400);await b.locator('.tgt').first().click();await b.locator('.ed input[data-p=r]').first().fill('0');await settle(500);await b.locator('[data-a=unswap]').click();await settle(1000);
   A.ok(((await main())['log-001-0'].replaced||[]).some(q=>q.sets.some(z=>z?.r===0)),'the zero is gone');A.deepEqual(errors,[]);await c.close();

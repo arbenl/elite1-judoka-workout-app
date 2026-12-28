@@ -86,18 +86,18 @@ details.card{background:var(--fill);border:0;border-radius:6px;padding:2px 14px;
 .mv .ln{fill:none;stroke:var(--ln);stroke-width:.75}.mv .hi{fill:none;stroke:var(--hi);stroke-width:1.15}
 .mv .jnt{fill:none;stroke:var(--jnt);stroke-width:.65}.mv .sole{fill:none;stroke:var(--sole);stroke-width:.75}
 .big .mv .ln,.hero .mv .ln{stroke-width:.85}.big .mv .jnt,.hero .mv .jnt{stroke-width:.8}
-.mv .m{stroke-width:.35}.mv polyline.m{fill:none;stroke-width:2.6}
+.mv .m{stroke-width:.65}.mv polyline.m{fill:none;stroke-width:2.6}
 .mv .z{fill:none;stroke:var(--belt);stroke-width:2.6;stroke-linecap:round}
 .mv .tail{display:none;fill:none;stroke:var(--belt);stroke-width:1.65}.big .mv .tail,.hero .mv .tail{display:inline}
 .mv .vbar{fill:none;stroke:var(--steel);stroke-width:1.7}.mv .p1{fill:var(--rim)}.mv .p2{fill:var(--plate);stroke:var(--rim);stroke-width:.65}
-.mv .pring{fill:none;stroke:var(--pring);stroke-width:.7}.mv .hub{fill:var(--hub)}.mv .bore{fill:var(--bore)}.mv .near .p1,.mv .near .p2{fill-opacity:.8}.mv .way{fill:none;stroke:#ffffff59;stroke-width:.7;stroke-dasharray:1.6 2.2}.mv .tail1{fill:none;stroke:#ffd16680;stroke-width:3.8}.mv .tail2{fill:none;stroke:#ffe08a;stroke-width:2.1}
+.mv .pring{fill:none;stroke:var(--pring);stroke-width:.7}.mv .hub{fill:var(--hub)}.mv .bore{fill:var(--bore)}.mv .near .p1,.mv .near .p2{fill-opacity:.8}.mv .way{fill:none;stroke:#c0eaffad;stroke-width:1;stroke-dasharray:2 2.6}.mv .tail1{fill:none;stroke:#52dcff99;stroke-width:4}.mv .tail2{fill:none;stroke:#e1ffff;stroke-width:2.3}
 .mv .top{fill:var(--top)}.mv .face{fill:var(--face)}.mv .l{fill:none;stroke:var(--steel);stroke-width:1.5}
 .mv .rod{fill:none;stroke:var(--steel);stroke-width:2.6}.mv .c{fill:none;stroke:var(--rim);stroke-width:2.4}
 .mv .n{fill:none;stroke:var(--rim);stroke-width:1.5}.mv .o{fill:none;stroke:var(--steel);stroke-width:2.4}
 /* every figure stands on the same blue stage, so that the white athlete stands out in light and dark */
 .fig,.tile,dialog .big,.pick .mv{background:radial-gradient(circle at 50% 38%,#2f62dc,#1c46b4 55%,#12307f);border:0;border-radius:10px;overflow:hidden}
 button.fig{width:96px;height:112px;padding:5px;flex:none}.ex button.fig{width:min(118px,31vw);height:136px;padding:6px}.dr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start;margin-bottom:12px}.dr p{margin:0}
-dialog .big{width:100%;height:min(44vh,330px);padding:12px;margin:0 0 10px}.beat{display:flex;gap:4px;margin:0 0 14px}.beat span{flex:var(--part) 1 0;min-width:0;font-weight:600;font-size:.875rem;color:var(--soft);display:grid;gap:4px;white-space:nowrap}.beat i{height:6px;border-radius:3px;background:linear-gradient(var(--red),var(--red)) no-repeat 0/calc(var(--done,0)*100%) 100%,var(--line)}.beat .on{color:var(--ink)}
+dialog .big{width:100%;height:min(44vh,330px);padding:12px;margin:0 0 10px}.beat{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}.beat span{flex:var(--part) 0 max-content;min-width:1em;font-weight:600;font-size:.875rem;color:var(--soft);display:grid;gap:4px;white-space:nowrap}.beat i{height:6px;border-radius:3px;background:linear-gradient(var(--red),var(--red)) no-repeat 0/calc(var(--done,0)*100%) 100%,var(--line)}.beat .on{color:var(--ink)}
 .pick{display:flex;align-items:center;gap:12px;text-align:left}.pick .mv{width:64px;height:72px;padding:3px;flex:none}
 /* history */
 .cal{margin:14px 0 8px}.cal h2{margin:0;font-size:1.5rem}.cal .row button{width:44px;padding:0;border:0;background:none}.cal .row svg{width:22px;display:block;margin:auto}.cal .row button:last-child svg{transform:scaleX(-1)}

@@ -75,6 +75,13 @@ function kindOf(id,d){
   return obj(d)&&(!own||d.kind===undefined||d.kind===own)&&Object.hasOwn(CHECK,kind)&&ID[kind].test(id)?kind:null;
 }
 function checkDoc(id,d,all){const kind=kindOf(id,d);if(!kind)return false;try{CHECK[kind](d,id,all);return true}catch{return false}}
+// Names that the app joins into paths, or that mean something to the language itself, never occur
+// in a log. With them a file could be read one way here and another way later.
+function plainNames(v){
+  if(!v||typeof v!=='object')return true;
+  if(Array.isArray(v))return v.every(plainNames);
+  return Object.keys(v).every(k=>!/[\u0000-\u001f]/.test(k)&&!['__proto__','constructor','prototype'].includes(k)&&plainNames(v[k]));
+}
 // Recovered copies in a backup. One that cannot be checked completely is kept for reading only.
 function checkCopies(f){
   need(f.recovered===undefined||(Array.isArray(f.recovered)&&f.recovered.length<=5000),'its recovered copies are damaged');
@@ -91,7 +98,7 @@ function checkBackup(raw){
     need(raw.length<30e6,'the file is too large');
     let f;try{f=JSON.parse(raw)}catch{throw new Error('this is not a backup file')}
     need(obj(f)&&f.app==='judo-strength-log'&&obj(f.docs),'this is not a backup of this app');
-    need(f.format===1,'it was made by a newer version of the app');need(f.complete===true,'the file says it is incomplete');
+    need(plainNames(f.docs)&&plainNames(f.recovered),'it holds names that do not belong in a log');need(f.format===1,'it was made by a newer version of the app');need(f.complete===true,'the file says it is incomplete');
     need(obj(f.docs.profile),'it has no profile');
     for(const id in f.docs){
       const d=f.docs[id],kind=kindOf(id,d);

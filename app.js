@@ -637,7 +637,7 @@ function block(w,k,bi){
   }
   if(b.kind==='test'){
     const q=std[b.std],v=l.tests?.[b.std];
-    return `<section class="blk"><header><h2 style="margin:0">${title(b)}</h2>${min}</header><div class="dr">${fig(LIB.TEST_ITEM[b.std]||'run',q.n)}<p>${esc(b.how)}</p></div><div class="row" style="align-items:end"><label class="f" style="margin:0">${HINT(q)}<input id="t-${b.std}" ${q.kind==='load'?'data-load':''} autocomplete="off" inputmode="${q.kind==='sec'?'text':'decimal'}" value="${v==null?'':q.kind==='sec'?mmss(v):q.kind==='load'?show(v):v}"></label><button data-a="test" data-b="${bi}" data-id="${b.std}">${v==null?'Save result':'Saved, change it'}</button></div><p class="err" id="te-${b.std}" role="alert"></p></section>`;
+    return `<section class="blk"><header><h2 style="margin:0">${title(b)}</h2>${min}</header><div class="dr">${fig(LIB.TEST_ITEM[b.std]||'run',q.n)}<p>${esc(b.how)}</p></div><div class="row" style="align-items:end"><label class="f" style="margin:0">${HINT(q)}<input id="t-${b.std}" ${q.kind==='load'?'data-load':''} autocomplete="off" inputmode="${q.kind==='sec'?'text':'decimal'}" value="${esc(v==null?'':q.kind==='sec'?mmss(v):q.kind==='load'?show(v):v)}"></label><button data-a="test" data-b="${bi}" data-id="${b.std}">${v==null?'Save result':'Saved, change it'}</button></div><p class="err" id="te-${b.std}" role="alert"></p></section>`;
   }
   if(b.kind==='cond'){
     const q=l.cond?.[bi];
@@ -771,6 +771,7 @@ const beats=id=>{const list=MOVES.parts(id);return list.length?'<div class="beat
 function beat(id){
   const g=$('#dlg .big svg'),marks=[...$('#dlg').querySelectorAll('.beat span')],list=MOVES.parts(id);
   if(marks.length)MOVES.listen(g,u=>{let from=0;list.forEach((q,i)=>{const done=Math.min(1,Math.max(0,(u-from)/q.part));marks[i].style.setProperty('--done',done.toFixed(3));marks[i].classList.toggle('on',u>=from&&u<from+q.part);from+=q.part})});
+  if(marks.length&&(calm.matches||!onScreen))MOVES.still(g);
 }
 calm.addEventListener?.('change',()=>figures(document));
 // Version 1 writes into a session that was deleted without taking its mark away: it is work again.
