@@ -159,7 +159,10 @@ T('max-out sessions keep their rest day, by every route',async()=>{
 T('a backup cannot bring text where an exercise has a number',async()=>{
   const {c,p,errors}=await open('account',{seed:{profile:PROFILE}});
   const say=await p.evaluate(()=>{const docs=JSON.parse(JSON.stringify(window.mainDocs())),file=()=>JSON.stringify({app:'judo-strength-log',format:1,complete:true,docs}),out=[BACKUP.checkBackup(file()).error??null],it=docs['week-001'].sessions[0].blocks.find(b=>b.items?.length).items[0],was={...it};
-    for(const bad of [{sec:'<img src=x>',reps:5},{sec:30,reps:'<b>'},{sec:undefined,reps:undefined},{load:'<b>'}]){Object.assign(it,was,bad);out.push(BACKUP.checkBackup(file()).error??null)}return out});
+    for(const bad of [{sec:'<img src=x>',reps:5},{sec:30,reps:'<b>'},{sec:undefined,reps:undefined},{load:'<b>'}]){Object.assign(it,was,bad);out.push(BACKUP.checkBackup(file()).error??null)}
+    Object.assign(it,was);const w=docs['week-001'],b=w.sessions[0].blocks.find(b=>b.items?.some(i=>i.load)),old=JSON.parse(JSON.stringify(b));docs['log-001-0']={kind:'log',n:1,k:0,born:w.born,date:w.start,sets:{},replaced:[{bi:1,key:'1.0',sets:[],block:old}]};
+    window.fine=BACKUP.checkBackup(file()).error??null;old.items.find(i=>i.load).sec=20;window.old=BACKUP.checkBackup(file()).error??null;return out});
+  A.equal(await p.evaluate(()=>window.fine),null);A.match(await p.evaluate(()=>window.old),/damaged/);
   A.equal(say[0],null);for(const e of say.slice(1))A.match(String(e),/exercise that is not valid/);A.deepEqual(errors,[]);await c.close();
 });
 
@@ -502,6 +505,23 @@ T('a whole session is logged from the bar, one tap a round, with undo and typed 
   const want=(await p.textContent('#count')).match(/(\d+)\/(\d+)/);A.equal(want[1],want[2]);A.ok(+want[2]>=20);
   await bar.click();taps++;await settle(900);A.equal((await main())['log-001-0'].done,true);A.match(await p.textContent('#board .b'),/1\/4/);
   A.ok(taps<=22,`${taps} taps for ${want[2]} sets`);A.deepEqual(errors,[]);await c.close();
+});
+
+T('the bar shows what it logs, skips only in its own session, and Undo never takes back another tab’s work',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}}),bar=p.locator('#now .go');await go('session-0');
+  while(await bar.getAttribute('data-a')!=='round')await p.click('#now .skip');
+  const bi=await bar.getAttribute('data-b');
+  // a number being typed is on the bar at once
+  await p.locator(`#b${bi} .tgt`).first().click();await p.locator(`#b${bi} .ed input[data-p=r]`).first().fill('3');A.match(await p.textContent('#now .at small'),/(× 3|: 3) ?/);
+  // of a half-ticked round only the rest is offered
+  if(await p.locator(`#b${bi} .rnd .tick`).count()>1){const was=await p.textContent('#now .at b');await p.locator(`#b${bi} .rnd .tick`).first().click();const now=await p.textContent('#now .at b');A.ok(now.length<was.length&&was.endsWith(now),was+' / '+now)}
+  await bar.click();await settle(900);
+  // another tab changes the round that Undo would take back
+  await p.evaluate(bi=>{const m=window.mainDocs(),l=JSON.parse(JSON.stringify(m['log-001-0'])),key=Object.keys(l.sets).filter(k=>k.startsWith(bi+'.')).at(-1);l.sets[key][0].r=9;m['log-001-0']=l;window.db.emit()},bi);await settle(900);
+  if(await p.locator('#timer >> text=Undo').isVisible())await p.click('#timer >> text=Undo');await settle(900);
+  A.ok(Object.values((await main())['log-001-0'].sets).flat().some(q=>q?.r===9&&q.d));
+  // leaving ends Undo, and what was skipped here is asked for in the next session
+  await go('today');await go('session-0');A.equal(await p.locator('#timer >> text=Undo').isVisible(),false);await go('session-1');A.equal(await bar.getAttribute('data-a'),'warm');A.deepEqual(errors,[]);await c.close();
 });
 
 // Apple: 44 x 44 points; Android: three to five places in the bar; WCAG 2.2: nothing focused is hidden, no dragging needed.

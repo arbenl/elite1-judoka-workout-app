@@ -655,9 +655,11 @@ function nextStep(w,k){
   for(let bi=from;bi<list.length;bi++){const x=ui.skip[bi]?null:stepDone(l,list[bi],bi);if(x)return {...x,bi}}
   return null;
 }
+// The exercises of a round that are not ticked yet.
+const left=(l,b,bi,j)=>b.items.map((_,ii)=>ii).filter(ii=>leftover(l,b,bi,ii)||!setOf(l,bi,ii,j).d);
 function roundText(l,b,bi,j){
-  return b.items.map((it,ii)=>{
-    const q=leftover(l,b,bi,ii)?{}:setOf(l,bi,ii,j),r=q.r??(it.sec||it.reps),x=X[it.id],load=q.w??(x.t==='load'?toLb(+target(it.load)):0),u=unitOf(x);
+  return left(l,b,bi,j).map(ii=>{
+    const it=b.items[ii],q=leftover(l,b,bi,ii)?{}:setOf(l,bi,ii,j),r=q.r??(it.sec||it.reps),x=X[it.id],load=q.w??(x.t==='load'?toLb(+target(it.load)):0),u=unitOf(x);
     return (load?show(load)+' '+U()+' × ':'')+r+(load&&u==='reps'?'':' '+u);
   }).join(' + ');
 }
@@ -667,7 +669,7 @@ function nowBar(){
   el.hidden=!open;if(!open){el.innerHTML='';return}
   const x=nextStep(w,k),l=L(w,k)||{};
   if(!x){el.innerHTML='<div><small>Everything is logged</small><b>Add a word in the journal if you like</b></div><button class="go" data-a="finish">Finish</button>';return}
-  const b=w.sessions[k].blocks[x.bi],name=x.act==='round'?b.items.map(it=>esc(X[it.id].n)).join(' + '):title(b);
+  const b=w.sessions[k].blocks[x.bi],name=x.act==='round'?left(l,b,x.bi,x.j).map(ii=>esc(X[b.items[ii].id].n)).join(' + '):title(b);
   let small=b.min?b.min+' min':'Next';if(x.act==='round')small=`Round ${x.j+1} of ${x.n}: ${esc(roundText(l,b,x.bi,x.j))}`;
   if(x.act==='toBlock')small=x.go==='Enter'?'Result to enter':'Sets to confirm';
   el.innerHTML=`<button class="at" data-a="toBlock" data-b="${x.bi}" aria-label="Show ${name}"><small>${small}</small><b>${name}</b></button><button class="skip" data-a="skipStep" data-b="${x.bi}">Skip</button><button class="go" data-a="${x.act}" data-b="${x.bi}" data-bar="1" ${x.j===undefined?'':`data-j="${x.j}"`} aria-pressed="false" aria-label="${x.go}: ${name}${x.act==='round'?', round '+(x.j+1):''}">${x.go}</button>`;
@@ -760,7 +762,7 @@ function draw(keep){
   view.innerHTML=(real.status==='fail'&&!sand&&!lostSight?'<p class="note">Your account is not reachable right now. Entries stay on this device and sync when it returns.</p>':'')+h;
   $('#tabs').innerHTML=TABS.map(([k,n])=>`<a href="#${k}" class="${k===r||(k==='today'&&lift)||(k==='plan'&&r==='check-in')?'on':''}" ${k===r?'aria-current="page"':''}>${icon(ICON[k])}<span>${n}</span></a>`).join('');$('#tabs').hidden=!prof();
   cockpit();onScreen?.disconnect();figures(view);if($('#hx'))drawHist();
-  if(shownRoute!==r){if(shownRoute&&!keep){scrollTo(0,0);view.querySelector('h1')?.focus({preventScroll:true})}shownRoute=r}
+  if(shownRoute!==r){ui.last=null;ui.skip={};nowBar();if(shownRoute&&!keep){scrollTo(0,0);view.querySelector('h1')?.focus({preventScroll:true})}shownRoute=r}
   lastPrint=printOf();
 }
 function adoptCard(){
@@ -804,6 +806,11 @@ function tickSet(q,it){
   if(q.r===undefined||q.r==='')q.r=it.sec||it.reps;
   if(it.load&&(q.w===undefined||q.w===''))q.w=toLb(+target(it.load));
   q.d=1;
+}
+// What Undo may take back: exactly these sets of these exercises, as they were ticked.
+function lastOne(w,k,bi,j,todo){
+  const l=L(w,k)||{},key=ii=>bi+'.'+ii;
+  return cp({n:w.n,born:w.born??null,k,bi,j,todo,done:!!l.done,plan:w.sessions[k].blocks[bi]?.items?.map(i=>i.id)||[],sets:todo.map(ii=>[l.rx?.[key(ii)]??null,l.sets?.[key(ii)]?.[j]??null])});
 }
 function putSet(l,b,bi,ii,j,change){
   const key=bi+'.'+ii;
@@ -868,7 +875,7 @@ const A={
     quietly(()=>edit(k,l=>putSet(l,bl,bi,ii,j,q=>{if(on)tickSet(q,it);else delete q.d})));
     delete ui.edit[bi+'.'+ii+'-'+j];
     const l=L(w,k),full=bl.items.every((_,x)=>setOf(l,bi,x,j).d);
-    ui.last=on?{n:w.n,born:w.born,k,bi,j,todo:[ii]}:null;
+    ui.last=on?lastOne(w,k,bi,j,[ii]):null;
     if(full){delete ui.open[bi+':'+j];if(on)rest(bl.rest)}else if(!on)ui.open[bi+':'+j]=true;
     redraw(bi,'.tick[aria-pressed=false]');
   },
@@ -882,13 +889,13 @@ const A={
     if(todo.some(ii=>had[ii].r===0||(bl.items[ii].load&&had[ii].w===0))){toast('Zero does not count as a set. Change it, or skip.');moveOn();return}
     quietly(()=>edit(k,l=>{for(const ii of todo)putSet(l,bl,bi,ii,j,q=>tickSet(q,bl.items[ii]))}));
     for(const ii of todo)delete ui.edit[bi+'.'+ii+'-'+j];
-    delete ui.open[bi+':'+j];ui.last={n:w.n,born:w.born,k,bi,j,todo};
+    delete ui.open[bi+':'+j];ui.last=lastOne(w,k,bi,j,todo);
     rest(bl.rest);redraw(bi);moveOn();
   },
   undoRound(){
     flushTyping();
     const x=ui.last,w=W(),k=curK();ui.last=null;stopT();
-    if(!x||x.n!==w.n||x.born!==w.born||x.k!==k)return;
+    if(!x||canon(x)!==canon(lastOne(w,k,x.bi,x.j,x.todo))){nowBar();toast('This round was changed since, so nothing was undone.');return}
     quietly(()=>edit(k,l=>{for(const ii of x.todo){const q=l.sets?.[x.bi+'.'+ii]?.[x.j];if(q)delete q.d}}));
     redraw(x.bi);moveOn();
   },
@@ -1101,7 +1108,7 @@ document.addEventListener('input',e=>{
     }
     quietly(()=>{
       keepSet(k,w,bi,ii,+d.j,d.p,v);
-      edit(k,l=>putSet(l,b,bi,ii,+d.j,q=>{q[d.p]=v;seen[mark(d.p)]=v;if(q[other]===undefined&&!Number.isNaN(m))seen[mark(other)]=q[other]=ov}),w);
+      edit(k,l=>putSet(l,b,bi,ii,+d.j,q=>{q[d.p]=v;seen[mark(d.p)]=v;if(q[other]===undefined&&!Number.isNaN(m))seen[mark(other)]=q[other]=ov}),w);nowBar();
     });
   }
   else if(d.c){const w=W(),k=curK(),v=t.value;typing(()=>quietly(()=>writeText(k,w,d.c,v)))}

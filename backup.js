@@ -6,6 +6,9 @@ const text=(v,n)=>typeof v==='string'&&v.length<=n,date=v=>typeof v==='string'&&
 const need=(ok,msg)=>{if(!ok)throw new Error(msg)};
 const KINDS=['warm','cond','test','complex','superset','giant','straight'],AREA=v=>E.AREAS.includes(v);
 const goodRx=r=>obj(r)&&Object.hasOwn(X,r.id)&&int(r.rounds,1,20)&&(r.load==null||num(r.load,0,1200))&&(r.reps==null||num(r.reps,0,500))&&(r.sec==null||num(r.sec,0,3600));
+const goodItem=i=>obj(i)&&Object.hasOwn(X,i.id)&&(i.reps!=null||i.sec!=null)&&(i.reps==null||num(i.reps,1,500))&&(i.sec==null||num(i.sec,1,3600))&&(X[i.id].t==='load'?i.sec==null&&num(i.load,1,1200):i.load==null||num(i.load,0,1200));
+// The block as it was before a swap: Undo swap puts it into the plan again.
+const goodOld=b=>obj(b)&&KINDS.includes(b.kind)&&text(b.label,200)&&int(b.rounds,1,60)&&(b.how===undefined||text(b.how,2000))&&Array.isArray(b.items)&&b.items.length>0&&b.items.every(goodItem);
 const goodSets=a=>Array.isArray(a)&&a.length<=60&&a.every(s=>obj(s)&&['w','r'].every(k=>s[k]===undefined||s[k]===''||num(s[k],0,5000)));
 const CHECK={
   profile(d){
@@ -44,7 +47,7 @@ const CHECK={
         need(b.kind!=='test'||Object.hasOwn(std,b.std),id+' tests something unknown');
         need(b.kind!=='cond'||(num(b.work,0,3600)&&num(b.off,0,3600)),id+' has damaged conditioning');
         need((b.drills||[]).every(q=>M.some(m=>m.id===q.track)&&int(q.level,0,20)),id+' has an unknown drill');
-        need((b.items||[]).every(i=>obj(i)&&Object.hasOwn(X,i.id)&&(i.reps!=null||i.sec!=null)&&(i.reps==null||num(i.reps,1,500))&&(i.sec==null||num(i.sec,1,3600))&&(X[i.id].t==='load'?i.sec==null&&num(i.load,1,1200):i.load==null||num(i.load,0,1200))),id+' has an exercise that is not valid');
+        need((b.items||[]).every(goodItem),id+' has an exercise that is not valid');
         need(['warm','cond','test'].includes(b.kind)||(b.items?.length>0&&num(b.rest,0,900)),id+' has an empty block');
       }
     }
@@ -58,7 +61,7 @@ const CHECK={
     need(d.sets===undefined||obj(d.sets),id+' is damaged');
     for(const k in d.sets||{})need(at(k)&&goodSets(d.sets[k]),id+' has sets that fit no exercise');
     for(const k in d.rx||{})need(goodRx(d.rx[k]),id+' has a damaged prescription');
-    need(d.replaced===undefined||(Array.isArray(d.replaced)&&d.replaced.every(q=>obj(q)&&goodSets(q.sets||[])&&(!q.rx||goodRx(q.rx)))),id+' is damaged');
+    need(d.replaced===undefined||(Array.isArray(d.replaced)&&d.replaced.every(q=>obj(q)&&goodSets(q.sets||[])&&(!q.rx||goodRx(q.rx))&&(!q.block||goodOld(q.block)))),id+' is damaged');
     for(const k in d.tests||{})need(Object.hasOwn(std,k)&&num(d.tests[k],0,6000),id+' has a test result that is not valid');
     need((d.mins==null||num(d.mins,-1e7,1e7))&&(d.own==null||num(d.own,1,300)),id+' has a duration that is not valid');need(d.t1==null||num(d.t1,0,1e14),id+' has a time that is not valid');
     const j=d.journal;need(j===undefined||(obj(j)&&(j.text===undefined||text(j.text,50000))&&(j.rpe==null||num(j.rpe,1,10))),id+' has a damaged journal');
