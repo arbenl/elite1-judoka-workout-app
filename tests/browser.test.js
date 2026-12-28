@@ -400,9 +400,9 @@ T('Today shows no maximum attempts on a required rest day',async()=>{
 T('history: calendar, streaks, weeks, minutes and calories',async()=>{
   const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');await tickAll(p);await p.fill('#mins','48');await p.fill('#jt','calendar day');await p.click('[data-a=finish]');await settle(1200);let l=(await main())['log-001-0'];A.equal(l.own,48);A.ok(l.t1>0);
   await p.evaluate(()=>{const m=window.mainDocs(),l=JSON.parse(JSON.stringify(m['log-001-0'])),put=(k,d,mins)=>{m['log-001-'+k]={...JSON.parse(JSON.stringify(l)),k,date:d,mins,own:undefined,t1:undefined,sets:{},rx:{},cond:{},warm:{},tests:{pu:5},journal:{text:'day '+d,rpe:6}}};put(1,'2026-03-03',30);put(2,'2026-03-04',null);put(3,'2026-03-20',0);m.mob={kind:'mob',lv:{},days:{'2026-03-10':{hip:0},'2026-03-20':{hip:0}}};window.db.emit()});await p.waitForTimeout(200);
-  await go('log');const t=await p.textContent('#ll');A.match(t,/48 min/);A.match(t,/about 455 kcal/);A.match(t,/Mar 1 – Mar 7[\s\S]*2 workouts[\s\S]*30 min/);A.doesNotMatch(t,/ 0 min|null|NaN|undefined/);A.equal(await p.locator('.grid .now').count(),1);A.equal(await p.locator('[data-a=calMove][data-d="1"]').isDisabled(),true);
+  await go('log');const t=await p.textContent('#ll');A.match(t,/48 min/);A.match(t,/about 455 kcal/);A.match(t,/Mar 2 – Mar 8[\s\S]*2 workouts[\s\S]*30 min/);A.doesNotMatch(t,/ 0 min|null|NaN|undefined/);A.equal(await p.locator('.grid .now').count(),1);A.equal(await p.locator('[data-a=calMove][data-d="1"]').isDisabled(),true);
   for(let i=0;i<40&&!/March 2026/.test(await p.textContent('.cal h2'));i++)await p.click('[data-a=calMove][data-d="-1"]');
-  A.deepEqual(await p.locator('.grid button').evaluateAll(b=>b.map(x=>[x.textContent,x.className])),[['3','on jr'],['4','on jl'],['20','on mo']]);A.deepEqual(await p.locator('.grid .mo').allTextContents(),['10','20']);A.equal(await p.locator('.grid i').count(),0);
+  A.deepEqual(await p.locator('.grid button').evaluateAll(b=>b.map(x=>[x.textContent,x.className])),[['3','on jr'],['4','on jl'],['20','on mo']]);A.deepEqual(await p.locator('.grid .mo').allTextContents(),['10','20']);A.equal(await p.locator('.grid i').count(),6);
   await p.click('.grid button >> nth=2');await p.waitForTimeout(100);A.equal(await p.locator('details[data-date="2026-03-20"]').getAttribute('open'),'');await p.fill('#q','calendar day');A.equal(await p.locator('#ll details:visible').count(),1);A.equal(await p.locator('.wk:visible').count(),1);await p.fill('#q','');
   // a day found while a search hides it; an empty session is no workout
   await p.fill('#q','zzz');await p.click('.grid button >> nth=2');A.equal(await p.locator('details[data-date="2026-03-20"]').isVisible(),true);
@@ -441,7 +441,13 @@ T('a swap in another tab is seen before a single digit is saved',async()=>{
 T('minutes in a recovered part are put back',async()=>{
   const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');await p.focus('#mins');await p.keyboard.type('45');
   await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));w.born=(w.born||1)+1;m['week-001']=w;window.db.emit()});await settle(1500);
-  await go('profile');A.match(await p.textContent('main'),/undone on another device/);await p.evaluate(()=>{for(const d of document.querySelectorAll('details'))d.open=true});await p.locator('details',{hasText:'"own": 45'}).locator('[data-a=putBack]').click();await settle(1500);A.equal((await main())['log-001-0'].own,45);A.deepEqual(errors,[]);await c.close();
+  await go('profile');A.match(await p.textContent('main'),/undone on another device/);await p.evaluate(()=>{for(const d of document.querySelectorAll('details'))d.open=true});await p.locator('details',{hasText:'"own": 45'}).locator('[data-a=putBack]').click();await settle(1500);const all=await main(),old=Object.entries(all).filter(([k,l])=>k.startsWith('log-old-')&&l.own===45);A.equal(old.length,1);A.ok(old[0][1].born!==all['week-001'].born);A.equal(all['log-001-0']?.own,undefined);await go('log');A.match(await p.textContent('main'),/45 min/);A.deepEqual(errors,[]);await c.close();
+});
+
+T('pain that rules out every drill leaves nothing to start on Today',async()=>{
+  const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE}});
+  await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001'])),d=(new Date().getDay()+6)%7;w.pain=['back'];w.days=[0,1,2,3].map(i=>(d+1+i)%7);m['week-001']=w;window.db.emit()});await p.waitForTimeout(300);await go('plan');await go('today');
+  A.equal(await p.locator('[data-a=mobStart]').count(),0);A.equal(await p.locator('.hero svg.mv').count(),0);A.match(await p.textContent('.hero h1'),/^Rest day$/);A.match(await p.textContent('main'),/Rest today/);A.deepEqual(errors,[]);await c.close();
 });
 
 T('figures move in the session, open large with a tap, and rest off screen',async()=>{
@@ -456,7 +462,7 @@ T('today: the week, the session card, the other sessions and mobility',async()=>
   const {c,p,errors,go,main}=await open('account',{seed:{profile:PROFILE}});
   const set=fn=>p.evaluate(`(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001'])),d=(new Date().getDay()+6)%7;(${fn})(w,d);m['week-001']=w;window.db.emit()})()`).then(()=>p.waitForTimeout(250));
   await set('(w,d)=>{const z=new Date();z.setDate(z.getDate()-d);w.start=`${z.getFullYear()}-${String(z.getMonth()+1).padStart(2,"0")}-${String(z.getDate()).padStart(2,"0")}`;w.days=[0,1,2,3].map(i=>(d+i)%7)}');await go('plan');await go('today');
-  A.equal(await p.locator('.days button').count(),4);A.equal(await p.locator('.days .now').count(),1);A.match(await p.textContent('.hero'),/Today, session 1 of 4/);A.match(await p.textContent('.hero'),/\d × \d/);A.equal(await p.locator('.hero .who svg animate').first().count(),1);
+  A.equal(await p.locator('.days button').count(),4);A.equal(await p.locator('.days .now').count(),1);A.match(await p.textContent('.hero'),/Today, session 1 of 4/);A.match(await p.textContent('.hero'),/\d × \d/);A.ok(await p.locator('.hero .who svg animate').count()>0);A.equal(await p.locator('.next1 animate,.rail animate').count(),0);
   A.equal(await p.locator('.rail button').count(),3);A.match(await p.textContent('.next1'),/Lying figure four/);await p.click('.next1 .tick');A.doesNotMatch(await p.textContent('.next1'),/Lying figure four/);
   await p.click('.hero .go');await p.waitForSelector('#live',{state:'attached'});await tickAll(p);await go('today');A.match(await p.textContent('.hero .go'),/Continue, (\d+) of \1 sets/);
   await go('session-0');await p.click('[data-a=finish]');await p.waitForTimeout(100);A.equal(await p.locator('.days .on').count(),1);A.match(await p.textContent('.days .on.now'),/\d/);A.match(await p.textContent('.hero h1'),/Off day/);A.match(await p.textContent('.rail'),/Done/);

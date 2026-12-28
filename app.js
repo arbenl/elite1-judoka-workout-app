@@ -15,8 +15,8 @@ const backSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 const mat=done=>`<svg class="mat" viewBox="0 0 48 48" aria-hidden="true"><rect x="3" y="3" width="42" height="42" fill="none" stroke="var(--red)" stroke-width="4"/><path d="M5 19h24M19 29h24M29 5v24M19 19v24" stroke="var(--edge)" fill="none"/><rect x="13" y="18" width="4" height="12" fill="#fff" stroke="var(--ink)"/><rect x="31" y="18" width="4" height="12" fill="var(--mark)"/>${done?'<rect x="22" y="11" width="4" height="26" fill="var(--red)"/>':''}</svg>`;
 const unitBtn=()=>`<button class="unit" data-a="unit" aria-label="Weights in ${kg()?'kilos':'pounds'}. Switch to ${kg()?'pounds':'kilos'}"><span class="${kg()?'on':''}">kg</span><span class="${kg()?'':'on'}">lb</span></button>`;
 // A small moving figure; a tap shows it large with the main cue.
-const fig=(id,name)=>MOVES.has(id)?`<button class="fig" data-a="how" data-id="${id}" data-name="${esc(name)}" aria-label="Show how: ${esc(name)}">${MOVES.svg(id)}</button>`:'';
-const drillFig=(track,lv,name)=>fig(MOVES.DRILL[track]?.[lv],name);
+const fig=(id,name,still)=>MOVES.has(id)?`<button class="fig" data-a="how" data-id="${id}" data-name="${esc(name)}" aria-label="Show how: ${esc(name)}">${MOVES.svg(id,'',!!still)}</button>`:'';
+const drillFig=(track,lv,name,still)=>fig(MOVES.DRILL[track]?.[lv],name,still);
 const COND={bike:'bike',run:'run',hill:'hill'};
 const cap=t=>t[0].toUpperCase()+t.slice(1);
 
@@ -107,11 +107,13 @@ const mondayFor=()=>dow()===6?plus(today(),1):plus(today(),-dow()),nextStart=()=
 function freeLogs(w){
   for(let k=0;k<4;k++){const id=lid(w.n,k),l=D()[id];if(l?.kind==='log'&&!ofWeek(l,{born:w.born??-1}))moveLog(id,l);else if(l?.kind==='log'&&l.born==null&&hasWork(l))moveLog(id,l)}
 }
-function moveLog(id,l){ // never over another log that was set aside before
+// A free place for a log of an undone week: never over another log that was set aside before.
+function asidePlace(l){
   const base=`log-old-${l.born||l.t0||Date.now()}-${l.k}`,taken=x=>D()[x]?.kind==='log'&&canon(D()[x])!==canon(l);
   let to=base;for(let n=2;taken(to);n++)to=base+'-'+n;
-  save(to,l);st().remove(id);
+  return to;
 }
+function moveLog(id,l){save(asidePlace(l),l);st().remove(id)}
 const hasWork=l=>Object.keys(l.sets||{}).length>0||!!l.own||!!l.journal?.text||!!l.journal?.mood||!!l.journal?.rpe||!!l.replaced?.length||Object.keys(l.tests||{}).length>0||Object.keys(l.cond||{}).length>0||Object.keys(l.warm||{}).length>0;
 function finishWeek(w,days,extra={}){
   w.start=nextStart();
@@ -301,9 +303,9 @@ function board(){
   if(!w||!cyc(w.cycle)){el.innerHTML='';return}
   const c=cyc(w.cycle),len=E.cycleLen(c)+(c.test?1:0),before=c.blocks.slice(0,w.b).reduce((t,b)=>t+b.len,0),at=Math.min(len,before+w.wk+1),slim=!['today',''].includes(r);
   const ends=[];c.blocks.reduce((t,b)=>(ends.push(t+b.len),t+b.len),0);
-  const n=w.sessions.filter(s=>!s.rest).length,kind=w.test?'max-out week':E.BLOCK[w.block].toLowerCase()+' block';
+  const n=w.sessions.filter(s=>!s.rest).length;
   el.className=slim?'slim':'slim home';
-  el.innerHTML=`<div class="w"><small>Week</small><span class="big">${at}/${len}</span>${slim?'':`<small class="kind">${kind}</small>`}</div><div class="b"><span class="big">${realDone(w)}/${n}</span><small>done</small>${unitBtn()}<a class="set1" href="#profile" aria-label="Settings">${gear}<em>Settings</em></a></div>`
+  el.innerHTML=`<div class="w"><small>Week</small><span class="big">${at}/${len}</span></div><div class="b"><span class="big">${realDone(w)}/${n}</span><small>done</small>${unitBtn()}<a class="set1" href="#profile" aria-label="Settings">${gear}<em>Settings</em></a></div>`
   +`<div class="belt" role="img" aria-label="Week ${at} of ${len} in this cycle">${Array.from({length:len},(_,i)=>`<i class="${i+1<at?'d':i+1===at?'n':i+1>E.cycleLen(c)?'t':''} ${ends.includes(i+1)?'e':''}"></i>`).join('')}</div>`;
 }
 const V={
@@ -319,13 +321,13 @@ today(){
   const next=[...open].sort((a,b)=>w.days[a]-w.days[b])[0],hold=next!=null?testWait(w,next):null;
   let h=weekStrip(w)+notices(w);
   if(due(w))h+=`<div class="call"><h2 style="margin:0 0 6px">Weekly check-in</h2><p>Two minutes on how last week went, and the next one gets written.</p><button data-go="check-in">Start check-in</button></div>`;
-  const real=w.sessions.map((_,i)=>i).filter(i=>!w.sessions[i].rest),why=w.why?.[0]?`<p class="why"><b>This week:</b> ${esc(w.why[0])}</p>`:'';
+  const real=w.sessions.map((_,i)=>i).filter(i=>!w.sessions[i].rest),why=w.why?.[0]?`<details class="why"><summary>Why this week looks like this</summary><p>${esc(w.why[0])}</p></details>`:'';
   if(k!=null){
     const s=safe(w,k).s,l=L(w,k),m=mainOf(s),c=setCount(s,l),n=real.indexOf(k)+1,count=s.blocks.reduce((t,b)=>t+(b.items?.length||0),0),moves=s.blocks.filter(b=>b.std||b.kind==='cond').length;
-    h+=`<div class="hero"><div class="say"><small>${w.days[k]===dow()&&inWeek?'Today':l?'In progress':'Next'}${n?`, session ${n} of ${real.length}`:''}</small><h1 tabindex="-1">${esc(s.name)}</h1>${m?`<p class="lift1"><b>${esc(X[m.it.id].n)}</b><span>${m.b.rounds} × ${amount(m.it)}</span>${m.it.load?`<span>${shownLoad(m.it)}</span>`:''}</p>`:`<ul>${s.blocks.filter(b=>b.kind!=='warm').slice(0,3).map(b=>`<li>${title(b)}</li>`).join('')}</ul>`}<small>${s.min} min${count?`, ${count} exercises`:moves?`, ${moves} ${moves===1?'part':'parts'}`:''}</small></div><div class="who">${MOVES.svg(mainMove(s))}</div><button class="go wide" data-go="session-${k}">${l?`Continue${c.want?`, ${c.did} of ${c.want} sets`:' session'}`:'Start session'}</button></div>${why}${others(w,k)}${mobRow()}<details class="full"><summary>Everything in this session</summary>${preview(s)}</details>`;
+    h+=`<div class="hero"><div class="say"><small>${w.days[k]===dow()&&inWeek?'Today':l?'In progress':'Next'}${n?`, session ${n} of ${real.length}`:''}</small><h1 tabindex="-1">${esc(s.name)}</h1>${m?`<p class="lift1"><b>${esc(X[m.it.id].n)}</b><span>${m.b.rounds} × ${amount(m.it)}</span>${m.it.load?`<span>${shownLoad(m.it)}</span>`:''}</p>`:`<ul>${s.blocks.filter(b=>b.kind!=='warm').slice(0,3).map(b=>`<li>${title(b)}</li>`).join('')}</ul>`}<small>${s.min} min${count?`, ${count} exercises`:moves?`, ${moves} ${moves===1?'part':'parts'}`:''}</small></div><div class="who">${MOVES.svg(mainMove(s))}</div><button class="go wide" data-go="session-${k}">${l?`Continue${c.want?`, ${c.did} of ${c.want} sets`:' session'}`:'Start session'}</button></div>${others(w,k)}${mobRow()}${why}<details class="full"><summary>Everything in this session</summary>${preview(s)}</details>`;
   }else{
-    const s=next!=null?safe(w,next).s:null,m=mobNext();
-    h+=`<div class="hero"><div class="say"><small>${open.length?'Recovery':'All sessions logged'}</small><h1 tabindex="-1">${rest?'Rest day: mobility':open.length?'Off day: mobility':'Week complete'}</h1><p>${s&&hold?`Rest first. Test sessions need a full rest day between them: ${esc(s.name)} opens in ${hold} ${hold===1?'day':'days'}.`:s?`Next: ${esc(s.name)} on ${DAYL[w.days[next]]}${today()<w.start?', '+nice(plus(w.start,w.days[next])).split(', ')[1]:''}, about ${s.min} minutes.`:'Recover well. The next week is written after your check-in.'}</p></div><div class="who">${MOVES.svg(m?m.fig:'crossed')}</div><button class="go wide" data-a="mobStart">Start mobility</button>${s&&!hold?`<button class="wide" data-go="session-${next}">Do ${esc(s.name)} today</button>`:''}</div>${others(w)}<h2>Mobility</h2><div id="flow">${flow()}</div>`;
+    const s=next!=null?safe(w,next).s:null,m=mobNext(),none=!drillsNow().length,all=realDone(w)===real.length;
+    h+=`<div class="hero"><div class="say"><small>${open.length?'Recovery':all?'All sessions done':`${realDone(w)} of ${real.length} sessions with enough work`}</small><h1 tabindex="-1">${!open.length?(all?'Week complete':'Week finished'):none?'Rest day':rest?'Rest day: mobility':'Off day: mobility'}</h1><p>${s&&hold?`Rest first. Test sessions need a full rest day between them: ${esc(s.name)} opens in ${hold} ${hold===1?'day':'days'}.`:s?`Next: ${esc(s.name)} on ${DAYL[w.days[next]]}${today()<w.start?', '+nice(plus(w.start,w.days[next])).split(', ')[1]:''}, about ${s.min} minutes.`:'Recover well. The next week is written after your check-in.'}</p></div><div class="who">${m?MOVES.svg(m.fig):mat(!none)}</div>${none?'':'<button class="go wide" data-a="mobStart">Start mobility</button>'}${s&&!hold?`<button class="wide" data-go="session-${next}">Do ${esc(s.name)} today</button>`:''}</div>${others(w)}<h2>Mobility</h2><div id="flow">${flow()}</div>`;
   }
   return h},
 session(k){
@@ -419,14 +421,15 @@ function lostTests(w){
 const doneSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" aria-hidden="true"><path d="M4 13l5 5L20 6"/></svg>';
 // Seven days: what is planned, what is done. A session done on another day shows on the day it was done.
 function weekStrip(w){
-  const now=today(),end=plus(w.start,6),at={};
-  w.sessions.forEach((s,k)=>{if(s.rest)return;const l=L(w,k),d=fin(w,k)&&l.date>=w.start&&l.date<=end?l.date:plus(w.start,w.days[k]);if(at[d]===undefined||!fin(w,k))at[d]=k});
+  const now=today(),end=plus(w.start,6),plan={},hit={};
+  w.sessions.forEach((s,k)=>{if(s.rest)return;const l=L(w,k);if(E.isDone(s,l))hit[l.date>=w.start&&l.date<=end?l.date:plus(w.start,w.days[k])]=k;else plan[plus(w.start,w.days[k])]=k});
   const cell=(_,i)=>{
-    const d=plus(w.start,i),k=at[d],hit=k!==undefined&&fin(w,k),shut=k!==undefined&&!hit&&testWait(w,k),cls=[hit?'on':k!==undefined?'plan':'',d===now?'now':''].filter(Boolean).join(' '),in1=`<small>${DAY[i][0]}</small><b>${local(d).getDate()}</b>`;
-    return k===undefined||shut?`<span class="${cls}" ${d===now||shut?`role="img" aria-label="${DAYL[i]}${d===now?', today':''}, ${shut?esc(w.sessions[k].name)+' after a rest day':'no session'}"`:'aria-hidden="true"'}>${in1}</span>`:`<button class="${cls}" data-go="session-${k}" aria-label="${DAYL[i]}${d===now?', today':''}: ${esc(w.sessions[k].name)}, ${hit?'done':'planned'}">${in1}${hit?doneSvg:''}</button>`;
+    const d=plus(w.start,i),h=hit[d],q=plan[d],k=q??h,shut=q!==undefined&&!fin(w,q)&&testWait(w,q),name=n=>esc(w.sessions[n].name),cls=[h!==undefined&&q===undefined?'on':q!==undefined?'plan':'',d===now?'now':''].filter(Boolean).join(' '),in1=`<small>${DAY[i][0]}</small><b>${local(d).getDate()}</b>${h!==undefined?doneSvg:''}`;
+    const what=[h!==undefined?name(h)+', done':'',q!==undefined?name(q)+(shut?', after a rest day':fin(w,q)?', closed with too few sets':', planned'):''].filter(Boolean).join('; ')||'no session';
+    return k===undefined||shut?`<span class="${cls}" ${d===now||shut?`role="img" aria-label="${DAYL[i]}${d===now?', today':''}: ${what}"`:'aria-hidden="true"'}>${in1}</span>`:`<button class="${cls}" data-go="session-${k}" aria-label="${DAYL[i]}${d===now?', today':''}: ${what}">${in1}</button>`;
   };
   const run=weeksInRow();
-  return `<section class="week" aria-label="This week"><div class="days">${Array.from({length:7},cell).join('')}</div><p><small id="saved">${esc(st()===sand?'Practice':real.label())}</small>${run>1?`<small>${run} full weeks in a row</small>`:''}</p></section>`;
+  return `<section class="week" aria-label="This week"><div class="days">${Array.from({length:7},cell).join('')}</div><p><small><b>${w.test?'Max-out week':cap(E.BLOCK[w.block].toLowerCase())+' block'}</b>${run>1?`, ${run} full weeks in a row`:''}</small><small id="saved">${esc(st()===sand?'Practice':real.label())}</small></p></section>`;
 }
 // Whole weeks with every session done. The running week counts once it is full and never breaks the row.
 function weeksInRow(){
@@ -438,7 +441,7 @@ function weeksInRow(){
   }
   return n;
 }
-const mainOf=s=>{const b=s.blocks.find(x=>x.items?.some(i=>i.main))||s.blocks.find(x=>x.items?.length);return b?{b,it:b.items.find(i=>i.main)||b.items[0]}:null};
+const mainOf=s=>{const b=s.blocks.find(x=>x.items?.some(i=>i.main))||s.blocks.find(x=>x.items?.length&&isFocus(x))||s.blocks.find(x=>x.items?.length);return b?{b,it:b.items.find(i=>i.main)||b.items[0]}:null};
 function setCount(s,l){
   let did=0,want=0;
   s.blocks.forEach((b,bi)=>{if(!['warm','cond','test'].includes(b.kind)&&b.items?.length){want+=b.rounds*b.items.length;b.items.forEach((_,ii)=>{did+=Math.min(b.rounds,(l?.sets?.[bi+'.'+ii]||[]).filter(q=>q?.d).length)})}});
@@ -447,18 +450,19 @@ function setCount(s,l){
 function others(w,k){
   const list=w.sessions.map((s,i)=>i).filter(i=>i!==k&&!w.sessions[i].rest).sort((a,b)=>w.days[a]-w.days[b]);
   if(!list.length)return '';
-  return `<h2>${k==null?'This week’s sessions':'Also this week'}</h2><div class="rail" tabindex="0" role="group" aria-label="Sessions of this week">${list.map(i=>{const s=safe(w,i).s,hit=fin(w,i),l=L(w,i),shut=!hit&&testWait(w,i),tag=shut?'div':'button';return `<${tag} ${shut?'':`data-go="session-${i}"`}><span class="tile">${MOVES.svg(mainMove(s),'',true)}</span><span><small>${DAYL[w.days[i]]}</small><b>${esc(s.name)}</b><small>${hit?`<i class="ok">${doneSvg}</i>Done`:shut?'After a rest day':l?'In progress':s.min+' min'}</small></span></${tag}>`}).join('')}</div>`;
+  return `<h2>${k==null?'This week’s sessions':'Also this week'}</h2><div class="rail" tabindex="0" role="group" aria-label="Sessions of this week">${list.map(i=>{const s=safe(w,i).s,l=L(w,i),hit=E.isDone(w.sessions[i],l),shut=!fin(w,i)&&testWait(w,i),tag=shut?'div':'button';return `<${tag} ${shut?'':`data-go="session-${i}"`}><span class="tile">${MOVES.svg(mainMove(s),'',true)}</span><span><small>${DAYL[w.days[i]]}</small><b>${esc(s.name)}</b><small>${hit?`<i class="ok">${doneSvg}</i>Done`:shut?'After a rest day':fin(w,i)?'Closed, too few sets':l?'In progress':s.min+' min'}</small></span></${tag}>`}).join('')}</div>`;
 }
-// The next drill of today that is not done and that nothing hurting rules out.
+// Drills that nothing hurting rules out, and the next of them that is not done today.
+const drillsNow=()=>M.filter(q=>(W()?.pain||[]).every(a=>PAIN_TRACK[a].includes(q.id)));
 function mobNext(){
-  const m=mob(),t=today(),pain=W()?.pain||[],k=M.find(q=>pain.every(a=>PAIN_TRACK[a].includes(q.id))&&m.days[t]?.[q.id]==null);
+  const m=mob(),t=today(),k=drillsNow().find(q=>m.days[t]?.[q.id]==null);
   if(!k)return null;
   const lv=Math.min(m.lv[k.id]||0,k.lv.length-1);return {k,lv,d:k.lv[lv],fig:MOVES.DRILL[k.id][lv]};
 }
 function mobRow(){
   const m=mobNext(),did=Object.keys(mob().days[today()]||{}).length;
   if(!m&&!did)return '';
-  return `<div class="row sp" style="margin-top:26px"><h2 style="margin:0">Mobility</h2><button class="link" data-go="mobility">All drills</button></div>`+(m?`<section class="next1">${drillFig(m.k.id,m.lv,m.d.n)}<div><b>${m.d.n}</b><small>${m.d.d}</small></div><button class="tick" aria-pressed="false" aria-label="Done today: ${m.d.n}" data-a="mob" data-id="${m.k.id}">${tickSvg}</button></section>`:'<p class="s">All drills for today are done.</p>');
+  return `<div class="row sp mobh"><h2 style="margin:0">Mobility</h2><button class="link" data-go="mobility">All drills</button></div>`+(m?`<section class="next1">${drillFig(m.k.id,m.lv,m.d.n,true)}<div><b>${m.d.n}</b><small>${m.d.d}</small></div><button class="tick" aria-pressed="false" aria-label="Done today: ${m.d.n}" data-a="mob" data-id="${m.k.id}">${tickSvg}</button></section>`:'<p class="s">All drills for today are done.</p>');
 }
 function notices(w){
   let h='';
@@ -471,7 +475,7 @@ function notices(w){
 }
 /* logged sets with the exercise they really belong to */
 /* history: calendar, weeks, time and calories */
-const weekOf=d=>plus(d,-local(d).getDay()); // weeks run from Sunday, like the calendar
+const weekOf=d=>plus(d,-((local(d).getDay()+6)%7)); // Monday to Sunday, like the training week
 const short=d=>local(d).toLocaleDateString('en-US',{month:'short',day:'numeric'});
 // own: minutes typed by hand; mins: timed
 const minsOf=l=>{const n=Math.round(+(l?.own||l?.mins));return n>0&&n<=300?n:null};
@@ -484,7 +488,7 @@ const trained=q=>!!q.l.done&&(doneSets(q).some(z=>z.sets.some(x=>+x.r>0&&(!z.rx?
 const lastMonth=list=>[today(),...list.filter(trained).map(q=>q.l.date||''),...Object.keys(mob().days).filter(d=>/^\d{4}-\d\d-\d\d$/.test(d)&&Object.keys(mob().days[d]||{}).length)].reduce((a,b)=>a>b?a:b).slice(0,7);
 const inYear=d=>short(d)+(d.slice(0,4)===today().slice(0,4)?'':', '+d.slice(0,4));
 function calendar(list){
-  const now=today(),ym=calMonth||lastMonth(list),first=ym+'-01',[y,mo]=ym.split('-').map(Number),days=new Date(y,mo,0).getDate(),lead=local(first).getDay();
+  const now=today(),ym=calMonth||lastMonth(list),first=ym+'-01',[y,mo]=ym.split('-').map(Number),days=new Date(y,mo,0).getDate(),lead=(local(first).getDay()+6)%7;
   const on=new Set(list.filter(q=>q.l.date&&trained(q)).map(q=>q.l.date)),drills=mob().days,iso2=n=>`${ym}-${String(n).padStart(2,'0')}`;
   const cell=n=>{
     const d=iso2(n),hit=on.has(d),col=(lead+n-1)%7,prev=hit&&col>0&&n>1&&on.has(iso2(n-1)),next=hit&&col<6&&n<days&&on.has(iso2(n+1)),move=Object.keys(drills[d]||{}).length>0;
@@ -492,7 +496,7 @@ function calendar(list){
     return hit?`<button class="${cls}" data-a="calDay" data-d="${d}" aria-label="${short(d)}${what}"><b>${n}</b></button>`:`<span class="${cls}" ${d===now||move?`role="img" aria-label="${short(d)}${d===now?', today':''}${what}"`:''}><b>${n}</b></span>`;
   };
   return `<section class="cal" aria-label="Training calendar"><div class="row sp"><button data-a="calMove" data-d="-1" aria-label="Month before">${backSvg}</button><h2>${local(first).toLocaleDateString('en-US',{month:'long',year:'numeric'})}</h2><button data-a="calMove" data-d="1" aria-label="Month after" ${ym>=lastMonth(list)?'disabled':''}>${backSvg}</button></div>
-  <div class="grid" aria-hidden="true">${['S','M','T','W','T','F','S'].map(d=>`<span class="wd">${d}</span>`).join('')}</div><div class="grid">${'<i></i>'.repeat(lead)}${Array.from({length:days},(_,n)=>cell(n+1)).join('')}</div>
+  <div class="grid" aria-hidden="true">${['M','T','W','T','F','S','S'].map(d=>`<span class="wd">${d}</span>`).join('')}</div><div class="grid">${'<i></i>'.repeat(lead)}${Array.from({length:days},(_,n)=>cell(n+1)).join('')}</div>
   <p class="key s"><span class="on"></span>Training <span class="mo"></span>Mobility <span class="now"></span>Today</p></section>`;
 }
 const mainMove=s=>{const m=mainOf(s),t=s.blocks.find(x=>x.std);return m?m.it.id:t?LIB.TEST_ITEM[t.std]||'run':'run'};
@@ -523,7 +527,7 @@ function lines(q){
 }
 const unsure=(q,z)=>`<div class="note"><b>Which exercise were these sets?</b><p>${z.sets.map(y=>esc(setTxt(y,X[z.id]))).join(', ')}. They do not count until you say so.</p><div class="row"><button data-a="confirm" data-n="${q.w.n}" data-k="${q.k}" data-s="${z.key}">${esc(X[z.plan].n)}, as planned</button>${z.rx&&z.rx.id!==z.plan?`<button data-a="setAside" data-n="${q.w.n}" data-k="${q.k}" data-s="${z.key}">${esc(X[z.rx.id].n)}</button>`:`<button data-a="setAside" data-n="${q.w.n}" data-k="${q.k}" data-s="${z.key}">Something else</button>`}</div></div>`;
 function flow(full){
-  const m=mob(),t=today(),pain=W()?.pain||[],list=M.filter(k=>pain.every(a=>PAIN_TRACK[a].includes(k.id)));
+  const m=mob(),t=today(),pain=W()?.pain||[],list=drillsNow();
   return (list.length<M.length?`<div class="note"><b>Some drills are out while your ${esc(pain.map(a=>E.AREA_N[a]).join(' and '))} hurts.</b><p>${list.length?'Skip anything that pinches.':'Rest today. Have it checked before you load it.'}</p></div>`:'')+list.map(k=>{
     const lv=Math.min(m.lv[k.id]||0,k.lv.length-1),d=k.lv[lv],days=Object.values(m.days).filter(x=>x[k.id]===lv).length,on=m.days[t]?.[k.id]!=null;
     return `<section class="track"><div class="row sp" style="flex-wrap:nowrap">${drillFig(k.id,lv,d.n)}<div style="flex:1"><h2 style="margin:0;font-size:1.4rem">${d.n}</h2><small>${k.n}, level ${lv+1} of ${k.lv.length}</small></div><button class="tick" aria-pressed="${on}" aria-label="Done today: ${d.n}" data-a="mob" data-id="${k.id}">${tickSvg}</button></div><div class="steps" aria-hidden="true">${k.lv.map((_,i)=>`<i class="${i<lv?'d':i===lv?'n':''}"></i>`).join('')}</div><p><b>${d.d}.</b> ${d.c}</p>${full?`<p class="s">${k.why}</p><p class="s">Move up when: ${d.p}, on three different days. Practised on ${days} ${days===1?'day':'days'} at this level.</p><div class="row">${lv<k.lv.length-1?`<button class="${days>=3?'go':''}" data-a="lv" data-id="${k.id}" data-d="1">${days>=3?'I meet this, move up':'Already easy? Move up'}</button>`:''}${lv?`<button data-a="lv" data-id="${k.id}" data-d="-1">Go back a level</button>`:''}</div>${lv<k.lv.length-1?`<p class="s" style="margin-top:8px">Next: ${k.lv.slice(lv+1).map(x=>x.n).join(', ')}</p>`:''}`:''}</section>`}).join('');
@@ -715,7 +719,7 @@ let seen={};
 function writeText(k,w,field,v){
   st().refresh(); // another tab may have written since
   if(!alive(w)){
-    if(v.trim())st().note({of:lid(w.n,k),part:true,why:'Written here just as this week was undone on another device',data:{kind:'log',n:w.n,k,sets:{},...(field==='jt'?{journal:{text:v}}:{cond:{[field]:{t:v}}})}});
+    if(v.trim())st().note({of:lid(w.n,k),part:true,why:'Written here just as this week was undone on another device',data:{kind:'log',n:w.n,k,...(w.born?{born:w.born}:{}),sets:{},...(field==='jt'?{journal:{text:v}}:{cond:{[field]:{t:v}}})}});
     return;
   }
   const l=L(w,k),cur=(field==='jt'?l?.journal?.text:l?.cond?.[field]?.t)||'';
@@ -749,7 +753,7 @@ function stillFor(w,k,bi,ii,rx){
 }
 function setApart(w,k,key,j,rx,q){
   const sets=Array.from({length:j+1},(_,n)=>n===j?q:{});
-  st().note({of:lid(w.n,k),part:true,why:'Typed here just as this exercise was changed on another device',data:{kind:'log',n:w.n,k,rx:{[key]:rx},sets:{[key]:sets}}});
+  st().note({of:lid(w.n,k),part:true,why:'Typed here just as this exercise was changed on another device',data:{kind:'log',n:w.n,k,...(w.born?{born:w.born}:{}),rx:{[key]:rx},sets:{[key]:sets}}});
 }
 const swapDraft=()=>{ui={open:{},edit:{}}};
 const A={
@@ -880,7 +884,10 @@ const A={
   async putBack(b){
     const r=real.recovered.find(q=>q.key===b.dataset.key);if(!r)return;
     if(r.of==='*'){await restoreNow({docs:r.data,gen:real.gen});return}
-    real.refresh();const has=real.docs[r.of]?.own;if(r.part&&r.data.own&&has&&has!==r.data.own)real.note({of:r.of,why:'What was here before you put a copy back',data:real.docs[r.of]});
+    real.refresh();const now0=real.docs[r.of],week=real.docs['week-'+pad(r.data.n)],own1=[now0?.kind==='log'?now0.born:null,week?.kind==='week'?week.born:null].find(x=>x!=null);
+    // Written for a week that was undone since: it gets a place of its own, not the new week's session.
+    if(r.part&&r.data.born&&own1!=null&&own1!==r.data.born){real.save(asidePlace(r.data),{date:iso(new Date(r.at)),...r.data});real.forget(r.key);toast('Put back under History, Sessions without a plan.');render(true);return}
+    const has=now0?.own;if(r.part&&r.data.own&&has&&has!==r.data.own)real.note({of:r.of,why:'What was here before you put a copy back',data:real.docs[r.of]});
     if(r.part)real.update(r.of,x=>{const l=x?.kind==='log'?x:{kind:'log',n:r.data.n,k:r.data.k,...(r.data.born?{born:r.data.born}:{}),sets:{}},t=r.data.journal?.text;if(t)l.journal={...l.journal,text:[l.journal?.text,t].filter(Boolean).join('\n')};for(const c in r.data.cond||{}){l.cond=l.cond||{};l.cond[c]={...l.cond[c],t:[l.cond[c]?.t,r.data.cond[c].t].filter(Boolean).join('; ')}}if(r.data.own)l.own=r.data.own;for(const key in r.data.sets)(l.replaced=l.replaced||[]).push({key,rx:r.data.rx?.[key]||null,sets:r.data.sets[key],at:Date.now()});return l});
     else{real.note({of:r.of,why:'What was here before you put a copy back',data:real.docs[r.of]});real.save(r.of,r.data)}real.forget(r.key);toast('Put back.');render(true);
   },
