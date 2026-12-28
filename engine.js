@@ -40,6 +40,9 @@ const implausible=(id,p)=>HEAVY.includes(id)&&p.v?.[id]>PLAUSIBLE[id]*p.bw&&p.ok
 function view(p,stds=[]){
   const q=clone(p);q.un={};
   for(const id of HEAVY){
+    if(p.v[id]!=null&&!inRange(id,p.v[id])){ // no number to call tested; a low one still holds the loads down
+      q.un[id]=1;q.v[id]=p.v[id]>0&&p.v[id]<RANGE.load[0]?Math.min(p.v[id],GUESS[id]*p.bw):GUESS[id]*p.bw;continue;
+    }
     const tested=p.v[id]!=null&&!p.est?.[id]&&(p.v0?.[id]===p.v[id]||p.tested?.[id]||stds.some(s=>s.id===id&&(s.src==='test'||s.src==='manual')));
     if(!tested||implausible(id,p))q.un[id]=1;
     // Untested: the bodyweight estimate, unless logged training sets have shown more.
@@ -47,24 +50,29 @@ function view(p,stds=[]){
   }
   return q;
 }
-// The most any plan may put on the bar for these reps.
-function capLoad(id,reps,p){
+// The lightest weight the app ever shows: 5 lb, or 2.5 kg, which is a little more. It can already be too much.
+const LIGHTEST=2.5*2.20462;
+// The most anyone may lift for these reps.
+function mostLoad(id,reps,p){
   const e=X[id];
   let lim=.97/(1+(reps||1)/30);
   if(OLYMPIC.includes(id))lim=Math.min(lim,.93);
   if(e.unit==='m')lim=1.1;
   if(p.un?.[e.ref])lim=Math.min(lim,.6);
-  return r5((p.v[e.ref]||GUESS[e.ref]*p.bw)*e.k*lim);
+  return (p.v[e.ref]||GUESS[e.ref]*p.bw)*e.k*lim;
 }
+const capLoad=(id,reps,p)=>r5(mostLoad(id,reps,p)),tooHeavy=(i,p)=>X[i.id].t==='load'&&mostLoad(i.id,i.reps,p)<LIGHTEST;
 const banned=(id,pain)=>(pain||[]).some(a=>X[id].a.includes(a)||PAIN[a].includes(id));
 const allowed=(id,p,pain)=>!(OLYMPIC.includes(id)&&p.un?.[X[id].ref])&&!banned(id,pain);
-const swapOptions=(id,p,pain)=>X[id].alt.filter(a=>allowed(a,p,pain));
+const swapOptions=(id,p,pain)=>X[id].alt.filter(a=>allowed(a,p,pain)&&!tooHeavy({id:a,reps:15},p));
 
 /* ---------- timing ---------- */
+const LIFTS=new Set(['complex','superset','giant','straight']);
 const itemSec=it=>{const x=X[it.id];if(it.sec)return it.sec*(x?.side?2:1);return (it.reps||0)*(x?.s||3)*(x?.side?2:1)};
+// Work that can be counted is counted. Only warm-ups and tests say themselves how long they take.
 function blockMin(b){
-  if(b.min)return b.min;
   if(b.kind==='cond')return b.rounds*(b.work+b.off)/60+1;
+  if(!LIFTS.has(b.kind))return b.min||0;
   const w=b.items.reduce((t,i)=>t+itemSec(i)+10,0);
   return (b.rounds*w+(b.rounds-1)*b.rest+(b.ramp||0)*60+45)/60;
 }
@@ -167,9 +175,9 @@ function build(ctx){
     }
     const hip=M.map(m=>({track:m.id,level:clamp(lv[m.id]||0,0,m.lv.length-1)}));
     const duo=s.tag==='Upper'?[hip[2],hip[3]]:[hip[0],s.tag==='Lower'?hip[3]:hip[1]];
-    s.blocks.unshift({label:'Warm-up',kind:'warm',min:7,rounds:1,items:[],drills:duo,how:{Lower:'2 min easy bike, 10 squats, 10 band pull-aparts, 5 snap-down jumps.',Upper:'2 min easy bike, 10 scap pull-ups, 10 push-ups, 10 band pull-aparts.',Power:'2 min easy bike, 10 hip hinges, '+(p.un?.pc?'5 light kettlebell deadlifts':'5 tall cleans with the bar')+', 5 pogo jumps.',Engine:'2 min easy bike, 10 squats, 20 m of skips, 20 m of high knees.'}[s.tag]});
+    s.blocks.unshift({label:'Warm-up',kind:'warm',min:7,rounds:1,items:[],drills:duo,how:{Lower:'2 min easy bike, 10 squats, 10 band pull-aparts, 5 snap-down jumps.',Upper:'2 min easy bike, 10 scap pull-ups, 10 push-ups, 10 band pull-aparts.',Power:'2 min easy bike, 10 hip hinges, '+(p.un?.pc?LIGHT:CLEANS)+', 5 pogo jumps.',Engine:'2 min easy bike, 10 squats, 20 m of skips, 20 m of high knees.'}[s.tag]});
     if(pain.length)applyPain(s,pain,p,lift);
-    finalize(s,p);
+    lighten(s,p,pain);finalize(s,p);
     fit(s,pain);
   }
   return out;
@@ -183,6 +191,20 @@ function twoDays(all,focus){
     if(n>score){score=n;best=[a,b]}
   }
   return best.map(i=>all[i]);
+}
+// Exercises for which even the lightest weight is too much: another one, or none.
+function lighten(s,p,pain=[]){
+  for(const b of s.blocks){
+    if(!LIFTS.has(b.kind)||!b.items.some(i=>tooHeavy(i,p)))continue;
+    b.items=b.items.flatMap(i=>{
+      if(!tooHeavy(i,p))return [i];
+      const to=swapOptions(i.id,p,pain).find(a=>!b.items.some(q=>q.id===a));
+      return to?[swapItem(i,to,p)]:[];
+    });
+    b.kind=b.items.length>1?(b.kind==='giant'?'giant':'superset'):'straight';
+    if(!b.items.some(i=>i.main)){delete b.ramp;if(b.items.length&&b.kind!=='giant')b.label=X[b.items[0].id].n}
+  }
+  s.blocks=s.blocks.filter(b=>!LIFTS.has(b.kind)||b.items.length);
 }
 // Last word on every load: the cap, one bar weight within a complex, and an honest percentage.
 function finalize(s,p){
@@ -225,10 +247,13 @@ function applyPain(s,pain,p,lift){
   s.pain=pain;
   if(!s.blocks.some(b=>b.kind!=='warm')){
     s.name='Rest day';s.tag='Rest';s.rest=true;
-    s.blocks=[{label:'Rest',kind:'warm',min:1,rounds:1,items:[],drills:[],how:'Nothing suitable is left while this area hurts. Rest, and have it checked before you load it.'}];
+    s.blocks=[restBlock('Nothing suitable is left while this area hurts. Rest, and have it checked before you load it.')];
   }
 }
 // Every rule a finished week must meet, whoever wrote it. Returns what is wrong.
+// The barbell warm-up is for people who can clean; everyone else gets the light one.
+const CLEANS='5 tall cleans with the bar',LIGHT='5 light kettlebell deadlifts';
+const isExercise=id=>typeof id==='string'&&Object.hasOwn(X,id);
 function validate(w,p,pain=w.pain||[]){
   const bad=[];
   if(!w.sessions.length)bad.push('a week without sessions');
@@ -240,9 +265,10 @@ function validate(w,p,pain=w.pain||[]){
       if((b.drills||[]).some(d=>pain.some(a=>!PAIN_TRACK[a].includes(d.track))))bad.push('drill on a painful area');
       const loads=new Set;
       for(const i of b.items||[]){
-        if(!Object.hasOwn(X,i.id)){bad.push('unknown exercise');continue}
+        if(!isExercise(i.id)){bad.push('unknown exercise');continue}
         if(!(i.reps>0||i.sec>0))bad.push(i.id+': no amount');
         if(X[i.id].t==='load'&&!(i.load>0&&i.load<=capLoad(i.id,i.reps,p)))bad.push(`${i.id}: ${i.load} lb x ${i.reps} over the cap`);
+        if(tooHeavy(i,p))bad.push(i.id+': too heavy at any weight');
         if(!allowed(i.id,p,pain))bad.push(i.id+': not allowed now');
         if(b.kind==='complex')loads.add(i.load);
       }
@@ -251,6 +277,7 @@ function validate(w,p,pain=w.pain||[]){
   }
   return bad;
 }
+const restBlock=how=>({label:'Rest',kind:'warm',min:1,rounds:1,items:[],drills:[],how}),trains=s=>s.blocks.some(b=>b.kind!=='warm');
 function fit(s,pain=[]){
   const t=()=>s.blocks.reduce((a,b)=>a+blockMin(b),0);
   const find=k=>s.blocks.filter(k);
@@ -260,22 +287,24 @@ function fit(s,pain=[]){
     const last=find(b=>b.kind==='superset'&&!b.ramp).pop(), main=find(b=>b.ramp&&b.rounds>3)[0];
     if(acc)acc.rounds--; else if(core)core.rounds--; else if(cond&&cond.rounds>3)cond.rounds--; else if(last)s.blocks.splice(s.blocks.indexOf(last),1); else if(cond)cond.rounds--; else if(main)main.rounds--; else break;
   }
+  if(!s.rest&&!trains(s)){s.rest=true;s.blocks=[restBlock('Nothing in this session fits into an hour, so rest today.')]}
   const gap=s.rest?0:FLOOR-t(), track=M.map(m=>m.id).find(k=>pain.every(a=>PAIN_TRACK[a].includes(k)));
   if(gap>0&&track)s.blocks.push({label:'Mobility cool-down',kind:'warm',min:Math.max(3,Math.ceil(gap)),rounds:1,items:[],drills:[{track,level:s.blocks[0].drills?.find(d=>d.track===track)?.level||0}],how:'Slow nasal breathing. Stay in the long holds.'});
   s.min=Math.round(t());
 }
+// Minutes a test takes. The short ones of the first week may take less.
+const TEST_MIN={bs:18,bn:18,dl:18,fs:18,pc:17,sn:17,vj:6,bj:5,pu:5,gi:5,ps:5,pl:5,cp:23},BASE_MIN={bj:4,gi:4,cp:14};
 // A maximum of this standard is reasonable now.
 const mayTest=(id,p,known={})=>!p.un?.[id]||(!['pc','sn'].includes(id)&&known[id]>=4);
 // Which of the four test sessions make sense: no maximum of a lift that was never tested,
 // unless it has been trained and logged for four weeks. The rest are listed in full.
 function testWeek(p,lv={},{which,known={},had=[]}={}){
   const how={bs:'Work up in triples: 50, 65, 75, 85, 92%, then two attempts. Log your best 3-rep weight.',bn:'Same ramp as the squat. Use a spotter. Log your best 3-rep weight.',dl:'Triples to 85%, then two attempts. Stop if your back rounds. Log your best 3-rep weight.',fs:'Singles from 80%, then three attempts. Log your best single.',pc:'Singles from 75%, up to four attempts.',sn:'Singles from 75%, up to four attempts. Two misses ends it.',vj:'Three jumps, full rest. Standing reach subtracted from the top touch.',bj:'Three jumps, start line to back heel.',pu:'One strict set from a dead hang.',gi:'One strict set, gi over the bar.',ps:'One set, chest to floor, no rest at the top.',pl:'Hold until the hips drop.',cp:'Rest 10 minutes first, then run 12 minutes on a measured route. If your legs are flat, run it on a separate day this week.'};
-  const min={bs:18,bn:18,dl:18,fs:18,pc:17,sn:17,vj:6,bj:5,pu:5,gi:5,ps:5,pl:5,cp:23};
   return [['Jumps, back squat, pull-ups','Lower',['vj','bj','bs','pu']],['Snatch, front squat, push-ups','Lower',['sn','fs','ps']],['Clean, bench, judogi chin-ups','Power',['pc','bn','gi']],['Deadlift, plank, Cooper run','Engine',['dl','pl','cp']]].map(([name,tag,ids],i)=>{
     if(which&&!which.includes(i))return null;
     ids=ids.filter(id=>!had.includes(id)&&mayTest(id,p,known));
     if(!ids.length)return null;
-    const s={name,tag,test:true,blocks:[{label:'Warm-up',kind:'warm',min:7,rounds:1,items:[],drills:[{track:'hip',level:lv.hip||0},{track:'ankle',level:lv.ankle||0}],how:'Easy bike, then the first lift with an empty bar.'},...ids.map(id=>({label:std[id].n,kind:'test',rounds:1,items:[],std:id,min:min[id],how:how[id]}))]};
+    const s={name,tag,test:true,blocks:[{label:'Warm-up',kind:'warm',min:7,rounds:1,items:[],drills:[{track:'hip',level:lv.hip||0},{track:'ankle',level:lv.ankle||0}],how:'Easy bike, then the first lift with an empty bar.'},...ids.map(id=>({label:std[id].n,kind:'test',rounds:1,items:[],std:id,min:TEST_MIN[id],how:how[id]}))]};
     fit(s);s.t=i;return s}).filter(Boolean);
 }
 
@@ -318,7 +347,9 @@ function readLogs(week,logs){
     if(!s.rest){r.of++;if(isDone(s,l))r.done++}
     if(!l)return;
     if(l.done&&l.journal?.rpe)rs.push(+l.journal.rpe);
-    s.blocks.forEach((b,bi)=>(b.items||[]).forEach((_,ii)=>{
+    // Only lifts a plan may hold count, also in weeks long past: an exercise put into a warm-up decides nothing.
+    s.blocks.forEach((b,bi)=>LIFTS.has(b?.kind)&&Array.isArray(b.items)&&b.items.forEach((it,ii)=>{
+      if(!soundItem(it))return;
       const key=itemKey(bi,ii),sets=(l.sets?.[key]||[]).filter(q=>q&&q.d),rx=l.rx?.[key];
       if(!sets.length)return;
       if(!rxSame(rx,rxOf(b,ii))){r.unsure++;return} // not sure what these were: they decide nothing
@@ -425,7 +456,7 @@ function makeWeek({p,cycle,n,b,wk,ph,vol=0,lift={},cond=0,count=4,ease=[],swaps=
     if(!swaps.length||s.rest)continue;
     s.blocks=s.blocks.filter(k=>k.label!=='Mobility cool-down');
     for(const q of swaps)s.blocks.forEach((k,bi)=>(k.items||[]).forEach((i,ii)=>{if(i.id===q.from&&allowed(q.to,p,pain))swapIn(s,bi,ii,q.to,p,lift)}));
-    finalize(s,p);fit(s,pain);
+    lighten(s,p,pain);finalize(s,p);fit(s,pain);
   }
   return w;
 }
@@ -523,7 +554,7 @@ function easeTo(w,limit,p,pain=[]){
       for(const i of b.items){const t=l.items.find(x=>x.id===i.id);if(!t)continue;for(const k of ['reps','sec','load'])if(i[k]&&t[k])i[k]=Math.min(i[k],t[k])}
     }
     s.blocks=s.blocks.filter(b=>b.label!=='Mobility cool-down');
-    finalize(s,p);fit(s,pain);
+    lighten(s,p,pain);finalize(s,p);fit(s,pain);
   }
   return w;
 }
@@ -534,17 +565,86 @@ function safeTest(s,p,pain,known){
   if(pain.length)applyPain(t,pain,p,{}); // warm-up and drills as well
   if(!t.blocks.some(b=>b.std)){
     t.rest=true;
-    t.blocks=[{label:'Rest',kind:'warm',min:1,rounds:1,items:[],drills:[],how:'Nothing here can be tested safely now: the lift has no tested number yet, or the area hurts.'}];
+    t.blocks=[restBlock('Nothing here can be tested safely now: the lift has no tested number yet, or the area hurts.')];
   }
   t.min=sessionMin(t);
   return {s:t,changed:true,left:validate({sessions:[t]},p,pain)};
 }
+// A session read from storage or a file is not trusted to have the shape the rules expect. Only known
+// kinds, exercises, amounts and tests go on; everything after this may rely on it.
+const amount=(v,hi)=>typeof v==='number'&&Number.isFinite(v)&&v>0&&v<=hi;
+const OLY_TEXT={pc:/\b(tall|power|hang|squat|muscle|bar|barbell)\s+cleans?\b|\bcleans\b/i,sn:/\bsnatch(es)?\b/i};
+function soundText(how,p){
+  if(typeof how!=='string')return undefined;
+  const t=p.un?.pc?how.replace(CLEANS,LIGHT):how;
+  return Object.keys(OLY_TEXT).some(k=>p.un?.[k]&&OLY_TEXT[k].test(t))?'2 min easy bike, 10 hip hinges, '+LIGHT+', 5 pogo jumps.':t;
+}
+const whole=(v,lo,hi)=>Number.isInteger(v)&&v>=lo&&v<=hi,span=(v,hi)=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=hi,words=(v,n)=>typeof v==='string'&&v.length<=n;
+function soundItem(i){
+  if(!i||typeof i!=='object'||!isExercise(i.id))return null;
+  const q={...i};
+  for(const [k,hi] of [['reps',500],['sec',3600],['load',1200],['pct',10]])if(q[k]!==undefined&&!amount(q[k],hi))delete q[k];
+  if(X[q.id].t==='load'){delete q.sec;if(!q.load)return null}else delete q.load;
+  return q.reps||q.sec?q:null;
+}
+function soundBlock(b,p,test){
+  if(!b||typeof b!=='object'||!words(b.kind,20)||!words(b.label,200))return null;
+  const q={...b},lift=LIFTS.has(b.kind);
+  if(!whole(q.rounds,1,60))q.rounds=lift?3:1;
+  if(q.min!==undefined&&!amount(q.min,120))delete q.min;
+  if(q.how!==undefined&&!words(q.how,2000))delete q.how;
+  if(b.kind==='test'){
+    if(typeof b.std!=='string'||!Object.hasOwn(std,b.std))return null;
+    q.min=Math.max(q.min||0,!test&&BASE_MIN[b.std]||TEST_MIN[b.std]);q.items=[];return q;
+  }
+  delete q.std;if(b.kind!=='warm')delete q.min;
+  if(!lift){
+    if(b.kind==='cond'&&!((b.mode===undefined||['run','bike','hill'].includes(b.mode))&&span(b.work,3600)&&span(b.off,3600)))return null;
+    if(!['warm','cond'].includes(b.kind))return null;
+    if(b.kind==='warm'&&q.min===undefined)q.min=5;
+    q.items=[];if(q.how!==undefined)q.how=soundText(q.how,p);
+    q.drills=(Array.isArray(q.drills)?q.drills:[]).filter(d=>M.some(m=>m.id===d?.track)&&whole(d.level,0,20));
+    return q;
+  }
+  if(!span(q.rest,900))q.rest=60;
+  if(q.ramp!==undefined&&!span(q.ramp,60))delete q.ramp;
+  const all=Array.isArray(b.items)?b.items:[];q.items=all.map(soundItem).filter(Boolean);
+  if(!q.items.length)return null;
+  if(q.items.length<all.length){q.label=X[q.items[0].id].n;q.kind=q.items.length>1?'superset':'straight'}
+  return q;
+}
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function sound(s,p){
+  const old=Array.isArray(s.blocks)?s.blocks:[],blocks=old.map(b=>{
+    const q=soundBlock(b,p,s.test===true);if(!q)return null;
+    for(const k of ['items','drills'])if(q[k]&&!q[k].length&&b[k]===undefined)delete q[k];
+    return same(q,b)?b:q;
+  }).filter(Boolean),t={...s};
+  if(!words(t.name,200))t.name='Session';if(!span(t.min,300))t.min=0;
+  for(const k of ['test','rest'])if(t[k]!==undefined&&t[k]!==true)delete t[k];
+  return Array.isArray(s.blocks)&&blocks.length===old.length&&blocks.every((b,i)=>b===old[i])&&same(t,s)?s:clone({...t,blocks:blocks.map(b=>({...b,items:b.items||[]}))});
+}
+// Nothing is left to train, or it cannot be made safe: a day of rest, never a long cool-down.
+const restDay=(s,how)=>({s:{...clone(s),rest:true,min:1,blocks:[restBlock(how)]},changed:true,left:[]});
+function safeSession(s,p,pain=[],known={}){
+  const q=sound(s,p);
+  if(!q.rest&&!trains(q))return restDay(q,'There is nothing to train in this session.');
+  const r=judge(q,p,pain,known);
+  if(r.left?.length)return restDay(q,'This session does not fit your numbers or the safety rules, so rest today. The next week is written afresh.');
+  return q===s?r:{...r,changed:true,left:[]};
+}
 // A stored session, brought inside today's rules: earlier versions, backups and corrected
 // numbers can leave loads or exercises behind that would not be written now.
-function safeSession(s,p,pain=[],known={}){
+function judge(s,p,pain,known){
   if(s.test)return safeTest(s,p,pain,known);
-  if(!validate({sessions:[s]},p,pain).length)return {s,changed:false};
+  // Only a test session, with its rest days and its own checks, may ask for a maximum lift.
+  const maximum=b=>b.kind==='test'&&std[b.std]?.kind==='load',odd=s.blocks.some(maximum);
+  if(!odd&&!validate({sessions:[s]},p,pain).length)return {s,changed:false};
   const t=clone(s);
+  if(odd){
+    t.blocks=t.blocks.filter(b=>!maximum(b));
+    if(!trains(t))return restDay(t,'A maximum lift belongs in a test session, so there is nothing to do here.');
+  }
   if(pain.length)applyPain(t,pain,p,{});
   for(const b of t.blocks){
     if(!strength(b))continue;
@@ -554,7 +654,7 @@ function safeSession(s,p,pain=[],known={}){
       delete b.ramp;continue;
     }
     b.items=b.items.flatMap(i=>{
-      if(!Object.hasOwn(X,i.id))return [];
+      if(!isExercise(i.id))return [];
       if(allowed(i.id,p,pain))return [i];
       const to=swapOptions(i.id,p,pain)[0];
       if(b.kind==='complex')b.kind='superset';
@@ -562,8 +662,9 @@ function safeSession(s,p,pain=[],known={}){
     });
   }
   t.blocks=t.blocks.filter(b=>['warm','cond','test'].includes(b.kind)||b.items.length);
-  finalize(t,p);fit(t,pain);
+  if(!t.rest&&!trains(t))return restDay(t,'Nothing in this session fits your numbers, so rest today.');
+  lighten(t,p,pain);finalize(t,p);fit(t,pain);
   return {s:t,changed:true,left:validate({sessions:[t]},p,pain)};
 }
-globalThis.ENG={testNo,mayTest,easeTo,safeSession,worked,parseNum,inRange,implausible,view,capLoad,banned,allowed,swapOptions,swapIn,validate,finalize,spacedDays,testWait,rxOf,rxSame,evidence,isDone,strength,liftWeeks,testReady,testsLeft,slotFor,noHarder,AREAS,AREA_N,BLOCK,C,CAP,FLOOR,HEAVY,WORK,e1,fromOne,goal,shown,ratio,blockMin,sessionMin,build,testWeek,itemKey,readLogs,autoAdjust,clampAdj,swapItem,cycleLen,makeWeek,nextSlot,advance,rankGaps,writeCycle,finishCycle,clampCycle,fit};
+globalThis.ENG={mostLoad,testNo,mayTest,easeTo,safeSession,worked,parseNum,inRange,implausible,view,capLoad,banned,allowed,swapOptions,swapIn,validate,finalize,spacedDays,testWait,rxOf,rxSame,evidence,isDone,strength,liftWeeks,testReady,testsLeft,slotFor,noHarder,AREAS,AREA_N,BLOCK,C,CAP,FLOOR,HEAVY,WORK,e1,fromOne,goal,shown,ratio,blockMin,sessionMin,build,testWeek,itemKey,readLogs,autoAdjust,clampAdj,swapItem,cycleLen,makeWeek,nextSlot,advance,rankGaps,writeCycle,finishCycle,clampCycle,fit};
 }
