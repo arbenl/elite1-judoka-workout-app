@@ -793,7 +793,7 @@ const condLines=(l,name)=>Object.entries(l.cond||{}).flatMap(([bi,q])=>{
   const out={},at=n=>n??name(bi);if(q?.d)out[at(q.dn)]='done';if(q?.t)out[at(textOf(q))]=q.t;
   return Object.entries(out).map(([n,t])=>`${esc(n)}: ${esc(t)}`)});
 // A result typed but not saved yet waits here while the person looks something up.
-const testDraft={},draftKey=(id,k=curK())=>[mode,W()?.n,W()?.born,k,id].join();
+const testDraft={},draftKey=(id,k=curK())=>[sand?mode:'real',W()?.n,W()?.born,k,id].join();
 const setOf=(l,bi,ii,j)=>l.sets?.[bi+'.'+ii]?.[j]||{};
 function block(w,k,bi){
   let l=L(w,k)||{};
@@ -1267,7 +1267,7 @@ const A={
     view.parentNode.querySelector('.unit')?.focus({preventScroll:true});
   },
   // One sheet for an exercise, wherever it is opened: last time, the figure, the way so far.
-  how(b){const id=b.dataset.id,x=X[id],here=/^session-\d$/.test(route())?curK():null,open=here!=null&&!L(W(),here)?.done,was=x&&W()?lastSet(id,open?W():null,here):null,line=was?progress(id,Math.min(460,innerWidth-32)-44):'',dr=DRILLS.find(q=>q.id===id),up=!!b.dataset.line,no=ruledOut(id);dialog(b.dataset.name,`${no?`<div class="note"><b>Not now: pain in ${esc(no)}.</b><p>Leave this out, and have it checked before you load it again.</p></div>`:''}${x&&W()?`<p class="last">${was?`Last time, ${inYear(was.l.date||today())}: <b>${esc(setLong(was.q,id))}</b>`:open?'No sets before this session.':'No sets yet.'}</p>`:''}${up?line:''}<div class="big">${MOVES.svg(id,b.dataset.name)}</div>${no?'':beats(id)}${dr&&!no?`<p>${here==null?`<b>${dr.d}.</b> `:''}${dr.c}</p>`:''}${x&&!no?`<p>${x.c}</p>${x.side?'<p class="s">One side, then the other.</p>':''}`:''}${MOVES.muscles(id).length?`<p><b>${x||COND[id]?'Works':'Opens'}:</b> ${MOVES.muscles(id).join(', ')}.</p>`:''}${up?'':line}<p class="s">The figure shows the path of the movement, not every detail.</p><button data-a="close">Close</button>`);beat(id)},
+  how(b){const id=b.dataset.id,x=X[id],here=/^session-\d$/.test(route())?curK():null,was=x&&W()?lastSet(id,here==null?null:W(),here):null,line=x&&W()?progress(id,Math.min(460,innerWidth-32)-44):'',dr=DRILLS.find(q=>q.id===id),up=!!b.dataset.line,no=ruledOut(id);dialog(b.dataset.name,`${no?`<div class="note"><b>Not now: pain in ${esc(no)}.</b><p>Leave this out, and have it checked before you load it again.</p></div>`:''}${x&&W()?`<p class="last">${was?`Last time, ${inYear(was.l.date||today())}: <b>${esc(setLong(was.q,id))}</b>`:here!=null?'No sets before this session.':'No sets yet.'}</p>`:''}${up?line:''}<div class="big">${MOVES.svg(id,b.dataset.name,!!no)}</div>${no?'':beats(id)}${dr&&!no?`<p>${here==null?`<b>${dr.d}.</b> `:''}${dr.c}</p>`:''}${x&&!no?`<p>${x.c}</p>${x.side?'<p class="s">One side, then the other.</p>':''}`:''}${MOVES.muscles(id).length?`<p><b>${x||COND[id]?'Works':'Opens'}:</b> ${MOVES.muscles(id).join(', ')}.</p>`:''}${up?'':line}<p class="s">The figure shows the path of the movement, not every detail.</p><button data-a="close">Close</button>`);if(!no)beat(id)},
   phase(b){
     const g=$('#dlg .big svg'),q=phases(b.dataset.id)[+b.dataset.i];g.dataset.held=1;MOVES.hold(g,q.at);figState(false);
     $('#dlg').querySelectorAll('.beat button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#cue').innerHTML=`<b>${q.name}.</b> ${LIB.CUES[b.dataset.id]?.[q.name]||'Look at the position, then go on.'}${LIB.CUES[b.dataset.id]?.[q.name]?'.':''}`;
