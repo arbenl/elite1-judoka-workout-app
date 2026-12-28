@@ -1054,7 +1054,9 @@ T('last time in an older session is what came before it, never a later one',asyn
   w.sessions[1]=JSON.parse(JSON.stringify(w.sessions[0]));seed['log-003-0']=one(0,w.start,222);const d=new Date(w.start+'T12:00');d.setDate(d.getDate()+2);seed['log-003-1']=one(1,d.toISOString().slice(0,10),333);
   const {c,p,errors,go}=await open('account',{seed,start:false}),i=key.split('.')[0];await p.waitForSelector('.hero');const load=old.sets[key][0].w;
   await go('session-0');await p.click(`#b${i} .fig`);A.match(await p.textContent('#dlg .last'),new RegExp(load+' lb'));await p.click('#dlg [data-a=close]');A.match(await p.textContent(`#b${i} .ex p`),new RegExp('Last time '+load));
-  await go('session-1');await p.click(`#b${i} .fig`);A.match(await p.textContent('#dlg .last'),/222 lb/);A.deepEqual(errors,[]);await c.close();
+  await go('session-1');await p.click(`#b${i} .fig`);A.match(await p.textContent('#dlg .last'),/222 lb/);await p.click('#dlg [data-a=close]');
+  // begun early by a swap, not trained yet: what was done since counts
+  await p.evaluate(()=>{const m=window.mainDocs(),l=JSON.parse(JSON.stringify(m['log-003-1']));l.date=m['week-003'].start;l.t0=1;l.sets={};l.rx={};delete l.done;m['log-003-1']=l;const q=JSON.parse(JSON.stringify(m['log-003-0']));q.t1=5;m['log-003-0']=q;window.db.emit()});await p.waitForTimeout(400);await go('today');await go('session-1');await p.click(`#b${i} .fig`);A.match(await p.textContent('#dlg .last'),/222 lb/);A.deepEqual(errors,[]);await c.close();
 });
 T('a competition does not hide sets from before a swap',async()=>{
   const {c,p,errors,go,main}=await open('account',{seed:{profile:PROFILE}});const i=(await main())['week-001'].sessions[0].blocks.findIndex(b=>b.items.some(x=>x.main));await go('session-0');await p.locator(`#b${i} .tick`).first().click();await p.click(`#b${i} [data-a=swap]`);await p.click('#dlg [data-id=boxsq]');
