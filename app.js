@@ -863,7 +863,13 @@ function edit(k,fn,w=W()){
 const leftover=(l,b,bi,ii)=>{const key=bi+'.'+ii,a=l.sets?.[key];return !!a?.length&&!a.some(q=>q?.d)&&!E.rxSame(l.rx?.[key],E.rxOf(b,ii))};
 // Writes one set, and with the first one the prescription it was done under.
 // Done as planned, unless other numbers were typed.
+// The load as this page shows it, kept with the set when it differs from the plan in pounds.
+function seenLoad(q,it){
+  const s=it.load?toLb(+target(it.load)):0;
+  if(s&&s!==it.load)q.s=s;else delete q.s;
+}
 function tickSet(q,it){
+  seenLoad(q,it);
   if(q.r===undefined||q.r==='')q.r=it.sec||it.reps;
   if(it.load&&(q.w===undefined||q.w===''))q.w=toLb(+target(it.load));
   q.d=1;
@@ -1183,7 +1189,7 @@ document.addEventListener('input',e=>{
     }
     quietly(()=>{
       keepSet(k,w,bi,ii,+d.j,d.p,v);
-      edit(k,l=>putSet(l,b,bi,ii,+d.j,q=>{q[d.p]=v;seen[mark(d.p)]=v;if(q[other]===undefined&&!Number.isNaN(m))seen[mark(other)]=q[other]=ov}),w);if(numAtFocus?.at===t.id)numAtFocus.last=v;nowBar();
+      edit(k,l=>putSet(l,b,bi,ii,+d.j,q=>{q[d.p]=v;if(d.p==='w'&&q.d)seenLoad(q,b.items[ii]);seen[mark(d.p)]=v;if(q[other]===undefined&&!Number.isNaN(m))seen[mark(other)]=q[other]=ov}),w);if(numAtFocus?.at===t.id)numAtFocus.last=v;nowBar();
     });
   }
   else if(d.c){const w=W(),k=curK(),v=t.value;typing(()=>quietly(()=>writeText(k,w,d.c,v)))}

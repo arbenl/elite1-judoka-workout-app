@@ -554,6 +554,16 @@ T('days that became rest do not hold the athlete back at the check-in',async()=>
   await go('check-in');A.match(await p.textContent('main'),/enough work in 1 of 1 sessions/);await checkIn(p);await p.waitForSelector('h1:has-text("Week 2")');await settle();
   const m=await main();A.equal(m['week-002'].held,undefined);A.doesNotMatch(m['week-002'].why.join(' '),/repeats/);A.equal(m['week-002'].wk,1);A.deepEqual(m['week-001'].sessions.map(s=>!!s.rest),[false,true,true]);A.deepEqual(errors,[]);await c.close();
 });
+T('in kilos, a session done as shown is not taken for missed reps',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:{...PROFILE,unit:'kg',v:{...V,bn:70,bs:75,fs:70,dl:80},v0:{...V,bn:70,bs:75,fs:70,dl:80}}}});
+  for(const k of [0,1,2,3]){await go('session-'+k);await tickAll(p);await p.click('section [data-a=finish]')}
+  await go('session-0');for(let i=0;i<2;i++)await p.click('.unit:visible');await settle(); // units may be switched at any time
+  const m=await main(),sets=Object.keys(m).filter(k=>k.startsWith('log-')).flatMap(k=>Object.values(m[k].sets).flat());A.ok(sets.some(q=>q.s));
+  A.deepEqual(await p.evaluate(()=>{const m=window.mainDocs(),w=m['week-001'];return Object.values(ENG.readLogs(w,w.sessions.map((_,k)=>m['log-001-'+k])).lifts).filter(x=>x)}),[]);
+  await go('check-in');await checkIn(p);await p.waitForSelector('h1:has-text("Week 2")');await settle();const w=(await main())['week-002'];
+  A.deepEqual(Object.values(w.lift||{}).filter(x=>x!==1),[]);A.doesNotMatch(w.why.join(' '),/missed reps|beat the target/);
+  await go('profile');await p.click('[data-a=backup]');await p.waitForSelector('#bt');A.equal(await p.evaluate(t=>BACKUP.checkBackup(t).error??null,await p.inputValue('#bt')),null);A.deepEqual(errors,[]);await c.close();
+});
 // Slow sending, and the news of our own write reaches the page just while a field is open.
 for(const [write,echo] of [[0,0],[250,250],[100,1500]])T(`our own changes never count as another device: writes ${write} ms, echo ${echo} ms`,async()=>{
   const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE}});await go('session-0');await p.evaluate(([w,e])=>{window.db.slowWrite=w;window.db.slowEcho=e},[write,echo]);

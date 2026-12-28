@@ -340,6 +340,9 @@ function evidence(s,l){
   return s.blocks.some((b,bi)=>(b.kind==='cond'&&l.cond?.[bi]?.d)||(b.std&&l.tests?.[b.std]!=null));
 }
 const isDone=(s,l)=>!!l?.done&&evidence(s,l);
+// What the plan asked of a set, as the person saw it. In kilos a load is shown a little lower or, for the
+// lightest, higher (q.s, in pounds). Sets of earlier versions do not say, and are held to the plan itself.
+const asked=(q,rx)=>q.s>0&&Math.abs(q.s-rx.load)<=LIGHTEST?q.s:rx.load;
 function readLogs(week,logs){
   const r={done:0,of:0,rpe:null,lifts:{},best:{},unsure:0,lifted:{}},rs=[];
   week.sessions.forEach((s,k)=>{
@@ -356,7 +359,7 @@ function readLogs(week,logs){
       const x=X[rx.id];
       if(rx.main&&x.ref){
         if(sets.some(q=>worked(q,rx)))r.lifted[x.ref]=1;
-        const miss=sets.filter(q=>+q.r<rx.reps||(+q.w&&+q.w<rx.load*.95)).length, beat=sets.filter(q=>(+q.w>=rx.load*1.02&&+q.r>=rx.reps)||(+q.r>=rx.reps+2&&+q.w>=rx.load)).length;
+        const miss=sets.filter(q=>+q.r<rx.reps||(+q.w&&+q.w<asked(q,rx)*.95)).length, beat=sets.filter(q=>(+q.w>=asked(q,rx)*1.02&&+q.r>=rx.reps)||(+q.r>=rx.reps+2&&+q.w>=asked(q,rx))).length;
         r.lifts[x.ref]=miss>=2?-1:beat>=2?1:(r.lifts[x.ref]||0);
       }
       if(x.ref&&x.k===1)for(const q of sets)if(+q.w&&+q.r>=1&&+q.r<=6)r.best[x.ref]=Math.max(r.best[x.ref]||0,e1(+q.w,+q.r));
