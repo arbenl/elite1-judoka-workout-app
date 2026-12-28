@@ -640,7 +640,7 @@ function svg(id,name='',fixed=false){
     live=[];const got=(plane?side:front)(o,work,fixed?BEST[id]??1:undefined);made.set(key,{...got,view,live,time:seconds(o)*1000,from:o.one?.05:0});
   }
   const it=made.get(key),label=String(name).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  return `<svg class="mv" viewBox="${it.view}" ${fixed?'':`data-mv="${id}"`} ${name?`role="img" aria-label="${label}, moving picture"`:'aria-hidden="true"'}>${it.svg.replaceAll('§',String(++serial))}</svg>`;
+  return `<svg class="mv" viewBox="${it.view}" ${fixed?'':`data-mv="${id}"`} ${name?`role="img" aria-label="${label}, ${fixed?'':'moving '}picture"`:'aria-hidden="true"'}>${it.svg.replaceAll('§',String(++serial))}</svg>`;
 }
 /* ---------- playing ---------- one clock for all figures on screen, in step with the display */
 const listeners=new WeakMap(),playing=new Map(),parts=new WeakMap();

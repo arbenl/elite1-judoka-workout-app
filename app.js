@@ -882,6 +882,7 @@ function moveOn(){
 function cockpit(){
   nowBar();
   const w=W(),k=curK(),s=w?.sessions[k],el=$('#strip');if(!el||!s)return;
+  if(early(w,k)){el.innerHTML='';$('#count').textContent='';return} // another session may come of it today
   const l=L(w,k)||{};let did=0,want=0,now=false;
   el.innerHTML=s.blocks.map((b,bi)=>{
     let d,n;
@@ -1001,7 +1002,7 @@ function progress(id,width){
   const x=X[id],pts=[],load=x.t==='load'&&x.unit!=='m',c=v=>load&&kg()?v/KG:v;
   for(const x of logged().reverse()){let b=0;for(const q of setsBy(x))if(q.id===id)for(const z of q.sets)b=Math.max(b,load?E.e1(+z.w||0,Math.min(12,+z.r||0)):+z.r||0);if(b)pts.push({b:Math.round(c(b)),n:x.w.n})}
   if(!pts.length)return '';
-  if(pts.length<2)return `<h3>Progress</h3><p class="s">${load?`Estimated 1RM ${pts[0].b} ${U()}. `:''}The line starts with your second session.</p>`;
+  if(pts.length<2)return `<h3>Progress</h3><p class="s">${load?'Estimated 1RM':'Best set'} ${pts[0].b}${load?' '+U():x.t==='sec'?' s':x.unit==='m'?' m':' reps'}. The line starts with your second session.</p>`;
   const W0=Math.max(236,width),H=200,mx=Math.max(...pts.map(p=>p.b)),mn=Math.min(...pts.map(p=>p.b)),X0=i=>pts.length<2?W0/2:36+i*(W0-72)/(pts.length-1),Y=v=>mx===mn?H/2-10:48+(mx-v)/(mx-mn)*(H-110),un=load?' '+U():x.t==='sec'?' s':x.unit==='m'?' m':' reps',lab=[0,pts.length-1].filter((v,i,a)=>a.indexOf(v)===i),anc=i=>i?'end':pts.length<2?'middle':'start';
   return `<h3>Progress</h3><small>${load?'Estimated 1RM from your best set each session':'Best set each session'}</small><svg class="hist" viewBox="0 0 ${W0} ${H}" role="img" aria-label="${esc(x.n)} from ${pts[0].b} to ${pts.at(-1).b}${un}"><path d="M16 ${H-34}H${W0-16}" stroke="var(--edge)"/><path d="M16 48H${W0-16}M16 ${(48+H-34)/2}H${W0-16}" stroke="var(--edge)" stroke-dasharray="3 4" opacity=".6"/><polyline fill="none" stroke="var(--mark)" stroke-width="3" points="${pts.map((p,i)=>X0(i)+','+Y(p.b)).join(' ')}"/>${pts.map((p,i)=>`<circle cx="${X0(i)}" cy="${Y(p.b)}" r="4.5" fill="${i===pts.length-1?'var(--red)':'var(--mark)'}"><title>Week ${p.n}: ${p.b}${un}</title></circle>`).join('')}${lab.map(i=>`<text class="v" x="${X0(i)}" y="${Y(pts[i].b)-13}" text-anchor="${anc(i)}">${pts[i].b}${un}</text><text x="${X0(i)}" y="${H-12}" text-anchor="${anc(i)}">Week ${pts[i].n}</text>`).join('')}</svg>`;
 }
