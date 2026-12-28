@@ -10,13 +10,14 @@ A phone-first strength and conditioning log for judo. It writes 45 to 60 minute 
 |---|---|
 | `index.html`, `style.css` | Page and styling |
 | `library.js` | Standards, exercises, mobility levels, safety tables |
+| `moves.js` | The moving figures: a skeleton with real joints, seen by a three-quarter camera and drawn as SVG for every picture the screen shows. The body was drawn by Gemini |
 | `engine.js` | Writes weeks and cycles, limits loads, reads logs. No page or storage code |
 | `store.js` | Saves on the device first, then in the person's private account documents |
 | `backup.js` | Checks a backup file completely before anything is replaced |
 | `app.js` | Screens and actions |
 | `tests/` | Tests, a stand-in database, and the untouched version 1 files in `tests/v1` |
 
-There is no build step. The published app is exactly `index.html`, `style.css`, `library.js`, `engine.js`, `store.js`, `backup.js` and `app.js`.
+There is no build step. The published app is exactly `index.html`, `style.css`, `library.js`, `moves.js`, `engine.js`, `store.js`, `backup.js` and `app.js`.
 
 ## Run and test
 
@@ -41,6 +42,12 @@ npm install && npx playwright install chromium && npm run test:browser
 - Sharp pain takes every exercise, drill, run or test that loads the area out of the week.
 - Claude can only make a week easier than the rules did, and the result is checked again.
 
+## Few taps, and the standards it is tested against
+
+- **The bar at the bottom of a session** shows the next round, warm-up or result. One tap on Done logs the round as planned and moves on; Undo sits in the rest timer. A session of 33 sets takes about 20 taps.
+- Everything in the menu, the settings, today's session and today's drill is one tap away from Today.
+- `tests/browser.test.js` checks at 320 and 390 px: touch targets of 44 x 44 (Apple), at most five places in the menu (Android), nothing focused hidden behind a bar and no text field that makes a phone zoom in (WCAG 2.2 and iOS), no sideways scrolling, and a layout shift under 0.1 while loading (Web Vitals).
+
 ## Data
 
 - The kg | lb button at the top of every page switches with one tap. Weights are stored in pounds, also when kilos are shown, so switching never changes a stored number. Bodyweight is always in kilos, like the weight classes.
@@ -48,6 +55,14 @@ npm install && npx playwright install chromium && npm run test:browser
 - Without an account: only in that browser. Clearing the browser deletes it, so keep a backup.
 - If two devices change the same thing, one version stays and the other is kept under Settings, Recovered copies.
 - Claude reads the check-in, log and journal only if the person switched that on. It is off for new profiles.
+
+## History
+
+- Weeks run from Monday to Sunday everywhere.
+- The calendar shows training days, streaks and mobility days; a tap opens that day.
+- Minutes run from the first entry (a warm-up tick counts) to Finish, on the same day only, and can be corrected in the session.
+- An opened session without a single logged set is listed but not counted as a workout.
+- Calories are a rough estimate: 6 MET (vigorous strength training) x bodyweight x minutes.
 
 ## Known limits
 

@@ -6,6 +6,7 @@ Three things can be put back separately: the published page, the account data an
 |---|---|
 | `v1.0.0` | The exact files published before the upgrade, compared by SHA-256 |
 | `v2.0.0` | The first professional version, tagged after release |
+| `v2.1.0` | Calendar history, moving figures, new Today screen |
 
 ## Go back to version 1
 
@@ -25,7 +26,7 @@ What version 1 does not understand:
 
 ## Go forward again
 
-Publish the seven files of version 2. It compares what version 1 wrote with what was confirmed before, repairs what an old copy overwrote, and keeps anything unclear under Settings, Recovered copies.
+Publish the files listed in the README. It compares what version 1 wrote with what was confirmed before, repairs what an old copy overwrote, and keeps anything unclear under Settings, Recovered copies.
 
 ## Put data back
 

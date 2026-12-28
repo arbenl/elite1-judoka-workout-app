@@ -45,6 +45,9 @@ async function checkIn(p,{feel='Challenging',sore='A little',pain,...o}={}){
   if(o.before)await o.before();
   await p.click('text=Write next week');
 }
+// What the account holds in the end, however long the sending takes on a busy machine.
+const arrives=(p,f,arg)=>p.waitForFunction(f,arg,{timeout:12000}).catch(async e=>{ // say what the page held instead
+  const now=await p.evaluate(()=>JSON.stringify({toasts:window.toasts,at:location.hash,log:window.mainDocs()['log-001-0'],here:JSON.parse(localStorage['judo:tester']||'{}').docs?.['log-001-0'],copies:(localStorage['judo2:tester:rec']||'').slice(0,600),text:document.querySelector('main').innerText.slice(0,300)}));throw new Error(e.message+' '+now)});
 const opt={concurrency:true,timeout:55000};
 
 test('browser',{concurrency:6,timeout:170000},async t=>{
@@ -154,6 +157,16 @@ T('max-out sessions keep their rest day, by every route',async()=>{
   for(let i=0;i<14;i++){await go('plan');if(/Max-out week/.test(await p.textContent('h1')))break;await p.selectOption('#fillsel','ok');await p.click('text=Write next week');await p.waitForTimeout(60)}
   A.match(await p.textContent('h1'),/Max-out week/);await go('session-0');const id=await p.getAttribute('[data-a=test] >> nth=0','data-id');await p.fill('#t-'+id,'70');await p.click('[data-a=test] >> nth=0');await p.waitForTimeout(80);
   await go('session-1');A.match(await p.textContent('main'),/opens in 2 days/);A.equal(await p.locator('[data-a=test]').count(),0);await go('session-0');A.ok(await p.locator('[data-a=test]').count()>0);A.deepEqual(errors,[]);await c.close();
+});
+
+T('a backup cannot bring text where an exercise has a number',async()=>{
+  const {c,p,errors}=await open('account',{seed:{profile:PROFILE}});
+  const say=await p.evaluate(()=>{const docs=JSON.parse(JSON.stringify(window.mainDocs())),file=()=>JSON.stringify({app:'judo-strength-log',format:1,complete:true,docs}),out=[BACKUP.checkBackup(file()).error??null],it=docs['week-001'].sessions[0].blocks.find(b=>b.items?.length).items[0],was={...it};
+    for(const bad of [{sec:'<img src=x>',reps:5},{sec:30,reps:'<b>'},{sec:undefined,reps:undefined},{load:'<b>'}]){Object.assign(it,was,bad);out.push(BACKUP.checkBackup(file()).error??null)}
+    Object.assign(it,was);const w=docs['week-001'],b=w.sessions[0].blocks.find(b=>b.items?.some(i=>i.load)),old=JSON.parse(JSON.stringify(b));docs['log-001-0']={kind:'log',n:1,k:0,born:w.born,date:w.start,sets:{},replaced:[{bi:1,key:'1.0',sets:[],block:old}]};
+    window.fine=BACKUP.checkBackup(file()).error??null;old.items.find(i=>i.load).sec=20;window.old=[BACKUP.checkBackup(file()).error??null];delete old.items.find(i=>i.load).sec;for(const [k,v] of [['min','<img src=x>'],['rest','<b>'],['kind','warm'],['drills',[{track:'<b>'}]]]){const was=old[k];old[k]=v;window.old.push(BACKUP.checkBackup(file()).error??null);if(was===undefined)delete old[k];else old[k]=was}return out});
+  A.equal(await p.evaluate(()=>window.fine),null);const old=await p.evaluate(()=>window.old);A.equal(old.length,5);for(const e of old)A.match(String(e),/damaged/);
+  A.equal(say[0],null);for(const e of say.slice(1))A.match(String(e),/exercise that is not valid/);A.deepEqual(errors,[]);await c.close();
 });
 
 T('backup and restore, and bad files change nothing',async()=>{
@@ -394,7 +407,409 @@ T('a remote plan change closes the swap dialog; a unit switched during a pending
 T('Today shows no maximum attempts on a required rest day',async()=>{
   const {c,p,errors,go}=await open('account',{seed:{profile:{...PROFILE,est:{}}}});
   await p.evaluate(()=>{const f=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,d=new Date(),wd=(d.getDay()+6)%7,mon=new Date(d);mon.setDate(d.getDate()-wd);const y=new Date(d);y.setDate(d.getDate()-1);const m=window.mainDocs(),w=ENG.makeWeek({p:ENG.view(m.profile),cycle:m['cycle-1'],n:13,b:1,wk:6,ph:0,test:true,days:[0,2,4]});w.start=f(mon);w.why=[];w.days=[wd,wd,wd];m['week-013']=w;m['log-013-0']={kind:'log',n:13,k:0,date:f(y),tdate:f(y),done:true,sets:{},tests:{vj:66,bj:220,bs:310,pu:8}};window.db.emit()});await p.waitForTimeout(200);
-  await go('today');const t=await p.textContent('main');A.match(t,/Rest first/);A.match(t,/opens in 1 day/);A.doesNotMatch(t,/attempts|Two misses/);A.equal(await p.locator('[data-go^=session]').count(),0);A.deepEqual(errors,[]);await c.close();
+  await go('today');const t=await p.textContent('main');A.match(t,/Rest first/);A.match(t,/opens in 1 day/);A.doesNotMatch(t,/attempts|Two misses/);for(const k of [1,2])A.equal(await p.locator(`[data-go=session-${k}]`).count(),0);A.match(t,/After a rest day/);A.deepEqual(errors,[]);await c.close();
+});
+
+T('the reasons for an easier week stay open on Today, ordinary ones fold away',async()=>{
+  const {c,p,errors,go,main}=await open('account',{seed:{profile:PROFILE}});
+  const put=o=>p.evaluate(o=>{const w=window.mainDocs()['week-001'];Object.assign(w,{held:undefined,pain:undefined,survey:undefined,source:'rules'},o);window.db.emit()},o),day=(new Date().getDay()+6)%7;
+  const off=[0,1,2,3,4,5,6].filter(d=>d!==day).slice(0,4),on=[day,...off.slice(0,3)].sort((a,b)=>a-b);
+  // each case has a text of its own, so the wait below can only end on the redrawn page
+  let n=0;const shown=(t,open)=>p.waitForFunction(([t,open])=>{const d=document.querySelectorAll('details.why'),q=d.length===1&&[...d[0].querySelectorAll('p')].find(e=>e.textContent===t);return q&&d[0].open===open&&q.checkVisibility({contentVisibilityAuto:true})===open},[t,open],{timeout:8000});
+  for(const days of [on,off]){
+    let t='Ordinary '+ ++n;await put({days,why:['Ordinary one.',t]});await shown(t,false);
+    for(const o of [{held:true},{pain:['legs']},{survey:{feel:'ok',sore:4}},{survey:{feel:'hard',sore:1}},{survey:{feel:'ok',sore:3,areas:['back']}},{source:'coach'}]){t='Lighter '+ ++n;await put({days,why:['New cycle written.',t],...o});await shown(t,true)}
+  }
+  // a real check-in after a week that was hardly trained: it repeats, and says so openly
+  await put({days:on,start:await p.evaluate(()=>{const d=new Date();d.setDate(d.getDate()-(d.getDay()+6)%7-7);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`})});
+  await go('check-in');await checkIn(p,{sore:'Fresh'});await p.waitForFunction(()=>window.mainDocs()['week-002']);const w2=(await main())['week-002'];A.equal(w2.held,true);A.equal(w2.pain,undefined);
+  await go('today');await shown(w2.why[0],true);
+  A.deepEqual(errors,[]);await c.close();
+});
+
+T('history: calendar, streaks, weeks, minutes and calories',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');await tickAll(p);await p.fill('#mins','48');await p.fill('#jt','calendar day');await p.click('[data-a=finish]');await settle(1200);let l=(await main())['log-001-0'];A.equal(l.own,48);A.ok(l.t1>0);
+  await p.evaluate(()=>{const m=window.mainDocs(),l=JSON.parse(JSON.stringify(m['log-001-0'])),put=(k,d,mins)=>{m['log-001-'+k]={...JSON.parse(JSON.stringify(l)),k,date:d,mins,own:undefined,t1:undefined,sets:{},rx:{},cond:{},warm:{},tests:{pu:5},journal:{text:'day '+d,rpe:6}}};put(1,'2026-03-03',30);put(2,'2026-03-04',null);put(3,'2026-03-20',0);m.mob={kind:'mob',lv:{},days:{'2026-03-10':{hip:0},'2026-03-20':{hip:0}}};window.db.emit()});await p.waitForTimeout(200);
+  await go('log');const t=await p.textContent('#ll');A.match(t,/48 min/);A.match(t,/about 455 kcal/);A.match(t,/Mar 2 – Mar 8[\s\S]*2 workouts[\s\S]*30 min/);A.doesNotMatch(t,/ 0 min|null|NaN|undefined/);A.equal(await p.locator('.grid .now').count(),1);A.equal(await p.locator('[data-a=calMove][data-d="1"]').isDisabled(),true);
+  for(let i=0;i<40&&!/March 2026/.test(await p.textContent('.cal h2'));i++)await p.click('[data-a=calMove][data-d="-1"]');
+  A.deepEqual(await p.locator('.grid button').evaluateAll(b=>b.map(x=>[x.textContent,x.className])),[['3','on jr'],['4','on jl'],['20','on mo']]);A.deepEqual(await p.locator('.grid .mo').allTextContents(),['10','20']);A.equal(await p.locator('.grid i').count(),6);
+  await p.click('.grid button >> nth=2');await p.waitForTimeout(100);A.equal(await p.locator('details[data-date="2026-03-20"]').getAttribute('open'),'');await p.fill('#q','calendar day');A.equal(await p.locator('#ll details:visible').count(),1);A.equal(await p.locator('.wk:visible').count(),1);await p.fill('#q','');
+  // a day found while a search hides it; an empty session is no workout
+  await p.fill('#q','zzz');await p.click('.grid button >> nth=2');A.equal(await p.locator('details[data-date="2026-03-20"]').isVisible(),true);
+  await p.evaluate(()=>{const m=window.mainDocs(),l=JSON.parse(JSON.stringify(m['log-001-3']));l.tests={};m['log-001-3']=l;window.db.emit()});await p.waitForTimeout(500);await go('today');await go('log');A.equal(await p.locator('.grid button').count(),2);
+  // minutes: half a number is never saved, a wrong one stops Finish, another device's number is kept
+  await go('session-0');await p.focus('#mins');await p.keyboard.press('End');await p.keyboard.type('1');await p.waitForTimeout(500);A.equal((await main())['log-001-0'].own,48);await p.click('[data-a=finish]');A.match(await p.textContent('#minse'),/1 to 300/);
+  await p.fill('#mins','');await p.click('[data-a=finish]');await settle(1200);A.equal((await main())['log-001-0'].own,undefined);
+  await go('session-0');await p.focus('#mins');await p.evaluate(()=>{const m=window.mainDocs();m['log-001-0']={...JSON.parse(JSON.stringify(m['log-001-0'])),own:55};window.db.emit()});await p.waitForTimeout(200);await p.keyboard.type('45');await p.click('[data-a=finish]');await settle(1500);
+  A.equal((await main())['log-001-0'].own,45);A.ok(await p.evaluate(()=>Object.keys(localStorage).some(k=>/:rec$|recovered/.test(k)&&/"own":55/.test(localStorage[k]))||Object.values(localStorage).some(v=>/"own":55/.test(v)&&/Minutes changed/.test(v))));A.deepEqual(errors,[]);await c.close();
+});
+
+T('a training best raises the number and keeps the lift tested',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:{...PROFILE,est:{}}}});for(let k=0;k<4;k++){await go('session-'+k);await tickAll(p);await p.click('[data-a=finish]');await p.waitForTimeout(40)}await settle(900);
+  await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));w.b=1;w.wk=5;m['week-001']=w;m['cycle-1']={...m['cycle-1'],test:false};const l=JSON.parse(JSON.stringify(m['log-001-0'])),k=Object.keys(l.rx).find(x=>l.rx[x].id==='bs');l.sets[k][0]={w:320,r:5,d:1};m['log-001-0']=l;window.db.emit()});await p.waitForTimeout(200);
+  await go('check-in');await checkIn(p);await p.waitForSelector('h1:has-text("Week 2")');await settle(1500);const q=(await main()).profile;A.ok(q.v.bs>370,q.v.bs);A.equal(q.tested.bs,1);A.equal(await p.evaluate(q=>!!ENG.view(q).un.bs,q),false);A.deepEqual(errors,[]);await c.close();
+});
+
+T('minutes: another tab, an undone week and a wrong last digit never lose a number',async()=>{
+  const {c,p,errors,go}=await open('plain',{start:false});await p.fill('#p-bw','80');for(const [k,v] of Object.entries({bs:120,bn:90,dl:150,fs:100,pc:80,sn:55}))await p.fill('#p-'+k,String(v));await p.click('#fp .go');await p.click('text=Write week 1');await p.waitForSelector('.hero');
+  const read=()=>p.evaluate(()=>JSON.parse(localStorage['judo:local']).docs['log-001-0']?.own),kept=n=>p.evaluate(n=>Object.values(localStorage).some(v=>v.includes('"own":'+n)&&v.includes('"why"')),n);
+  await go('session-0');await p.fill('#mins','40');await p.focus('#jt');A.equal(await read(),40);
+  // the other tab writes without its event having reached this page
+  await p.focus('#mins');await p.keyboard.press('End');await p.fill('#mins','45');await p.evaluate(()=>{const s=localStorage['judo:local'];localStorage['judo:local']=s.replace('"own":40','"own":55')});await p.focus('#jt');A.equal(await read(),45);A.equal(await kept(55),true);
+  // half a number was saved when the app was left; the wrong whole one brings the old number back
+  await p.focus('#mins');await p.fill('#mins','30');await p.evaluate(()=>dispatchEvent(new Event('pagehide')));A.equal(await read(),30);await p.keyboard.press('End');await p.keyboard.type('1');await p.focus('#jt');A.equal(await read(),45);
+  A.deepEqual(errors,[]);await c.close();
+});
+
+T('a swap in another tab is seen before a single digit is saved',async()=>{
+  const {c,p,errors,go}=await open('plain',{start:false});await p.fill('#p-bw','80');for(const [k,v] of Object.entries({bs:120,bn:90,dl:150,fs:100,pc:80,sn:55}))await p.fill('#p-'+k,String(v));await p.click('#fp .go');await p.click('text=Write week 1');await p.waitForSelector('.hero');
+  await go('session-0');await p.locator('.tgt',{hasText:/(kg|lb) ×/}).first().click();const el=p.locator('input[data-p=w]:visible').first();const at=await el.evaluate(x=>x.dataset.s);await el.focus();
+  const other=await p.evaluate(at=>{const [b,i]=at.split('.').map(Number),e=JSON.parse(localStorage['judo:local']),w=e.docs['week-001'],it=w.sessions[0].blocks[b].items[i],id=ENG.swapOptions(it.id,ENG.view(e.docs.profile),w.pain)[0];ENG.swapIn(w.sessions[0],b,i,id,ENG.view(e.docs.profile),w.lift);localStorage['judo:local']=JSON.stringify(e);return LIB.X[id].n},at);
+  await p.keyboard.type('225');await p.waitForTimeout(600);A.match(await p.textContent('main'),new RegExp(other));A.deepEqual(await p.evaluate(at=>JSON.parse(localStorage['judo:local']).docs['log-001-0']?.sets?.[at]||null,at),null);A.deepEqual(errors,[]);await c.close();
+});
+
+T('minutes in a recovered part are put back',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');await p.focus('#mins');await p.keyboard.type('45');
+  await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));w.born=(w.born||1)+1;m['week-001']=w;window.db.emit()});await settle(1500);
+  await go('profile');A.match(await p.textContent('main'),/undone on another device/);await p.evaluate(()=>{for(const d of document.querySelectorAll('details'))d.open=true});await p.locator('details',{hasText:'"own": 45'}).locator('[data-a=putBack]').click();await settle(1500);const all=await main(),old=Object.entries(all).filter(([k,l])=>k.startsWith('log-old-')&&l.own===45);A.equal(old.length,1);A.ok(old[0][1].born!==all['week-001'].born);A.equal(all['log-001-0']?.own,undefined);await go('log');A.match(await p.textContent('main'),/45 min/);A.deepEqual(errors,[]);await c.close();
+});
+
+T('minutes for a week without a mark stay apart also when its replacement is older than the copy',async()=>{
+  // a week that version 1 wrote: it never had a mark, so nothing puts one back
+  const first=await open('account',{seed:{profile:PROFILE}}),docs=await first.main();await first.c.close();delete docs['week-001'].born;
+  const {c,p,errors,go,main,settle}=await open('account',{seed:docs,start:false});await p.waitForSelector('.hero');await go('session-0');await p.focus('#mins');await p.keyboard.type('45');
+  // written on another device a minute ago, and arriving only now
+  await p.evaluate(()=>{const m=window.mainDocs(),born=Date.now()-60000;m['week-001']={...JSON.parse(JSON.stringify(m['week-001'])),born};m['log-001-0']={kind:'log',n:1,k:0,born,date:m['week-001'].start,own:45,sets:{}};for(const d of Object.values(window.db.coll('data/users/tester/lists/rev')))if(/^(week|log)-001/.test(d.of))d.e=[];window.db.emit()});await settle(1500);
+  await go('profile');await p.evaluate(()=>{for(const d of document.querySelectorAll('details'))d.open=true});A.ok(await p.evaluate(()=>Object.entries(localStorage).some(([k,v])=>/rec$/.test(k)&&JSON.parse(v).some(r=>r.part&&r.data.own===45&&!r.data.born))),'the copy has no mark');const mine=p.locator('details',{hasText:'"own": 45'}).locator('[data-a=putBack]');A.ok(await mine.count()>0);await mine.first().click();await settle(1500);
+  const all=await main();A.equal(Object.entries(all).filter(([k,l])=>k.startsWith('log-old-')&&l.own===45).length,1);A.equal(all['log-001-0'].own,45);A.deepEqual(errors,[]);await c.close();
+});
+
+T('a recovered part put back before its replacement arrives stays apart',async()=>{
+  const first=await open('account',{seed:{profile:PROFILE}}),docs=await first.main();await first.c.close();delete docs['week-001'].born;
+  const {c,p,errors,go,main,settle}=await open('account',{seed:docs,start:false}),clear=()=>p.evaluate(()=>{for(const d of Object.values(window.db.coll('data/users/tester/lists/rev')))if(/^(week|log)-001/.test(d.of))d.e=[]});
+  await p.waitForSelector('.hero');await go('session-0');await p.focus('#mins');await p.keyboard.type('45');
+  await p.evaluate(()=>{const m=window.mainDocs();window.keep=JSON.parse(JSON.stringify(m['week-001']));m['week-001']={kind:'gone'}});await clear();await p.evaluate(()=>window.db.emit());await settle(1500);
+  await go('profile');await p.evaluate(()=>{for(const d of document.querySelectorAll('details'))d.open=true});await p.locator('details',{hasText:'"own": 45'}).locator('[data-a=putBack]').first().click();await settle(1200);
+  await p.evaluate(()=>{const m=window.mainDocs(),born=Date.now();m['week-001']={...window.keep,born};m['log-001-0']={kind:'log',n:1,k:0,born,date:window.keep.start,own:45,sets:{}};window.db.emit()});await settle(1500);
+  const all=await main();A.equal(Object.entries(all).filter(([k,l])=>k.startsWith('log-old-')&&l.own===45).length,1);A.equal(all['log-001-0'].own,45);A.deepEqual(errors,[]);await c.close();
+});
+
+T('a whole session is logged from the bar, one tap a round, with undo and typed numbers kept',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}}),bar=p.locator('#now .go');await p.click('.hero .go');let taps=1;
+  await p.waitForSelector('#now:not([hidden])');A.equal(await p.locator('#now').getAttribute('aria-label'),'Next in this session');
+  // skip or do everything up to the first round
+  while(await bar.getAttribute('data-a')!=='round'){await p.click(await bar.textContent()==='Enter'?'#now .skip':'#now .go');taps++}
+  const at=[await bar.getAttribute('data-b'),await bar.getAttribute('data-j')];await bar.click();
+  const done=()=>p.evaluate(()=>Object.values(window.mainDocs()['log-001-0']?.sets||{}).flat().filter(q=>q?.d).length);await settle(900);const one=await done();A.ok(one>0);
+  await p.click('#timer >> text=Undo');await settle(900);A.equal(await done(),0);A.deepEqual([await bar.getAttribute('data-b'),await bar.getAttribute('data-j')],at);
+  await p.locator('#b'+at[0]+' .tgt').first().click();await p.locator('#b'+at[0]+' .ed input[data-p=r]').first().fill('3');await bar.click();taps++;await settle(900);
+  A.equal(await done(),one);A.equal(Object.values((await main())['log-001-0'].sets).flat().filter(q=>q?.r===3).length,1);
+  for(let i=0;i<40&&await bar.getAttribute('data-a')!=='finish';i++){await p.click(await bar.textContent()==='Enter'?'#now .skip':'#now .go');taps++}
+  const want=(await p.textContent('#count')).match(/(\d+)\/(\d+)/);A.equal(want[1],want[2]);A.ok(+want[2]>=20);
+  await bar.click();taps++;await settle(900);A.equal((await main())['log-001-0'].done,true);A.match(await p.textContent('#board .b'),/1\/4/);
+  A.ok(taps<=22,`${taps} taps for ${want[2]} sets`);A.deepEqual(errors,[]);await c.close();
+});
+
+T('the bar shows what it logs, skips only in its own session, and Undo never takes back another tab’s work',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}}),bar=p.locator('#now .go');await go('session-0');
+  while(await bar.getAttribute('data-a')!=='round')await p.click('#now .skip');
+  const bi=await bar.getAttribute('data-b');
+  // a number being typed is on the bar at once
+  await p.locator(`#b${bi} .tgt`).first().click();await p.locator(`#b${bi} .ed input[data-p=r]`).first().fill('3');A.match(await p.textContent('#now .at small'),/(× 3|: 3) ?/);
+  // of a half-ticked round only the rest is offered
+  if(await p.locator(`#b${bi} .rnd .tick`).count()>1){const was=await p.textContent('#now .at b');await p.locator(`#b${bi} .rnd .tick`).first().click();const now=await p.textContent('#now .at b');A.ok(now.length<was.length&&was.endsWith(now),was+' / '+now)}
+  await bar.click();await settle(900);
+  // another tab changes the round that Undo would take back
+  await p.evaluate(bi=>{const m=window.mainDocs(),l=JSON.parse(JSON.stringify(m['log-001-0'])),key=Object.keys(l.sets).filter(k=>k.startsWith(bi+'.')).at(-1);l.sets[key][0].r=9;m['log-001-0']=l;window.db.emit()},bi);await settle(900);
+  if(await p.locator('#timer >> text=Undo').isVisible())await p.click('#timer >> text=Undo');await settle(900);
+  A.ok(Object.values((await main())['log-001-0'].sets).flat().some(q=>q?.r===9&&q.d));
+  // leaving ends Undo, and what was skipped here is asked for in the next session
+  await go('today');await go('session-0');A.equal(await p.locator('#timer >> text=Undo').isVisible(),false);await go('session-1');A.equal(await bar.getAttribute('data-a'),'warm');A.deepEqual(errors,[]);await c.close();
+});
+
+T('undoing a swap keeps numbers without a tick, and a wrong weight never gets into the log or the backup',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');
+  const box=p.locator('.blk:has(.set .tgt:has-text(" lb "))').first(),id=await box.evaluate(e=>e.closest('[id^=b]').id),blk=p.locator('#'+id);
+  await blk.locator('.tgt:has-text(" lb ")').first().click();const w=blk.locator('.ed input[data-p=w]').first(),r=blk.locator('.ed input[data-p=r]').first();
+  await w.fill('5500');A.equal(await w.getAttribute('aria-invalid'),'true');await r.fill('5');await settle(900);
+  let l=(await main())['log-001-0'];A.ok(Object.values(l.sets).flat().every(q=>!(q?.w>1200)));
+  await w.fill('175');await r.fill('');A.doesNotMatch(await p.textContent('#now .at small'),/×\s*($|\+)|undefined|NaN/);await settle(500);
+  await blk.locator('[data-a=swap]').first().click();await p.click('#dlg [data-a=swapTo] >> nth=0');await settle(500);
+  await blk.locator('.tgt').first().click();await blk.locator('.ed input[data-p=r]').first().fill('4');await settle(900);
+  await blk.locator('[data-a=unswap]').click();
+  await arrives(p,()=>(window.mainDocs()['log-001-0'].replaced||[]).some(q=>q.sets.some(z=>z?.r===4&&!z.d)));
+  await go('profile');await p.click('[data-a=backup]');await p.waitForSelector('#bt');A.equal(await p.evaluate(t=>BACKUP.checkBackup(t).error??null,await p.inputValue('#bt')),null);A.deepEqual(errors,[]);await c.close();
+});
+
+T('opening a session just as a sending ends is not news from another device',async()=>{
+  const {c,p,errors}=await open('account',{seed:{profile:PROFILE}});await p.waitForTimeout(300);
+  await p.evaluate(()=>{location.hash='session-0';dispatchEvent(new Event('storage'))});await p.waitForSelector('#live',{state:'attached'});
+  A.deepEqual(await p.evaluate(()=>window.toasts),[]);A.deepEqual(errors,[]);await c.close();
+});
+T('days that became rest do not hold the athlete back at the check-in',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});
+  await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001'])),warm=w.sessions[0].blocks[0],max=std=>({name:'Max',tag:'Lower',min:25,blocks:[warm,{label:'Max',kind:'test',rounds:1,items:[],std,min:18,how:''}]});
+    w.sessions=[{name:'Ride',tag:'Engine',min:45,blocks:[warm,{label:'Assault bike',kind:'cond',mode:'bike',rounds:30,work:40,off:35,items:[],how:''}]},max('bs'),max('dl')];w.days=[0,2,4];m['week-001']=w;window.db.emit()});
+  await p.waitForTimeout(150);await go('session-0');await p.click('[data-a=warm]');await p.click('#b1 [data-a=cond]');await p.click('section [data-a=finish]');await go('today');A.match(await p.textContent('#board'),/1\/1/);
+  await go('check-in');A.match(await p.textContent('main'),/enough work in 1 of 1 sessions/);await checkIn(p);await p.waitForSelector('h1:has-text("Week 2")');await settle();
+  const m=await main();A.equal(m['week-002'].held,undefined);A.doesNotMatch(m['week-002'].why.join(' '),/repeats/);A.equal(m['week-002'].wk,1);A.deepEqual(m['week-001'].sessions.map(s=>!!s.rest),[false,true,true]);A.deepEqual(errors,[]);await c.close();
+});
+T('in kilos, a session done as shown is not taken for missed reps',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:{...PROFILE,unit:'kg',v:{...V,bn:85,bs:85,fs:85,dl:85},v0:{...V,bn:85,bs:85,fs:85,dl:85}}}});
+  for(const k of [0,1,2,3]){ // the unit may change between ticking, taking back and ticking again
+    await go('session-'+k);await p.locator('.tick').first().click();await p.click('.unit:visible');await p.locator('.tick[aria-pressed=true]').first().click();await p.click('.unit:visible');await tickAll(p);await p.click('section [data-a=finish]');
+  }
+  await settle();const m=await main(),shown=new Set(Object.values(m['week-001'].sessions).flatMap(s=>s.blocks.flatMap(b=>(b.items||[]).filter(i=>i.main).map(i=>i.load))));A.deepEqual([...shown],[55]);
+  A.deepEqual(await p.evaluate(()=>{const m=window.mainDocs(),w=m['week-001'];return Object.values(ENG.readLogs(w,w.sessions.map((_,k)=>m['log-001-'+k])).lifts).filter(x=>x)}),[]);
+  await go('check-in');await checkIn(p);await p.waitForSelector('h1:has-text("Week 2")');await settle();const w=(await main())['week-002'];
+  A.deepEqual(Object.values(w.lift||{}).filter(x=>x!==1),[]);A.doesNotMatch(w.why.join(' '),/missed reps|beat the target/);
+  await go('profile');await p.click('[data-a=backup]');await p.waitForSelector('#bt');A.equal(await p.evaluate(t=>BACKUP.checkBackup(t).error??null,await p.inputValue('#bt')),null);A.deepEqual(errors,[]);await c.close();
+});
+// Slow sending, and the news of our own write reaches the page just while a field is open.
+for(const [write,echo] of [[0,0],[250,250],[100,1500]])T(`our own changes never count as another device: writes ${write} ms, echo ${echo} ms`,async()=>{
+  const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE}});await go('session-0');await p.evaluate(([w,e])=>{window.db.slowWrite=w;window.db.slowEcho=e},[write,echo]);
+  const id=await p.locator('.blk:has(.set .tgt:has-text(" lb "))').first().evaluate(e=>e.closest('[id^=b]').id),blk=p.locator('#'+id);
+  await blk.locator('.tgt').first().click();await blk.locator('.ed input[data-p=w]').first().fill('175');
+  await blk.locator('[data-a=swap]').first().click();await p.click('#dlg [data-a=swapTo] >> nth=0');
+  await blk.locator('.tgt').first().click();await arrives(p,()=>(window.mainDocs()['log-001-0']?.replaced||[]).length===1);await p.waitForTimeout(echo+500); // the field stays open all the while
+  await blk.locator('.ed input[data-p=r]').first().fill('4');await p.waitForTimeout(900+write*4);
+  await blk.locator('[data-a=unswap]').click();
+  await arrives(p,()=>(window.mainDocs()['log-001-0'].replaced||[]).some(q=>q.sets.some(z=>z?.r===4&&!z.d)));
+  A.deepEqual((await p.evaluate(()=>window.toasts)).filter(t=>/another device/.test(t)),[]);A.deepEqual(errors,[]);await c.close();
+});
+T('a page that is really behind another device still writes nothing',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');
+  await p.locator('.set .tgt').first().click();await p.locator('.ed input[data-p=r]').first().fill('4');await settle(1200);
+  await p.evaluate(()=>{const m=window.mainDocs(),l=m['log-001-0'];m['log-001-0']={...l,journal:{text:'from the other phone'}};window.db.emit()});await p.waitForTimeout(150);
+  const before=JSON.stringify((await main())['log-001-0'].warm||null);await p.evaluate(()=>document.querySelector('[data-a=warm]').click());await settle();
+  A.match((await p.evaluate(()=>window.toasts)).join(),/Nothing was written/);const l=(await main())['log-001-0'];A.equal(JSON.stringify(l.warm||null),before);A.equal(l.journal.text,'from the other phone');A.deepEqual(errors,[]);await c.close();
+});
+
+T('figures share one clock, however often they start and stop',async()=>{
+  const {c,p}=await open('account',{seed:{profile:PROFILE}});
+  const n=await p.evaluate(async()=>{const g=document.querySelector('.hero svg[data-mv]');let asked=0;const raf=requestAnimationFrame;window.requestAnimationFrame=f=>{asked++;return raf(f)};for(let i=0;i<20;i++){MOVES.stop(g);MOVES.play(g)}asked=0;await new Promise(r=>setTimeout(r,500));window.requestAnimationFrame=raf;return asked});
+  A.ok(n<=70,n+' pictures asked for in half a second');await c.close();
+});
+
+T('updating a session keeps numbers without a tick; skipping everything is not called logged; a wrong number stops Finish',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');
+  while(!/skipped|logged/.test(await p.textContent('#now small')))await p.click('#now .skip');A.match(await p.textContent('#now small'),/The rest is skipped/);
+  await go('today');await go('session-0');const blk=p.locator('.blk:has(.set .tgt:has-text(" lb "))').first();await blk.locator('.tgt:has-text(" lb ")').first().click();const w=blk.locator('.ed input[data-p=w]').first();
+  await w.fill('5500');await p.click('[data-a=finish] >> nth=0');await settle(400);A.ok(!(await main())['log-001-0']?.done);await w.fill('123');await settle(900);
+  await p.evaluate(()=>{const m=window.mainDocs(),q=JSON.parse(JSON.stringify(m.profile));for(const k of ['bs','fs','dl','pc','sn','bn'])q.v[k]=Math.round(q.v[k]*.6);m.profile=q;window.db.emit()});await settle(600);await go('today');await go('session-0');
+  await p.click('[data-a=makeSafe]');await settle(300);await arrives(p,()=>{const l=window.mainDocs()['log-001-0'];return [...Object.values(l.sets),...(l.replaced||[]).map(q=>q.sets)].flat().some(q=>q?.w===123)});A.deepEqual(errors,[]);await c.close();
+});
+
+T('recovered copies of the local log come along when it is kept after signing in',async()=>{
+  const {c,p,errors,settle}=await open('account',{seed:{profile:PROFILE}});
+  await p.evaluate(()=>{const docs={profile:{...JSON.parse(JSON.stringify(window.mainDocs().profile)),kind:'profile'}};localStorage['judo:local']=JSON.stringify({docs});localStorage['judo2:local:rec']=JSON.stringify([{key:'k1',at:5,of:'log-001-0',why:'before a restore',data:{kind:'log',n:1,k:0,sets:{},journal:{text:'newer words'}}}])});
+  await p.reload();await p.waitForSelector('[data-a=keepLocal]');await p.click('[data-a=keepLocal]');await settle(600);
+  const got=await p.evaluate(()=>({mine:localStorage['judo2:tester:rec']||'',old:localStorage['judo2:local:rec']??null}));A.match(got.mine,/newer words/);A.match(got.mine,/before you signed in/);A.equal(got.old,null);A.deepEqual(errors,[]);await c.close();
+});
+
+T('the large figure names the parts of a repetition and follows them',async()=>{
+  const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE}});await go('session-0');await p.locator('.ex .fig[data-id=bs]').first().click();await p.waitForSelector('#dlg .beat');
+  A.deepEqual((await p.locator('#dlg .beat span').allTextContents()).map(t=>t.trim()),['Down','Hold','Up','']);const on=()=>p.evaluate(()=>[...document.querySelectorAll('#dlg .beat span')].findIndex(e=>e.classList.contains('on')));
+  const seen=new Set;for(let i=0;i<24;i++){seen.add(await on());await p.waitForTimeout(200)}A.ok([0,1,2].every(i=>seen.has(i)),[...seen].join());A.ok((await p.locator('.ex .fig svg').first().boundingBox()).height>110);A.deepEqual(errors,[]);await c.close();
+});
+
+const openAll=p=>p.evaluate(()=>{for(const d of document.querySelectorAll('details'))d.open=true});
+T('a backup brings recovered copies along; one that cannot be checked is for reading only',async()=>{
+  const {c,p,errors,go,settle}=await open('account',{seed:{profile:PROFILE}});
+  const out=await p.evaluate(async()=>{const docs=JSON.parse(JSON.stringify(window.mainDocs())),born=docs['week-001'].born,file={app:'judo-strength-log',format:1,complete:true,docs,recovered:[{key:'"><img src=x onerror=1>',at:7,of:'log-001-0',why:'<b>why</b>',data:{kind:'log',n:1,k:0,born,sets:{},journal:{text:'newer words'}}},{key:'k2',at:8,of:'log-001-1',why:'bad',data:{kind:'log',n:1,k:1,sets:{'1.0':[{w:'<img src=x>',r:5}]}}}]};const r=BACKUP.checkBackup(JSON.stringify(file));return {error:r.error??null,raw:r.copies?.map(q=>!!q.raw),text:JSON.stringify(file)}});
+  A.equal(out.error,null);A.deepEqual(out.raw,[false,true]);
+  await go('profile');await p.click('[data-a=pasteOpen]');await p.fill('#rt',out.text);await p.click('[data-a=checkRestore]');await p.click('[data-a=doRestore]');await settle(1500);await go('profile');await openAll(p);
+  A.match(await p.textContent('main'),/newer words/);A.equal(await p.locator('main img').count(),0);A.equal(await p.locator('details',{hasText:'"r": 5'}).locator('[data-a=putBack]').count(),0);
+  await p.click('[data-a=backup]');await p.waitForSelector('#bt');A.match(await p.inputValue('#bt'),/newer words/);A.deepEqual(errors,[]);await c.close();
+});
+
+T('a copy in a backup cannot pass as deleted, or as another kind, to skip the check',async()=>{
+  const {c,p,errors}=await open('account',{seed:{profile:PROFILE}});
+  const raw=await p.evaluate(()=>{const docs=JSON.parse(JSON.stringify(window.mainDocs())),x='<img src=x>',all=more=>({at:1,of:'*',why:'w',data:{...docs,...more}}),one=(of,data)=>({at:1,of,why:'w',data}),list=[all({}),all({'log-001-0':{kind:'gone'}}),all({'log-001-0':{kind:'gone',sets:{'1.0':[{r:x}]}}}),all({profile:{...docs.profile,kind:'gone'}}),all({profile:{...docs.profile,kind:'log',n:x}}),one('mob',{kind:'log',n:x,k:0,lv:{},days:{},sets:{}}),one('log-001-0',{kind:'gone',sets:{'1.0':[{r:x}]}})];
+    const got=BACKUP.checkBackup(JSON.stringify({app:'judo-strength-log',format:1,complete:true,docs,recovered:list}));const bad=BACKUP.checkBackup(JSON.stringify({app:'judo-strength-log',format:1,complete:true,docs:{...docs,mob:{kind:'log',n:x,lv:{},days:{}}}}));return [got.error??null,got.copies?.map(q=>!!q.raw),!!bad.error]});
+  A.equal(raw[0],null);A.deepEqual(raw[1],[false,false,true,true,true,true,true]);A.equal(raw[2],true);A.deepEqual(errors,[]);await c.close();
+});
+
+T('a backup holds answers of an open check-in, and a log that found no room anywhere',async()=>{
+  const {c,p,go}=await open('account',{seed:{profile:PROFILE}});await go('check-in');await p.fill('#fc [name=note]','sore elbow note');await p.waitForTimeout(200);
+  await go('profile');await p.click('[data-a=backup]');await p.waitForSelector('#bt');let t=await p.inputValue('#bt');A.match(t,/sore elbow note/);A.equal(await p.evaluate(t=>BACKUP.checkBackup(t).error??null,t),null);await c.close();
+  // the device is full from the journal on, for every key
+  const x=await open('account',{seed:{profile:PROFILE},start:false}),q=x.p;await x.c.addInitScript(()=>{window.lateBy=9000});await q.evaluate(()=>localStorage.clear());await q.reload();
+  await q.click('text=Continue without an account',{timeout:6000});await q.waitForSelector('#fp');await q.fill('#p-bw','73');await q.click('#fp .go');await q.click('text=Write week 1');await q.waitForSelector('.hero');
+  await q.evaluate(()=>{const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(v.includes('no room at all'))throw new DOMException('full','QuotaExceededError');return set.call(this,k,v)}});
+  await x.go('session-0');await q.fill('#jt','no room at all');await q.waitForTimeout(600);await q.locator('#jt').blur();await q.waitForFunction(()=>window.toasts.some(t=>/Signed in/.test(t)),null,{timeout:14000});
+  await x.go('today');await q.click('text=Write week 1');await q.click('[data-a=keepLocal]',{timeout:5000});await q.waitForTimeout(500);await x.go('profile');await q.click('[data-a=backup]');await q.waitForSelector('#bt');A.match(await q.inputValue('#bt'),/no room at all/);await x.c.close();
+});
+
+T('adding the local log to the account loses neither an answer that did not fit nor work over a deleted session',async()=>{
+  const {c,p,settle}=await open('account',{seed:{profile:PROFILE}});
+  await p.evaluate(()=>{const m=JSON.parse(JSON.stringify(window.mainDocs()));localStorage.clear();localStorage['judo:local']=JSON.stringify({docs:{...m,'log-001-0':{kind:'gone',sets:{'1.0':[{d:1,w:200,r:5}]},journal:{text:'after the rollback'}}}});localStorage['judo2:draft:local:1']=JSON.stringify({note:'elbow'});localStorage.fakecloud=JSON.stringify({'data/users/tester':{}})});
+  await c.addInitScript(()=>{const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k.startsWith('judo2:draft:tester'))throw new DOMException('full','QuotaExceededError');return set.call(this,k,v)}});
+  await p.reload();await p.click('[data-a=adopt]',{timeout:9000});await settle(500);
+  await arrives(p,()=>window.mainDocs()['log-001-0']?.kind==='log'&&/after the rollback/.test(window.mainDocs()['log-001-0'].journal?.text));
+  A.match(await p.evaluate(()=>(localStorage['judo2:draft:local:1']||'')+(localStorage['judo2:tester:rec']||'')),/elbow/);await c.close();
+});
+
+T('an answer from Claude is not used when another tab changed the check-in meanwhile',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE},coach:true});await go('profile');if(!await p.isChecked('#p-coach')){await p.click('label:has(#p-coach)');await p.click('#fp .go')}
+  await go('check-in');await checkIn(p);await p.waitForSelector('text=Writing your week');await p.evaluate(()=>{const k='judo2:draft:tester:1',d=JSON.parse(localStorage[k]);localStorage[k]=JSON.stringify({...d,note:'my knee since this morning'})});
+  await p.evaluate(()=>window.reply({why:['fine']}));await settle(900);A.ok(!(await main())['week-002']);A.match(await p.evaluate(()=>localStorage['judo2:draft:tester:1']),/my knee since this morning/);A.deepEqual(errors,[]);await c.close();
+});
+
+T('a session that cannot be done is a day of rest on every page, and a damaged one breaks none',async()=>{
+  const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE}}),day=(new Date().getDay()+6)%7,days=[day,...[0,1,2,3,4,5,6].filter(d=>d!==day)].slice(0,4);
+  const put=f=>p.evaluate(([f,days])=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));w.days=days;w.sessions[0]=(0,eval)('('+f+')')(w.sessions[0]);m['week-001']=w;window.db.emit()},[f.toString(),days]);
+  for(const f of [s=>({...s,blocks:[{label:'Snatch',kind:'test',rounds:1,items:[],std:'sn',min:10,how:'max'}]}),s=>({...s,blocks:[{label:'S',kind:'straight',rounds:3,rest:60,items:[{id:['powerclean'],reps:2,load:45}]}]})]){
+    await put(f);await p.waitForTimeout(500);await go('plan');A.match(await p.locator('main details summary .sum').first().textContent(),/Rest/);
+    await go('today');A.doesNotMatch(await p.textContent('.hero'),/Snatch|Today, session/);A.match(await p.textContent('#board .b'),/0\/3/);A.doesNotMatch(await p.textContent('main'),/could not be shown/);
+    await go('session-0');A.doesNotMatch(await p.textContent('main'),/could not be shown|45 lb|Snatch/);
+  }
+  A.deepEqual(errors,[]);await c.close();
+});
+
+T('a wrong number in an untouched session writes nothing, and names in a backup are text',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');
+  const b=p.locator('.blk:has(.set .tgt:has-text(" lb "))').first();await b.locator('.tgt:has-text(" lb ")').first().click();await b.locator('.ed input[data-p=w]').first().fill('5500');await settle(900);A.equal((await main())['log-001-0'],undefined);A.equal(await p.evaluate(()=>JSON.parse(localStorage['judo:tester']).docs['log-001-0']??null),null);
+  const bad=await p.evaluate(()=>{const file=f=>{const docs=JSON.parse(JSON.stringify(window.mainDocs()));f(docs);return BACKUP.checkBackup(JSON.stringify({app:'judo-strength-log',format:1,complete:true,docs})).error??null},w=d=>d['week-001'],it=d=>w(d).sessions.flatMap(s=>s.blocks).find(b=>b.items?.some(i=>i.load)).items.find(i=>i.load);return [file(()=>{}),file(d=>{it(d).id=['powerclean']}),file(d=>{w(d).block=[w(d).block]}),file(d=>{w(d).cycle=[1]})]});
+  A.equal(bad[0],null);for(const e of bad.slice(1))A.ok(e,'accepted');A.deepEqual(errors,[]);await c.close();
+});
+
+T('a wrong number never takes back what another tab corrected',async()=>{
+  const {c,p,errors,go,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');
+  const b=p.locator('.blk:has(.set .tgt:has-text(" lb "))').first();await b.locator('.tgt:has-text(" lb ")').first().click();const w=b.locator('.ed input[data-p=w]').first();await w.fill('225');await p.locator('#jt').focus();await w.focus();
+  await w.evaluate(el=>{const k='judo:tester',env=JSON.parse(localStorage[k]);env.docs['log-001-0'].sets[el.dataset.s][+el.dataset.j].w=175;localStorage[k]=JSON.stringify(env);el.value='5500';el.dispatchEvent(new Event('input',{bubbles:true}))});await settle(400);
+  A.ok(await p.evaluate(()=>Object.values(JSON.parse(localStorage['judo:tester']).docs['log-001-0'].sets).flat().some(q=>q?.w===175)));A.deepEqual(errors,[]);await c.close();
+});
+
+T('a backup with names that would be read differently later is refused',async()=>{
+  const {c,p,errors}=await open('account',{seed:{profile:PROFILE}});
+  const out=await p.evaluate(()=>{const docs=JSON.stringify(window.mainDocs()),file=(d,r='[]')=>BACKUP.checkBackup(`{"app":"judo-strength-log","format":1,"complete":true,"docs":${d},"recovered":${r}}`).error??null,add=x=>docs.replace('"profile":{','"profile":{'+x+',');return [file(docs),file(add('"v\\u001fbs":"<img>"')),file(add('"__proto__":{"x":1}')),file(docs,'[{"at":1,"of":"log-001-0","why":"w","data":{"kind":"log","n":1,"k":0,"sets":{},"tests\\u001fbj":"<img>"}}]')]});
+  A.equal(out[0],null);for(const e of out.slice(1))A.match(String(e),/names that do not belong/);A.deepEqual(errors,[]);await c.close();
+});
+
+T('signing in takes check-in answers along and leaves none behind for the next person',async()=>{
+  const {c,p,errors,settle}=await open('account',{seed:{profile:PROFILE}});
+  await p.evaluate(()=>{const m=window.mainDocs();localStorage['judo:local']=JSON.stringify({docs:JSON.parse(JSON.stringify({profile:m.profile,'cycle-1':m['cycle-1'],'week-001':m['week-001']}))});localStorage['judo2:draft:local:1']=JSON.stringify({note:'private knee note'})});
+  await p.reload();await p.waitForSelector('[data-a=keepLocal]');await p.click('[data-a=keepLocal]');await settle(600);
+  const s=await p.evaluate(()=>[localStorage['judo2:draft:local:1']??null,localStorage['judo2:tester:rec']||'']);A.equal(s[0],null);A.match(s[1],/private knee note/);A.deepEqual(errors,[]);await c.close();
+});
+
+T('two tabs on one check-in keep each other’s answers, and nothing is sent unseen',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('check-in');
+  await p.evaluate(()=>{localStorage['judo2:draft:tester:1']=JSON.stringify({note:'typed in the other tab'})});
+  await p.click('#fc >> text="A little"');const d=await p.evaluate(()=>JSON.parse(localStorage['judo2:draft:tester:1']));A.equal(d.note,'typed in the other tab');A.equal(d.sore,2);
+  await p.click('#fc >> text="Challenging"');await p.click('label:has(#hurt-no)');await p.click('text=Write next week');await settle(500);A.ok(!(await main())['week-002']);A.equal(await p.inputValue('#fc [name=note]'),'typed in the other tab');
+  await p.click('text=Write next week');await settle(1200);A.ok((await main())['week-002']);A.deepEqual(errors,[]);await c.close();
+});
+
+T('zero without a tick is kept by a swap, a partial wrong number is not, and an emptied field does not break the session',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');
+  const blk=p.locator('.blk:has(.set .tgt:has-text(" lb "))').first(),at=await blk.evaluate(e=>e.parentElement.id),b=p.locator('#'+at);
+  await b.locator('.tgt:has-text(" lb ")').first().click();const w=b.locator('.ed input[data-p=w]').first();
+  await w.fill('');await settle(700);await p.reload();await p.waitForSelector('#now .go');A.doesNotMatch(await p.textContent('main'),/could not be shown/);
+  await b.locator('.tgt:has-text(" lb ")').first().click();await w.fill('');await w.pressSequentially('225');await settle(500);await b.locator('.ed input[data-p=r]').first().focus();await w.focus();await w.fill('');await w.pressSequentially('5500');
+  // what the account holds in the end, however long the sending takes
+  await p.waitForFunction(()=>Object.values(window.mainDocs()['log-001-0']?.sets||{}).flat().some(q=>q?.w===225),null,{timeout:8000});await settle(700);
+  let all=Object.values((await main())['log-001-0'].sets).flat();A.ok(all.some(q=>q?.w===225)&&!all.some(q=>q?.w===550),JSON.stringify(all));await w.fill('225');
+  await b.locator('[data-a=swap]').first().click();await p.click('#dlg [data-a=swapTo] >> nth=0');await settle(400);await b.locator('.tgt').first().click();await b.locator('.ed input[data-p=r]').first().fill('0');await settle(500);await b.locator('[data-a=unswap]').click();
+  await arrives(p,()=>(window.mainDocs()['log-001-0'].replaced||[]).some(q=>q.sets.some(z=>z?.r===0)));A.deepEqual(errors,[]);await c.close();
+});
+
+T('a number typed into a page that is behind is kept with the exercise it was typed for',async()=>{
+  const {c,p,errors,go,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');
+  const b=p.locator('.blk:has(.set .tgt:has-text(" lb "))').first();await b.locator('.tgt:has-text(" lb ")').first().click();const i=b.locator('.ed input[data-p=w]').first();await i.focus();
+  await i.evaluate(el=>{const k='judo:tester',env=JSON.parse(localStorage[k]),[bi,ii]=el.dataset.s.split('.');env.docs['week-001'].sessions[0].blocks[bi].items[ii].load-=20;localStorage[k]=JSON.stringify(env);el.value='175';el.dispatchEvent(new Event('input',{bubbles:true}))});await settle(700);
+  A.match(await p.evaluate(()=>localStorage['judo2:tester:rec']||''),/"w":175/);A.deepEqual(errors,[]);await c.close();
+});
+
+T('work that version 1 wrote into a deleted session is work again',async()=>{
+  const {c,p,errors,go,settle}=await open('account',{seed:{profile:PROFILE}});
+  await p.evaluate(()=>{localStorage['judo:local']=JSON.stringify({docs:{...JSON.parse(JSON.stringify(window.mainDocs())),'log-001-0':{kind:'gone',sets:{'1.0':[{d:1,w:200,r:5}]},journal:{text:'after the rollback'}},'log-001-1':{kind:'gone'}}});window.claude=undefined});
+  const q=await c.newPage();await q.addInitScript(()=>{Object.defineProperty(window,'claude',{get:()=>undefined,set(){}})});await q.goto(p.url().split('#')[0]);await q.waitForSelector('.hero',{timeout:9000});await q.waitForTimeout(500);
+  const l=await q.evaluate(()=>JSON.parse(localStorage['judo:local']).docs);A.equal(l['log-001-0'].kind,'log');A.equal(l['log-001-0'].n,1);A.equal(l['log-001-1'].kind,'gone');await q.evaluate(()=>{location.hash='log'});await q.waitForTimeout(300);A.match(await q.textContent('main'),/after the rollback/);A.deepEqual(errors,[]);await c.close();
+});
+
+T('a log that did not fit on the device survives a late sign-in',async()=>{
+  const {c,p,go}=await open('account',{seed:{profile:PROFILE},start:false});await c.addInitScript(()=>{window.lateBy=9000});await p.evaluate(()=>localStorage.clear());await p.reload();
+  await p.click('text=Continue without an account',{timeout:6000});await p.waitForSelector('#fp');await p.fill('#p-bw','73');await p.click('#fp .go');await p.click('text=Write week 1');await p.waitForSelector('.hero');
+  await p.evaluate(()=>{const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='judo:local'&&v.includes('long words'))throw new DOMException('full','QuotaExceededError');return set.call(this,k,v)}});
+  await go('session-0');await p.fill('#jt','long words that do not fit');await p.waitForTimeout(600);A.doesNotMatch(await p.evaluate(()=>localStorage['judo:local']),/long words/);await p.locator('#jt').blur();
+  await p.waitForFunction(()=>window.toasts.some(t=>/Signed in/.test(t)),null,{timeout:12000});await go('today');await p.click('text=Write week 1');await p.click('[data-a=keepLocal]',{timeout:5000});await p.waitForTimeout(700);
+  A.match(await p.evaluate(()=>(localStorage['judo2:tester:rec']||'')+JSON.stringify(window.mainDocs())),/long words that do not fit/);await c.close();
+});
+
+// Apple: 44 x 44 points; Android: three to five places in the bar; WCAG 2.2: nothing focused is hidden, no dragging needed.
+for(const width of [320,390])T(`mobile standards at ${width} px: reach, size, text, no sideways scroll`,async()=>{
+  const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE},size:{width,height:width===320?568:844}});
+  // what moves by itself while the page loads; later changes of page are asked for
+  await p.reload();await p.waitForSelector('.hero');await p.waitForTimeout(500);
+  const shift=await p.evaluate(()=>new Promise(r=>{let n=0;new PerformanceObserver(l=>{for(const e of l.getEntries())if(!e.hadRecentInput)n+=e.value}).observe({type:'layout-shift',buffered:true});setTimeout(()=>r(n),200)}));A.ok(shift<=.1,'layout shift '+shift);
+  A.ok(await p.locator('#tabs a').count()<=5);
+  for(const h of ['today','session-0','plan','log','standards','mobility','check-in','profile']){
+    await go(h);
+    const bad=await p.evaluate(()=>{
+      const shown=[...document.querySelectorAll('button,a,summary,select,input:not([type=radio]):not([type=checkbox]),textarea,.chips span')].filter(e=>e.checkVisibility()),name=e=>e.outerHTML.slice(0,90),out=[];
+      for(const e of shown){const r=e.getBoundingClientRect();if(r.width<43.5||r.height<43.5)out.push(`small ${Math.round(r.width)}x${Math.round(r.height)} ${name(e)}`);if(/INPUT|TEXTAREA|SELECT/.test(e.tagName)&&parseFloat(getComputedStyle(e).fontSize)<16)out.push('zooms '+name(e))}
+      if(document.documentElement.scrollWidth>innerWidth)out.push('scrolls sideways');
+      for(const e of [...document.querySelectorAll('main button,main input,main summary')].filter(e=>e.checkVisibility()).filter((_,i)=>i%5===0)){
+        e.focus();const r=e.getBoundingClientRect(),el=document.elementFromPoint(Math.min(innerWidth-2,Math.max(1,r.left+r.width/2)),r.top+r.height/2);
+        if(!el||!(e.contains(el)||el.contains(e)||el.closest('label')))out.push('focus hidden '+name(e));
+      }
+      return out});
+    A.deepEqual(bad,[],h);
+  }
+  // Often used places, in taps from Today
+  const reach=async(n,...taps)=>{await go('today');for(const t of taps.slice(0,-1))await p.click(t);await p.waitForSelector(taps.at(-1),{timeout:3000});A.ok(taps.length-1<=n)};
+  await reach(1,'.hero .go','#now .go');await reach(1,'#tabs a[href="#log"]','.cal');await reach(1,'#tabs a[href="#standards"]','[data-a=result]');await reach(1,'#tabs a[href="#mobility"]','.track .tick');await reach(1,'#board .set1','#fp');await reach(1,'.next1 .tick, #flow .tick','#board');
+  A.deepEqual(errors,[]);await c.close();
+});
+
+T('a session whose only sets were done before a swap counts as a workout',async()=>{
+  const {c,p,errors,go,settle}=await open('account',{seed:{profile:PROFILE}});
+  await p.evaluate(()=>{const m=window.mainDocs(),w=m['week-001'],log=(k,sets)=>({kind:'log',n:1,k,born:w.born,date:w.start,done:1,own:30,sets:{},replaced:[{key:'1.0',rx:{id:'bs',rounds:4,reps:5,load:200},sets,at:1}]});m['log-001-0']=log(0,[{d:1,w:200,r:5}]);m['log-001-1']=log(1,[{d:0,w:200,r:5},{d:1,w:0,r:5}]);window.db.emit()});await settle(400);
+  await go('log');const t=await p.textContent('#ll');A.match(t,/1 workout(?!s)/);A.match(t,/30 min/);A.doesNotMatch(t,/60 min/);A.deepEqual(errors,[]);await c.close();
+});
+
+T('minutes of a week from version 1 never merge into the week that replaced it',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});
+  await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));delete w.born;m['week-001']=w;window.db.emit()});await p.waitForTimeout(500);await go('plan');await go('session-0');await p.focus('#mins');await p.keyboard.type('45');
+  await p.evaluate(()=>{const m=window.mainDocs();window.keep=JSON.parse(JSON.stringify(m['week-001']));m['week-001']={kind:'gone'};for(const d of Object.values(window.db.coll('data/users/tester/lists/rev')))if(d.of==='week-001')d.e=[];window.db.emit()});await settle(1500);
+  await p.evaluate(()=>{const m=window.mainDocs(),born=Date.now()+5;m['week-001']={...window.keep,born};m['log-001-0']={kind:'log',n:1,k:0,born,date:window.keep.start,own:45,sets:{}};window.db.emit()});await settle(1200);
+  await go('profile');await p.evaluate(()=>{for(const d of document.querySelectorAll('details'))d.open=true});const mine=p.locator('details',{hasText:'"own": 45'}).locator('[data-a=putBack]');A.ok(await mine.count()>0);await mine.first().click();await settle(1500);
+  A.equal(Object.entries(await main()).filter(([k,l])=>k.startsWith('log-old-')&&l.own===45).length,1);A.deepEqual(errors,[]);await c.close();
+});
+
+T('pain that rules out every drill leaves nothing to start on Today',async()=>{
+  const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE}});
+  await p.waitForTimeout(1500);A.equal(await p.locator('.why[open]').count(),0);
+  await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001'])),d=(new Date().getDay()+6)%7;w.pain=['back'];w.why=['New cycle written.','Sharp pain in: back.'];w.days=[0,1,2,3].map(i=>(d+1+i)%7);m['week-001']=w;window.db.emit()});await p.waitForTimeout(300);await go('plan');await go('today');
+  A.equal(await p.locator('[data-a=mobStart]').count(),0);A.equal(await p.locator('.hero svg.mv').count(),0);A.match(await p.textContent('.hero h1'),/^Rest day$/);A.match(await p.textContent('main'),/Rest today/);A.match(await p.textContent('.why[open]'),/Sharp pain in: back/);A.deepEqual(errors,[]);await c.close();
+});
+
+T('figures move in the session, open large with a tap, and rest off screen',async()=>{
+  const {c,p,errors,go}=await open('plain',{start:false});await p.fill('#p-bw','80');for(const [k,v] of Object.entries({bs:120,bn:90,dl:150,fs:100,pc:80,sn:55}))await p.fill('#p-'+k,String(v));await p.click('#fp .go');await p.click('text=Write week 1');await p.waitForSelector('.hero');
+  for(let k=0;k<4;k++){await go('session-'+k);const n=await p.evaluate(()=>[document.querySelectorAll('.ex').length,document.querySelectorAll('.ex .fig svg').length]);A.ok(n[0]>0);A.equal(n[0],n[1])}
+  await go('session-0');await p.waitForTimeout(250);const st=await p.evaluate(()=>[...document.querySelectorAll('svg.mv')].map(s=>[s.getBoundingClientRect().top<innerHeight&&s.getBoundingClientRect().bottom>0,!MOVES.playing(s)]));A.ok(st.some(x=>x[0]&&!x[1]));A.ok(st.filter(x=>!x[0]).every(x=>x[1]));
+  await p.click('.ex .fig >> nth=0');A.equal(await p.locator('#dlg .big svg[role=img]').count(),1);await p.click('#dlg [data-a=close]');A.equal(await p.evaluate(()=>Object.keys(JSON.parse(localStorage.getItem('judo:local')).docs).some(k=>k.startsWith('log'))),false);
+  await go('mobility');A.equal(await p.locator('.track .fig').count(),4);await p.emulateMedia({reducedMotion:'reduce'});await p.reload();await p.waitForSelector('.track');A.ok((await p.evaluate(()=>[...document.querySelectorAll('svg.mv')].every(s=>!MOVES.playing(s)))));A.deepEqual(errors,[]);await c.close();
+});
+
+T('today: the week, the session card, the other sessions and mobility',async()=>{
+  const {c,p,errors,go,main}=await open('account',{seed:{profile:PROFILE}});
+  const set=fn=>p.evaluate(`(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001'])),d=(new Date().getDay()+6)%7;(${fn})(w,d);m['week-001']=w;window.db.emit()})()`).then(()=>p.waitForTimeout(250));
+  await set('(w,d)=>{const z=new Date();z.setDate(z.getDate()-d);w.start=`${z.getFullYear()}-${String(z.getMonth()+1).padStart(2,"0")}-${String(z.getDate()).padStart(2,"0")}`;w.days=[0,1,2,3].map(i=>(d+i)%7)}');await go('plan');await go('today');
+  A.equal(await p.locator('.days button').count(),4);A.equal(await p.locator('.days .now').count(),1);A.match(await p.textContent('.hero'),/Today, session 1 of 4/);A.match(await p.textContent('.hero'),/\d × \d/);A.ok(await p.locator('.hero .who svg [data-u]').count()>0);A.equal(await p.locator('.next1 [data-u],.rail [data-u]').count(),0);
+  A.equal(await p.locator('.rail button').count(),3);A.match(await p.textContent('.next1'),/Lying figure four/);await p.click('.next1 .tick');A.doesNotMatch(await p.textContent('.next1'),/Lying figure four/);
+  await p.click('.hero .go');await p.waitForSelector('#live',{state:'attached'});await tickAll(p);await go('today');A.match(await p.textContent('.hero .go'),/Continue, (\d+) of \1 sets/);
+  await go('session-0');await p.click('[data-a=finish]');await p.waitForTimeout(100);A.equal(await p.locator('.days .on').count(),1);A.match(await p.textContent('.days .on.now'),/\d/);A.match(await p.textContent('.hero h1'),/Off day/);A.match(await p.textContent('.rail'),/Done/);
+  await p.click('.days .on');A.equal(await p.evaluate(()=>location.hash),'#session-0');A.deepEqual(errors,[]);await c.close();
+});
+
+T('weeks in a row: an unfinished current week never breaks it, a gap does',async()=>{
+  const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE}});
+  const shown=async gap=>{await p.evaluate(gap=>{const m=window.mainDocs(),w0=JSON.parse(JSON.stringify(m['week-001'])),day=n=>{const z=new Date();z.setDate(z.getDate()-(z.getDay()+6)%7+n);return `${z.getFullYear()}-${String(z.getMonth()+1).padStart(2,'0')}-${String(z.getDate()).padStart(2,'0')}`};
+    [1,2,3].forEach(n=>{const w={...w0,n,start:day((n-3)*7-(gap&&n<3?7:0))};m['week-00'+n]=w;if(n<3)w.sessions.forEach((s,k)=>{const l={kind:'log',n,k,born:w.born,date:w.start,done:true,sets:{},rx:{}};s.blocks.forEach((x,bi)=>(x.items||[]).forEach((it,ii)=>{l.rx[bi+'.'+ii]=ENG.rxOf(x,ii);l.sets[bi+'.'+ii]=Array.from({length:x.rounds},()=>({w:it.load||undefined,r:it.reps||it.sec,d:1}))}));m['log-00'+n+'-'+k]=JSON.parse(JSON.stringify(l))})});window.db.emit()},gap);await p.waitForTimeout(400);await go('plan');await go('today');return p.textContent('.week')};
+  A.match(await shown(false),/2 full weeks in a row/);A.doesNotMatch(await shown(true),/in a row/);A.deepEqual(errors,[]);await c.close();
 });
 
 for(const [name,size,scheme] of [['320 px light',{width:320,height:640},'light'],['390 px dark',{width:390,height:844},'dark'],['430 px light',{width:430,height:932},'light'],['desktop dark',{width:1200,height:800},'dark']])T(`layout, ${name}`,async()=>{
