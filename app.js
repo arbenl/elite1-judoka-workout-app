@@ -68,7 +68,7 @@ const prof=()=>D().profile,all=k=>Object.values(D()).filter(d=>d&&d.kind===k),P=
 const weeks=()=>all('week').sort((a,b)=>a.n-b.n),W=()=>weeks().pop(),cyc=n=>{const c=D()['cycle-'+n];return c?.kind==='cycle'?c:null},cycles=()=>all('cycle').sort((a,b)=>a.n-b.n);
 const lid=(n,k)=>`log-${pad(n)}-${k}`,ofWeek=(l,w)=>l?.kind==='log'&&(l.born==null||w.born==null||l.born===w.born),L=(w,k)=>{const l=D()[lid(w.n,k)];return ofWeek(l,w)?l:undefined},logsOf=w=>w.sessions.map((_,k)=>L(w,k)),pairs=()=>weeks().map(w=>[w,logsOf(w)]);
 const mob=()=>D().mob?.lv?D().mob:{kind:'mob',lv:{},days:{}};
-// One field for each area: reports of the same session from two devices add up.
+// One field for each area, with the moment of its report: reports from two devices add up and stay apart.
 const hurtOf=l=>E.AREAS.filter(a=>l?.hurt?.[a]);
 // Stopped for pain: closed for good, and not counted as missed.
 const cut=(w,k)=>{const l=L(w,k);return hurtOf(l).length>0&&!E.isDone(w.sessions[k],l)};
@@ -77,7 +77,7 @@ const fin=(w,k)=>L(w,k)?.stopped?true:w.sessions[k].test?E.isDone(w.sessions[k],
 const resting=(w,k)=>{
   if(cut(w,k))return true;
   if(w!==W()||fin(w,k))return !!w.sessions[k].rest;
-  return (!!L(w,k)?.done&&!!barred(w,k))||!!safeNow(w,k,planned(w,k)).s.rest;
+  return (!!L(w,k)?.done&&!!barred(w,k))||!!dueNow(w,k).s.rest;
 },training=w=>w.sessions.map((_,k)=>k).filter(k=>!resting(w,k));
 const doneN=w=>training(w).filter(k=>fin(w,k)).length,due=w=>doneN(w)===training(w).length||today()>=plus(w.start,6);
 const agreed=p=>!!p&&(p.coach===true||(p.coach===undefined&&!p.made));
@@ -89,14 +89,20 @@ const testDates=(not)=>weeks().flatMap(w=>w.sessions.map((s,k)=>{const l=L(w,k);
 const events=()=>Object.keys(prof()?.events||{}).filter(d=>/^\d{4}-\d\d-\d\d$/.test(d)).sort(),planned=(w,k)=>plus(w.start,w.days[k]);
 const dayFor=(w,k)=>route()==='session-'+k||planned(w,k)<today()?today():planned(w,k);
 // Every pain reported in this week counts, on whichever device and in however many reports.
-const painOf=w=>{const all=new Set([...(w?.pain||[]),...(w?.sessions||[]).flatMap((_,k)=>hurtOf(L(w,k)))]);return E.AREAS.filter(a=>all.has(a))};
+const reports=w=>(w?.sessions||[]).flatMap((_,k)=>hurtOf(L(w,k)).map(area=>({k,area,at:+L(w,k).hurt[area]||0})));
+// day: only what was known by then, for a session that should have been done on that day.
+const painOf=(w,day)=>{const all=new Set([...(day&&w?.hurt?w.hurt.was||[]:w?.pain||[]),...reports(w).filter(q=>!day||iso(new Date(q.at))<=day).map(q=>q.area)]);return E.AREAS.filter(a=>all.has(a))};
 // Work was logged: a ticked warm-up or a word in the journal is not work yet.
 const begun=l=>!!l&&(Object.values(l.sets||{}).some(a=>a?.some?.(held))||Object.keys(l.tests||{}).length>0||Object.values(l.cond||{}).some(q=>q?.d||q?.t));
-const safeNow=(w,k,day=dayFor(w,k))=>{
-  const s=w.sessions[k],l=L(w,k),known=s.test?E.liftWeeks(pairs()):{},pain=painOf(w);
+const safeNow=(w,k,day=dayFor(w,k),pain=painOf(w))=>{
+  const s=w.sessions[k],l=L(w,k),known=s.test?E.liftWeeks(pairs()):{};
   if(begun(l)&&!s.test)return E.safeSession(s,P(),pain,known);
   return E.sessionFor(s,P(),pain,known,E.nearEvent(day,events()),w.hurt?w.hurt.was||[]:w.pain||[],l?.tests);
 };
+// As it was due on its own day.
+const dueNow=(w,k)=>{const d=planned(w,k);return safeNow(w,k,d,d<today()?painOf(w,d):painOf(w))};
+// What may be done today, and still has something to do.
+const openToday=(w,k)=>{const s=safeNow(w,k,today()).s,l=L(w,k);return !s.rest&&!barred(w,k)&&!(s.test&&s.blocks.every(b=>!b.std||l?.tests?.[b.std]!=null))};
 // A session with work in it is not rewritten for a competition, but it goes no further when lifting,
 // or a maximal test, is out by now.
 function barred(w,k){
@@ -199,7 +205,7 @@ function rulesFor(sv){
 }
 function holdFor(a){
   const e=eventSoon(16);if(!e)return a;
-  a=cp(a);a.hold=true;a.step=0;a.vol=Math.min(0,a.vol);for(const k in a.lift)if(a.lift[k]>0)delete a.lift[k];
+  a={...cp(a),free:cp(a)};a.hold=true;a.step=0;a.vol=Math.min(0,a.vol);for(const k in a.lift)if(a.lift[k]>0)delete a.lift[k];
   a.why=a.why.filter(t=>!/loads move up|extra 2.5%|^Competition on/.test(t));a.why.unshift(`Competition on ${nice(e)}: this week stays where the plan is. The loads hold, and from ten days before the sets are halved.`);
   return a;
 }
@@ -246,7 +252,7 @@ function commit(r,sv,adj,rules){
   if(!W().test){
     const w=W(),kept=w.sessions.map((s,k)=>{ // each day as it was planned: rest where it was due, else the whole session
       if(fin(w,k)||begun(L(w,k)))return s;
-      const t=safeNow(w,k,planned(w,k)).s;return t.rest?t:E.whole(s)});
+      const t=dueNow(w,k).s;return t.rest?t:E.whole(s)});
     if(canon(kept)!==canon(w.sessions))save('week-'+pad(w.n),{...w,sessions:kept});
   } // from now on the week is history, with the days of rest it had
   const before=prof(),ids=[];
@@ -319,7 +325,7 @@ function useRules(){ // back to the rules' version of a week Claude eased, while
   if(!u?.after||!clean(w))return;
   takeBack(u);
   st().remove('week-'+pad(w.n));if(u.cycle)st().remove('cycle-'+u.cycle);u.std.forEach(i=>st().remove(i));
-  const now=holdFor(rules);commit(plan(sv,now),sv,now);render();
+  const now=holdFor(rules.free||rules);commit(plan(sv,now),sv,now);render();
 }
 function undoWeek(){
   const w=W(),u=w.undo;if(!u?.after||!clean(w))return;
@@ -358,11 +364,9 @@ function makeSafe(k,day){
       if(l.sets[key].some(held))(l.replaced=l.replaced||[]).push({key,rx:l.rx?.[key]||null,sets:l.sets[key],at:Date.now()});
       delete l.sets[key];if(l.rx)delete l.rx[key];
     }
-    for(const bi of Object.keys(l.cond||{})){ // a result stays with the work it was for
-      const was=old.blocks[bi],b=n.s.blocks[bi],q=l.cond[bi];
-      if(b?.kind==='cond'&&b.label===(q?.n??was?.label))continue;
-      if(q?.t||q?.d)(l.replaced=l.replaced||[]).push({key:'c'+bi,rx:null,sets:[],text:`${q.n||was?.label||'Conditioning'}: ${q.t||'done'}`.slice(0,2000),at:Date.now()});
-      delete l.cond[bi];
+    for(const [bi,q] of Object.entries(l.cond||{})){ // results of earlier versions get the name of their work before it moves
+      const n=old.blocks[bi]?.label;if(!q||!n)continue;
+      if(q.t&&q.tn==null)q.tn=n;if(q.d&&q.dn==null)q.dn=n;
     }
   });
   if(old.test){const left=oweTests(w);if(left.length)w.left=left;else delete w.left}
@@ -429,13 +433,13 @@ start(){
   <p style="margin-top:18px"><button class="link" data-a="sandOn">Try it in practice mode first</button></p><p class="s">${NOTE}</p>`},
 today(){
   const w=W(),inWeek=today()>=w.start&&today()<=plus(w.start,6),open=training(w).filter(k=>!fin(w,k)&&!barred(w,k)&&!safe(w,k).s.rest);
-  let k=inWeek?open.find(k=>w.days[k]===dow()):undefined;const started=open.find(k=>L(w,k));if(started!=null)k=started;
+  let k=inWeek?open.find(k=>w.days[k]===dow()):undefined;const started=open.find(k=>L(w,k));if(started!=null)k=started;if(k!=null&&!openToday(w,k))k=open.find(k=>w.days[k]===dow()&&openToday(w,k));
   const rest=k!=null&&testWait(w,k);if(rest)k=undefined; // a max-out waits: today is a mobility day
   const next=[...open].sort((a,b)=>w.days[a]-w.days[b])[0],hold=next!=null?testWait(w,next):null;
   let h=weekStrip(w)+notices(w);
   if(due(w))h+=`<div class="call"><h2 style="margin:0 0 6px">Weekly check-in</h2><p>Two minutes on how last week went, and the next one gets written.</p><button data-go="check-in">Start check-in</button></div>`;
   const real=training(w),ease=eased(w),why=whyBox(w,ease),above=ease?why:'',below=ease?'':why;
-  if(k!=null)h+=trainCard(w,k,real,inWeek)+above+others(w,k)+mobRow()+below+`<details class="full"><summary>Everything in this session</summary>${preview(safe(w,k).s)}</details>`;
+  if(k!=null)h+=trainCard(w,k,real,inWeek)+above+others(w,k)+mobRow()+below+`<details class="full"><summary>Everything in this session</summary>${preview(safeNow(w,k,today()).s)}</details>`;
   else h+=restCard(w,{open,next,hold,rest,real})+above+others(w)+`<h2>Mobility</h2><div id="flow">${flow()}</div>`+below;
   return h},
 session(k){
@@ -443,6 +447,7 @@ session(k){
   const l=L(w,k)||{},wait=testWait(w,k),now=safeNow(w,k);
   seen={jt:l.journal?.text||'',mins:l.own||''};for(const i in l.cond||{})seen[i]=condOf(l,s.blocks[i],i)?.t||'';
   const head=`<div class="cock"><div><button data-go="today" aria-label="Back to today">${backSvg}</button><h1 tabindex="-1">${esc(s.name)}</h1><b id="count"></b>${s.rest||fin(w,k)||now.changed||wait||barred(w,k)?'':'<button class="ouch" data-a="pain">Pain</button>'}${unitBtn()}</div><p id="strip" aria-hidden="true"></p></div>`;
+  if(l.stopped)return head+`<div class="note"><b>You stopped this session.</b><p>What you logged is kept. If the report was a mistake, take it back under Today.</p></div><p>${lines({s,l})||'No sets logged.'}</p>${l.journal?.text?`<h2>Journal</h2><p>${esc(l.journal.text)}</p>`:''}`;
   const stop=!fin(w,k)&&barred(w,k);
   if(stop)return head+`<div class="note"><b>Stop here: competition ${stop.d<0?'was yesterday':inDays(stop.d)}.</b><p>${s.test?'Maximal tests wait until it is over.':'No more lifting now.'} What you logged is kept.</p>${l.done?'':'<button class="go" data-a="closeNow">Close this session</button>'}</div><p>${lines({s,l})}</p>`;
   if(now.changed&&fin(w,k))return head+`<div class="note"><b>This session is finished.</b><p>Your numbers or the safety rules changed since then, so its old loads are not offered again. What you logged stays as it is.</p></div><p>${lines({s,l})||'No sets logged.'}</p>${l.journal?.text?`<h2>Journal</h2><p>${esc(l.journal.text)}</p>`:''}`;
@@ -458,7 +463,7 @@ session(k){
 'check-in'(){
   const w=W();
   if(op&&opLive(op))return '<h1 tabindex="-1">Writing your week</h1><p role="status">Claude is reading your check-in, log and journal. This can take up to a minute. You can leave this page.</p>';
-  const d={...draft()},at=standing(w),owed=testsOwed(w),left=owed.length||at!==w?owed:E.testsLeft(w,logsOf(w)),slot=owed.length?{test:true}:E.slotFor(at,cyc(at.cycle),{left}),has=(n,v,def)=>(d[n]??def)!=null&&String(d[n]??def)===String(v),list=(n,v)=>(d[n]||[]).map(String).includes(String(v)),hurts=painOf(w),rep=hurts.join()+w.sessions.map((_,k)=>hurtOf(L(w,k)).length?`|${k}:${L(w,k).t1||0}`:'').join(''),news=hurts.length>0&&(d.rep||'')!==rep,sore=news||hurts.length?'yes':undefined; // reported pain stays until it is answered here
+  const d={...draft()},at=standing(w),owed=testsOwed(w),left=owed.length||at!==w?owed:E.testsLeft(w,logsOf(w)),slot=owed.length?{test:true}:E.slotFor(at,cyc(at.cycle),{left}),has=(n,v,def)=>(d[n]??def)!=null&&String(d[n]??def)===String(v),list=(n,v)=>(d[n]||[]).map(String).includes(String(v)),hurts=painOf(w),rep=hurts.join()+reports(w).map(q=>`|${q.k}${q.area}${q.at}`).join(''),news=hurts.length>0&&(d.rep||'')!==rep,sore=news||hurts.length?'yes':undefined; // reported pain stays until it is answered here
   if(news)d.hurt='yes',d.pain=[...new Set([...(d.pain||[]),...hurts])];
   const of=training(w).length,real=E.readLogs(counted(w),logsOf(w));
   return `<h1 tabindex="-1">Check-in for week ${w.n+1}</h1><p>You logged enough work in ${real.done} of ${of} sessions. ${slot.cycleEnd?'This finishes the cycle, so a new one gets written from your results.':slot.test?'Next is a max-out week, if you trained and recovered enough.':''}</p>
@@ -477,7 +482,7 @@ plan(){
   const w=W(),c=cyc(w.cycle),free=clean(w),order=w.sessions.map((s,k)=>k).sort((a,b)=>w.days[a]-w.days[b]),next=order.find(k=>!resting(w,k)&&!fin(w,k));
   return `${notices(w)}${due(w)?'<div class="call row sp"><h2 style="margin:0">Ready for the next week</h2><button data-go="check-in">Start check-in</button></div>':''}<h1 tabindex="-1">${w.test?'Max-out week':'Week '+w.n}</h1>
   <div class="note"><b>${w.source==='coach'?'What Claude eased this week':'Why this week looks like this'}</b><ul>${(w.why||[]).map(t=>`<li>${esc(t)}</li>`).join('')}</ul>${w.rules&&w.undo?.after&&free?'<button class="link" data-a="rules">Use the standard rules instead</button>':''}</div>
-  ${order.map(k=>{const s=safe(w,k).s,done=fin(w,k),halt=!done&&barred(w,k);return `<details><summary><span class="day"><span>${DAY[w.days[k]]}</span><span class="sum">${esc(s.name)}<small>${s.rest?'Rest':s.min+' minutes'}</small></span>${done?'<span class="pill d">Done</span>':L(w,k)?.done?'<span class="pill q">Partly</span>':k===next?'<span class="pill">Next</span>':''}</span></summary>${halt?'<p>Stopped for the competition. What you logged is kept.</p>':preview(s)}<div class="row" style="padding:10px 0"><label class="row">Day <select id="day${k}" data-day="${k}">${DAYL.map((d,i)=>`<option value="${i}" ${w.days[k]===i?'selected':''}>${d}</option>`).join('')}</select></label>${s.rest||halt?'':`<button class="go" data-go="session-${k}">Open</button>`}</div></details>`}).join('')}
+  ${order.map(k=>{const s=safe(w,k).s,done=fin(w,k),halt=L(w,k)?.stopped||(!done&&barred(w,k));return `<details><summary><span class="day"><span>${DAY[w.days[k]]}</span><span class="sum">${esc(s.name)}<small>${s.rest?'Rest':s.min+' minutes'}</small></span>${done?'<span class="pill d">Done</span>':L(w,k)?.done?'<span class="pill q">Partly</span>':k===next?'<span class="pill">Next</span>':''}</span></summary>${halt?`<p>Stopped${L(w,k)?.stopped?'':' for the competition'}. What you logged is kept.</p>`:preview(s)}<div class="row" style="padding:10px 0"><label class="row">Day <select id="day${k}" data-day="${k}">${DAYL.map((d,i)=>`<option value="${i}" ${w.days[k]===i?'selected':''}>${d}</option>`).join('')}</select></label>${s.rest||halt?'':`<button class="go" data-go="session-${k}">Open</button>`}</div></details>`}).join('')}
   <p style="margin-top:12px">${due(w)?'':'<button class="link" data-go="check-in">Finish this week early and check in</button><br>'}${w.undo?.after&&free?'<button class="link" data-a="undoWeek">Undo the last check-in</button>':''}</p>
   <h2>Cycle ${c.n}: ${esc(names(c).toLowerCase())}</h2><p>${c.blocks.map(b=>`${b.len} weeks ${E.BLOCK[b.type].toLowerCase()}`).join(', then ')}${c.test?', then a max-out week.':'. Too soon after the last max-out for another, so the next cycle uses your best training sets.'}</p>
   <div class="note"><b>Why this cycle</b><ul>${c.why.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>
@@ -563,7 +568,7 @@ function cardButton(s,l){
   return c.want?`Continue, ${c.did} of ${c.want} sets`:'Continue session';
 }
 function trainCard(w,k,real,inWeek){
-  const s=safe(w,k).s,l=L(w,k),n=real.indexOf(k)+1;
+  const s=safeNow(w,k,today()).s,l=L(w,k),n=real.indexOf(k)+1;
   let when=l?'In progress':'Next';if(inWeek&&w.days[k]===dow())when='Today';
   if(n)when+=`, session ${n} of ${real.length}`;
   return `<div class="hero"><div class="say"><small>${when}</small><h1 tabindex="-1">${esc(s.name)}</h1>${cardLift(s,mainOf(s))}${mainOf(s)?.it.find?'<small>Estimate: start lighter if in doubt</small>':''}<small>${cardSize(s)}</small></div><div class="who">${MOVES.svg(mainMove(s))}</div><button class="go wide" data-go="session-${k}">${cardButton(s,l)}</button></div>`;
@@ -584,7 +589,7 @@ function restText(w,s,{next,hold}){
 }
 function restCard(w,o){
   const s=o.next!=null?safe(w,o.next).s:null,m=mobNext(),none=!drillsNow().length,[small,head]=restTitle(w,o,none);
-  const start=none?'':'<button class="go wide" data-a="mobStart">Start mobility</button>',early=s&&!o.hold?`<button class="wide" data-go="session-${o.next}">Do ${esc(s.name)} today</button>`:'';
+  const start=none?'':'<button class="go wide" data-a="mobStart">Start mobility</button>',early=s&&!o.hold&&openToday(w,o.next)?`<button class="wide" data-go="session-${o.next}">Do ${esc(s.name)} today</button>`:'';
   return `<div class="hero"><div class="say"><small>${small}</small><h1 tabindex="-1">${head}</h1><p>${restText(w,s,o)}</p></div><div class="who">${m?MOVES.svg(m.fig):mat(!none)}</div>${start}${early}</div>`;
 }
 const doneSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" aria-hidden="true"><path d="M4 13l5 5L20 6"/></svg>';
@@ -691,13 +696,13 @@ const orphans=()=>Object.entries(D()).filter(([id,l])=>{if(l?.kind!=='log'||!has
 function looseLines(l){
   const some=held,show1=(z,x)=>esc(setTxt(z,x))+(z.d?'':' (not ticked)');
   const one=(rx,sets)=>(rx?esc(X[rx.id].n):'Exercise not known')+': '+sets.filter(some).map(z=>show1(z,rx&&X[rx.id])).join(', ');
-  return [...Object.keys(l.sets||{}).filter(k=>l.sets[k].some(some)).map(k=>one(l.rx?.[k],l.sets[k])),...(l.replaced||[]).filter(q=>q.sets?.some(some)).map(q=>one(q.rx,q.sets)),...Object.keys(l.tests||{}).map(i=>`${esc(std[i].n)}: ${esc(fmt(i,l.tests[i]))}`),...(Object.keys(l.warm||{}).length?['Warm-up done']:[]),...Object.values(l.cond||{}).filter(q=>q.t||q.d).map(q=>`${esc(q.n||'Conditioning')}: ${esc(q.t||'done')}`),...(l.journal?.rpe||l.journal?.mood?[`Felt ${esc(l.journal.mood||'')} ${l.journal.rpe?'effort '+esc(l.journal.rpe):''}`]:[])].join('<br>');
+  return [...Object.keys(l.sets||{}).filter(k=>l.sets[k].some(some)).map(k=>one(l.rx?.[k],l.sets[k])),...(l.replaced||[]).filter(q=>q.sets?.some(some)).map(q=>one(q.rx,q.sets)),...Object.keys(l.tests||{}).map(i=>`${esc(std[i].n)}: ${esc(fmt(i,l.tests[i]))}`),...(Object.keys(l.warm||{}).length?['Warm-up done']:[]),...condLines(l,()=>'Conditioning'),...(l.journal?.rpe||l.journal?.mood?[`Felt ${esc(l.journal.mood||'')} ${l.journal.rpe?'effort '+esc(l.journal.rpe):''}`]:[])].join('<br>');
 }
 function lines(q){
   const a=doneSets(q).map(z=>`${esc(X[z.id].n)}: ${z.sets.map(y=>esc(setTxt(y,X[z.id]))).join(', ')}${z.sure?'':' (not confirmed)'}`);
   for(const r of q.l.replaced||[]){const z=(r.sets||[]).filter(held);if(typeof r.text==='string'&&r.text)a.push(esc(r.text));if(z.length)a.push(`${r.rx?esc(X[r.rx.id].n):'Exercise not known'}, set aside: ${z.map(y=>esc(setTxt(y,r.rx&&X[r.rx.id]))).join(', ')}`)}
   for(const i in q.l.tests||{})if(std[i])a.push(`${esc(std[i].n)}: ${esc(fmt(i,q.l.tests[i]))}`);
-  for(const [bi,c] of Object.entries(q.l.cond||{}))if(c?.t||c?.d)a.push(`${c.n!=null?esc(c.n):q.s.blocks[bi]?.kind==='cond'?title(q.s.blocks[bi]):'Conditioning'}: ${esc(c.t||'done')}`);
+  a.push(...condLines(q.l,bi=>q.s.blocks[bi]?.kind==='cond'?q.s.blocks[bi].label:'Conditioning'));
   return a.join('<br>');
 }
 const unsure=(q,z)=>`<div class="note"><b>Which exercise were these sets?</b><p>${z.sets.map(y=>esc(setTxt(y,X[z.id]))).join(', ')}. They do not count until you say so.</p><div class="row"><button data-a="confirm" data-n="${q.w.n}" data-k="${q.k}" data-s="${z.key}">${esc(X[z.plan].n)}, as planned</button>${z.rx&&z.rx.id!==z.plan?`<button data-a="setAside" data-n="${q.w.n}" data-k="${q.k}" data-s="${z.key}">${esc(X[z.rx.id].n)}</button>`:`<button data-a="setAside" data-n="${q.w.n}" data-k="${q.k}" data-s="${z.key}">Something else</button>`}</div></div>`;
@@ -720,13 +725,20 @@ function lastDone(id,w,k){
   return '';
 }
 const rounds=(b,l,bi)=>Math.max(b.rounds,...b.items.map((_,ii)=>(l.sets?.[bi+'.'+ii]||[]).length));
-// A conditioning result belongs to the work it was typed for, not to a place in the session.
-const condOf=(l,b,bi)=>{const q=l?.cond?.[bi];return q&&(q.n==null||q.n===b?.label)?q:undefined};
+// A conditioning result belongs to the work it was entered for, not to a place in the session. The text and
+// the tick each name their work (tn, dn), so entries of two devices for different work never join.
+const condOf=(l,b,bi)=>{const q=l?.cond?.[bi],mine=n=>n==null||n===b?.label;return q&&((q.t&&mine(q.tn))||(q.d&&mine(q.dn)))?{t:mine(q.tn)?q.t:undefined,d:mine(q.dn)?q.d:0}:undefined};
 function putCond(l,b,bi,v){
-  l.cond=l.cond||{};const q=l.cond[bi];
-  if(q&&!condOf(l,b,bi)&&(q.t||q.d))(l.replaced=l.replaced||[]).push({key:'c'+bi,rx:null,sets:[],text:`${q.n}: ${q.t||'done'}`.slice(0,2000),at:Date.now()});
-  l.cond[bi]={...condOf(l,b,bi),...v,n:b.label};
+  l.cond=l.cond||{};const q=l.cond[bi]={...l.cond[bi]};
+  for(const [k,n] of [['t','tn'],['d','dn']])if(k in v){
+    if(q[k]&&q[n]!=null&&q[n]!==b.label)(l.replaced=l.replaced||[]).push({key:'c'+bi,rx:null,sets:[],text:`${q[n]}: ${k==='t'?q.t:'done'}`.slice(0,2000),at:Date.now()});
+    q[k]=v[k];q[n]=b.label;
+  }
 }
+// All results of a log as text: the name of the work and what was entered.
+const condLines=(l,name)=>Object.entries(l.cond||{}).flatMap(([bi,q])=>{
+  const out={},at=n=>n??name(bi);if(q?.d)out[at(q.dn)]='done';if(q?.t)out[at(q.tn)]=q.t;
+  return Object.entries(out).map(([n,t])=>`${esc(n)}: ${esc(t)}`)});
 const setOf=(l,bi,ii,j)=>l.sets?.[bi+'.'+ii]?.[j]||{};
 function block(w,k,bi){
   let l=L(w,k)||{};
@@ -735,6 +747,7 @@ function block(w,k,bi){
     const on=!!l.warm?.[bi];
     return `<details class="card" ${on||bi?'':'open'}><summary>${title(b)} <small>${+b.min} min</small>${on?' <span class="pill d">Done</span>':''}</summary><p>${esc(b.how)}</p>${(b.drills||[]).map(q=>{const d=drill(q.track,q.level);return `<div class="dr">${drillFig(q.track,Math.min(q.level,M.find(m=>m.id===q.track).lv.length-1),d.n)}<p><b>${d.n}</b>, 45 s each side or 90 s in all. <span class="s">${d.c}</span></p></div>`}).join('')}<button data-a="warm" data-b="${bi}">${on?'Not done yet':'Done'}</button></details>`;
   }
+  if(laterTest(b,l))return `<section class="blk"><h2 style="margin:0">${title(b)}</h2><p>Waits until after your competition.</p></section>`;
   if(b.kind==='test'){
     const q=std[b.std],v=l.tests?.[b.std];
     return `<section class="blk"><header><h2 style="margin:0">${title(b)}</h2>${min}</header><div class="dr">${fig(LIB.TEST_ITEM[b.std]||'run',q.n)}<p>${esc(b.how)}</p></div><div class="row" style="align-items:end"><label class="f" style="margin:0">${HINT(q)}<input id="t-${b.std}" ${q.kind==='load'?'data-load':''} autocomplete="off" inputmode="${q.kind==='sec'?'text':'decimal'}" value="${esc(v==null?'':q.kind==='sec'?mmss(v):q.kind==='load'?show(v):v)}"></label><button data-a="test" data-b="${bi}" data-id="${b.std}">${v==null?'Save result':'Saved, change it'}</button></div><p class="err" id="te-${b.std}" role="alert"></p></section>`;
@@ -767,9 +780,11 @@ function block(w,k,bi){
 }
 // The next thing to do in a session: a warm-up, a result, a round. What was left behind on purpose
 // (skipped, or passed by logging something later) is not asked for again.
+// A maximal test inside a training session of the first week waits for the competition, like the others.
+const laterTest=(b,l)=>b.kind==='test'&&l?.tests?.[b.std]==null&&!!E.nearEvent(today(),events());
 function stepDone(l,b,bi){
   if(b.kind==='warm')return l.warm?.[bi]?null:{act:'warm',go:'Done'};
-  if(b.kind==='test')return l.tests?.[b.std]!=null?null:{act:'toBlock',go:'Enter'};
+  if(b.kind==='test')return l.tests?.[b.std]!=null||laterTest(b,l)?null:{act:'toBlock',go:'Enter'};
   if(b.kind==='cond')return condOf(l,b,bi)?.d?null:{act:'cond',go:'Done'};
   if(doneSets({s:{blocks:[...Array(bi).fill({}),b]},l}).some(z=>!z.sure))return {act:'toBlock',go:'Look'};
   const n=rounds(b,l,bi),stale=b.items.map((_,ii)=>leftover(l,b,bi,ii)),j=Array.from({length:n},(_,x)=>x).find(x=>!b.items.every((_,ii)=>!stale[ii]&&setOf(l,bi,ii,x).d));
@@ -892,6 +907,8 @@ function workAgain(id,l){
 function revive(){
   if(!real.ready||real.halted||sand)return;
   for(const id in real.docs){const back=workAgain(id,real.docs[id]);if(back)real.save(id,back)}
+  const w=W();if(!w||!prof()||!reports(w).length)return;
+  const pain=painOf(w);if(pain.some(a=>!(w.pain||[]).includes(a))){st().update('week-'+pad(w.n),d=>{if(!d.hurt)d.hurt={was:d.pain||[]};d.pain=pain});fitWeek()}
 }
 function draw(keep){
   selfEdit=true;try{revive()}finally{selfEdit=false}
@@ -1084,6 +1101,7 @@ const A={
   test(b){
     const id=b.dataset.id,k=curK(),w=W(),v=parse(id,$('#t-'+id).value),wait=testWait(w,k);
     if(wait){toast('Test sessions need a full rest day between them.');render();return}
+    if(L(w,k)?.stopped||barred(w,k)||laterTest({kind:'test',std:id},L(w,k))){render();return}
     if(Number.isNaN(v)){$('#te-'+id).textContent=BADNUM(std[id]);return}
     quietly(()=>{edit(k,l=>{l.tests=l.tests||{};l.tests[id]=v;if(w.sessions[k].test)l.tdate=today()});record(id,v,'test',`std-${id}-w${w.n}`)});
     redraw(+b.dataset.b);toast(`${std[id].n} saved: ${fmt(id,v)}`);
@@ -1106,12 +1124,12 @@ const A={
     dialog('Stop here. Where does it hurt?',`<form id="fh"><fieldset class="chips" style="margin:0 0 14px"><legend class="sr">Where does it hurt?</legend>${E.AREAS.map(a=>check('at',a,cap(E.AREA_N[a]),false)).join('')}${check('at','all','Other or not sure',false)}</fieldset><p class="err" id="he" role="alert"></p><div class="stack"><button class="go">End session and protect this area</button><button type="button" data-a="painNone">End without pain</button><button type="button" class="link" data-a="close">Keep training</button></div></form>`);
   },
   painNone(){$('#dlg').close();A.finish()},
-  painUndo(){ // the last report; earlier ones stay
-    const w=W(),k=w.sessions.map((_,i)=>i).filter(i=>hurtOf(L(w,i)).length).sort((a,b)=>(L(w,b).t1||0)-(L(w,a).t1||0))[0];if(k===undefined)return;
+  painUndo(){ // the last report; earlier ones, also of the same session, stay
+    const w=W(),all=reports(w),last=Math.max(...all.map(q=>q.at)),mine=all.filter(q=>q.at===last);if(!mine.length)return;
     quietly(()=>{
-      edit(k,l=>{l.done=false;delete l.stopped;delete l.hurt});
+      for(const k of new Set(mine.map(q=>q.k)))edit(k,l=>{for(const q of mine)if(q.k===k)delete l.hurt[q.area];if(!hurtOf(l).length){l.done=false;delete l.stopped;delete l.hurt}});
       st().update('week-'+pad(w.n),d=>{
-        const rest=d.sessions.flatMap((_,i)=>hurtOf(L(w,i))),pain=[...new Set([...(d.hurt?d.hurt.was||[]:d.pain||[]),...rest])];
+        const rest=all.filter(q=>q.at!==last).map(q=>q.area),pain=E.AREAS.filter(a=>(d.hurt?d.hurt.was||[]:d.pain||[]).includes(a)||rest.includes(a));
         if(pain.length)d.pain=pain;else delete d.pain;
         if(!rest.length)delete d.hurt;
       });
@@ -1131,8 +1149,8 @@ const A={
   },
   swapTo(b){
     const {b:bi,i,id}=b.dataset,k=curK(),w=cp(W()),before=cp(w.sessions[k].blocks[bi]),key=bi+'.'+i;
-    const f=w.sessions[k].full,at=f?f.blocks.findIndex(x=>x.label===before.label&&x.items?.[i]?.id===before.items[i].id):-1;if(at>=0)E.swapIn(f,at,+i,id,P(),w.lift);
     E.swapIn(w.sessions[k],+bi,+i,id,P(),w.lift);
+    const s=w.sessions[k];if(s.full)s.sw=[...(s.sw||[]),{from:before.items[i].id,item:cp(s.blocks[bi].items[i])}];
     quietly(()=>{edit(k,l=>{(l.replaced=l.replaced||[]).push({bi:+bi,key,rx:l.rx?.[key]||null,block:before,sets:l.sets[key]||[],at:Date.now()});delete l.sets[key];if(l.rx)delete l.rx[key]},w);save('week-'+pad(w.n),w)});
     $('#dlg').close();swapDraft();redraw(+bi);
   },
@@ -1142,8 +1160,9 @@ const A={
       const at=l.replaced.map(r=>r.bi===bi&&!!r.block).lastIndexOf(true),r=l.replaced[at],now=l.sets[r.key];
       l.replaced.splice(at,1);
       if(now?.some(held))l.replaced.push({key:r.key,rx:l.rx?.[r.key]||null,sets:now,at:Date.now()}); // also numbers without a tick
-      const f=w.sessions[k].full,fi=f?f.blocks.findIndex(x=>x.label===r.block.label&&x.kind!=='test'):-1;if(fi>=0)f.blocks[fi]={...cp(r.block),rounds:f.blocks[fi].rounds};
-      w.sessions[k].blocks[bi]=r.block;
+      const s=w.sessions[k],i=+r.key.split('.')[1],from=r.block.items[i]?.id,j=(s.sw||[]).map(q=>q.from===from).lastIndexOf(true);
+      if(j>=0){s.sw.splice(j,1);if(!s.sw.length)delete s.sw}
+      s.blocks[bi]={...r.block,rounds:s.blocks[bi].rounds};
       delete l.sets[r.key];if(l.rx)delete l.rx[r.key];
       if(r.sets.length){l.sets[r.key]=r.sets;if(r.rx)(l.rx=l.rx||{})[r.key]=r.rx}
     }));
@@ -1253,6 +1272,7 @@ async function restoreNow(r){
   if(!r||r.gen!==real.gen){toast('Something changed in the meantime. Try again.');$('#dlg').close();return}
   const say={incomplete:'Your account could not be read completely, so nothing was replaced. Try again with a better connection.',full:'There is no room for a safety copy, so nothing was replaced.',moved:'The account changed, so nothing was replaced.'};
   try{await real.restore(r.docs,r.copies);toast('Restored. The earlier log is under Recovered copies.')}catch(e){toast(say[e?.code]||'Nothing was replaced. Try again.')}
+  if(W()&&prof())quietly(fitWeek);
   pendingRestore=null;$('#dlg').close();swapDraft();go('today');render();
 }
 function dialog(t,html){const d=$('#dlg');d.innerHTML=`<h2 id="dlgt" style="margin:0 0 8px">${esc(t)}</h2>${html}`;figures(d);if(!d.open)d.showModal()}
@@ -1359,9 +1379,9 @@ function survey(raw){
 const FORMS={
   fh(f){
     const at=new FormData(f).getAll('at');if(!at.length){$('#he').textContent='Pick a place, or end without pain.';return}
-    const k=curK(),w=W(),areas=at.includes('all')?[...E.AREAS]:at;
+    const k=curK(),w=W(),areas=at.includes('all')?[...E.AREAS]:at,at0=Date.now();
     quietly(()=>{
-      edit(k,l=>{closeLog(l);l.stopped=today();l.hurt={...l.hurt,...Object.fromEntries(areas.map(a=>[a,1]))}});
+      edit(k,l=>{closeLog(l);l.stopped=today();l.hurt={...l.hurt,...Object.fromEntries(areas.map(a=>[a,at0]))}});
       st().update('week-'+pad(w.n),d=>{if(!d.hurt)d.hurt={was:d.pain||[]};d.pain=painOf(W())});
       fitWeek();
     });
@@ -1390,7 +1410,7 @@ const FORMS={
     if(!w.test&&clean(w)){
       const p=P(),n=E.makeWeek({p,cycle:c,n:w.n,b:w.b,wk:w.wk,ph:Math.min(w.ph,c.blocks[w.b].len),vol:w.vol,lift:w.lift,cond:w.cond,count:w.sessions.length,ease:w.survey?.sore>=3?w.survey.areas:[],pain:painOf(w),left:w.left||null,lv:mob().lv});
       if(E.validate(n,p,painOf(w)).length){toast('That change does not pass the safety check. Nothing was changed.');return}
-      save('cycle-'+c.n,c);save('week-'+pad(w.n),{...w,...n,days:w.days,why:['Rewritten after you changed the cycle.'],source:'rules',rules:null});
+      save('cycle-'+c.n,c);save('week-'+pad(w.n),{...w,...n,days:w.days,why:['Rewritten after you changed the cycle.'],source:'rules',rules:null});fitWeek();
     }else save('cycle-'+c.n,c);
     toast('Cycle updated.');render();
   },

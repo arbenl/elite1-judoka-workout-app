@@ -707,15 +707,27 @@ function taper(s,near,has={}){
   return t;
 }
 const steady=v=>JSON.stringify(v,(k,o)=>o&&typeof o==='object'&&!Array.isArray(o)?Object.fromEntries(Object.entries(o).sort(([a],[b])=>a<b?-1:1)):o);
+// Swaps made in a shortened session are kept by exercise, not by place: [{from,item}].
+function swapped(s,sw,p,pain){
+  if(!Array.isArray(sw)||!sw.length||s.rest)return s;
+  const t=clone(s);
+  for(const q of sw){
+    const item=soundItem(q?.item);if(!item||!allowed(item.id,p,pain)||tooHeavy(item,p))continue;
+    const b=t.blocks.find(b=>LIFTS.has(b.kind)&&b.items.some(i=>i.id===q.from));if(!b)continue;
+    b.items[b.items.findIndex(i=>i.id===q.from)]=clone(item);if(b.kind==='complex')b.kind='superset';
+  }
+  finalize(t,p);
+  return t;
+}
 // The session for one day. It is always worked out from the whole session (full), so a date or a pain
 // report that goes away gives the plan back, and nothing is halved twice. was: the pain the week was
 // written with. has: test results that are there already, which stay.
 function sessionFor(s,p,pain,known,near,was=pain,has={}){
   if(!near&&!s.full&&!s.test&&steady(pain)===steady(was))return safeSession(s,p,pain,known);
-  const {full,near:_,...bare}=s,base=whole0(s)===s?bare:clone(full);delete base.full;delete base.near;
-  const plain=safeSession(base,p,was,known).s,r=steady(pain)===steady(was)?plain:safeSession(base,p,pain,known).s,t=near?taper(r,near,has):r;
+  const {full,near:_,sw,...bare}=s,base=whole0(s)===s?bare:clone(full);delete base.full;delete base.near;delete base.sw;
+  const own=x=>swapped(x,sw,p,pain),plain=own(safeSession(base,p,was,known).s),r=steady(pain)===steady(was)?plain:own(safeSession(base,p,pain,known).s),t=near?taper(r,near,has):r;
   const stds=x=>x.blocks.filter(b=>b.std&&b.kind==='test').length,less=steady(t)!==steady(plain)||(base.test&&stds(t)<stds(base));
-  const want=less?{...t,full:base,...(steady(t)!==steady(r)?{near:near.phase}:{})}:plain;
+  const want=less?{...t,full:base,...(sw?{sw}:{}),...(steady(t)!==steady(r)?{near:near.phase}:{})}:plain;
   return {s:want,changed:steady(want)!==steady(s),left:[]};
 }
 globalThis.ENG={whole:whole0,nearEvent,sessionFor,kilos,mostLoad,testNo,mayTest,easeTo,safeSession,worked,parseNum,inRange,implausible,view,capLoad,banned,allowed,swapOptions,swapIn,validate,finalize,spacedDays,testWait,rxOf,rxSame,evidence,isDone,strength,liftWeeks,testReady,testsLeft,slotFor,noHarder,AREAS,AREA_N,BLOCK,C,CAP,FLOOR,HEAVY,WORK,e1,fromOne,goal,shown,ratio,blockMin,sessionMin,build,testWeek,itemKey,readLogs,autoAdjust,clampAdj,swapItem,cycleLen,makeWeek,nextSlot,advance,rankGaps,writeCycle,finishCycle,clampCycle,fit};
