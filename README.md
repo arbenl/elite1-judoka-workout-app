@@ -43,7 +43,7 @@ npm install && npx playwright install chromium && npm run test:browser
 
 ## Data
 
-- Weights are stored in pounds, also when kilos are shown.
+- The kg | lb button at the top of every page switches with one tap. Weights are stored in pounds, also when kilos are shown, so switching never changes a stored number. Bodyweight is always in kilos, like the weight classes.
 - With an account: `data/users/<id>/...`, readable only by that person. `data/users/<id>/lists/rev` holds the last confirmed value of every field, so an edit overwritten by an old device can be put back.
 - Without an account: only in that browser. Clearing the browser deletes it, so keep a backup.
 - If two devices change the same thing, one version stays and the other is kept under Settings, Recovered copies.

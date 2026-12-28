@@ -312,6 +312,32 @@ T('an open max-out session drops a maximum that became unreasonable',async()=>{
   A.doesNotMatch(await p.textContent('main'),/Two misses/);A.match(await p.textContent('main'),/brought up to date/);A.deepEqual(errors,[]);await c.close();
 });
 
+T('kilos and pounds change with one tap on every page and never change what is stored',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:{...PROFILE,est:{}}}});const before=(await main()).profile;
+  for(const h of ['today','plan','log','standards','mobility','check-in','profile','session-0']){await go(h);if(h==='plan')await p.click('main summary >> nth=0');A.equal(await p.locator('.unit:visible').count(),1,h);A.match(await p.textContent('.unit:visible .on'),/^lb$/);await p.click('.unit:visible');A.match(await p.textContent('.unit:visible .on'),/^kg$/,h);if(['plan','standards','session-0'].includes(h)){const t=await p.locator('main').innerText();A.match(t,/\d kg/,h);A.doesNotMatch(t,/\d lb/,h)}await p.click('.unit:visible');A.equal(await p.evaluate(()=>location.hash),'#'+h)}
+  const i=(await main())['week-001'].sessions[0].blocks.findIndex(b=>b.items.some(x=>x.main));await p.click(`#b${i} .tick >> nth=0`);await p.click('.unit:visible');A.match(await p.textContent('#b'+i),/104.3 kg/);
+  await p.click(`#b${i} .tgt >> nth=0`);A.equal(await p.inputValue(`#s-${i}-0-0-w`),'104.3');await p.fill(`#s-${i}-0-0-w`,'110');await p.click('.unit:visible');A.equal(await p.inputValue(`#s-${i}-0-0-w`),'242.5');
+  await settle(1200);const m=await main();A.ok(Math.abs(m['log-001-0'].sets[i+'.0'][0].w-242.51)<.02);A.deepEqual(m.profile.v,before.v);A.equal(m.profile.unit,'lb');
+  await go('profile');await p.fill('#p-bs','340');await p.click('.unit:visible');A.equal(await p.inputValue('#p-bs'),'154.2');A.equal(await p.isChecked('#unit-kg'),true);await p.click('label:has(#unit-lb)');A.match(await p.textContent('.unit:visible .on'),/^lb$/);await p.waitForTimeout(100);A.ok(Math.abs(+await p.inputValue('#p-bs')-340)<.2);
+  await p.click('.unit:visible');await p.reload();await p.waitForSelector('.unit');await go('today');A.match(await p.textContent('.unit:visible .on'),/^kg$/);A.deepEqual(errors,[]);await c.close();
+});
+
+T('an open session: unit change, corrected set and a new rest day from another device',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:{...PROFILE,est:{}}}});const ev=f=>p.evaluate(f=>{const m=window.mainDocs();for(const k in m)m[k]=JSON.parse(JSON.stringify(m[k]));new Function('m',f)(m);window.db.emit()},f);
+  await go('session-0');const i=(await main())['week-001'].sessions[0].blocks.findIndex(b=>b.items.some(x=>x.main));await p.click(`#b${i} .tick >> nth=0`);await settle(1200);
+  await p.click(`#b${i} .tgt >> nth=0`);await ev('m.profile.unit="kg"');await p.waitForTimeout(80);await p.fill(`#s-${i}-0-0-w`,'200');await p.waitForTimeout(600);await settle(1200);A.equal((await main())['log-001-0'].sets[i+'.0'][0].w,200);
+  await go('today');await go('session-0');await ev('m.profile.unit="lb"');await p.waitForTimeout(150);await go('today');await go('session-0');await p.click(`#b${i} .tgt >> nth=0`);await p.focus(`#s-${i}-0-0-r`);await ev(`m["log-001-0"].sets["${i}.0"][0].r=3`);await p.waitForTimeout(80);await p.fill(`#s-${i}-0-0-r`,'7');await p.waitForTimeout(600);await settle(1200);
+  A.equal((await main())['log-001-0'].sets[i+'.0'][0].r,7);await go('profile');A.match(await p.textContent('main'),/Set corrected on another device/);
+  await p.evaluate(()=>{const m=window.mainDocs(),w=ENG.makeWeek({p:ENG.view(m.profile),cycle:m['cycle-1'],n:13,b:1,wk:6,ph:0,test:true,days:[0,2,4]});w.start='2026-03-30';w.why=[];m['week-013']=w;window.db.emit()});await p.waitForTimeout(200);
+  await go('session-1');A.match(await p.textContent('main'),/Two misses/);await p.focus('#jt');await p.evaluate(()=>{const d=new Date();d.setDate(d.getDate()-1);const y=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;window.mainDocs()['log-013-0']={kind:'log',n:13,k:0,date:y,tdate:y,done:true,sets:{},tests:{vj:66}};window.db.emit()});await p.waitForTimeout(250);
+  A.match(await p.textContent('main'),/Rest first/);A.equal(await p.locator('[data-a=test]').count(),0);A.deepEqual(errors,[]);await c.close();
+});
+
+T('check-in answers are not carried into a week that arrived meanwhile',async()=>{
+  const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE}});await go('check-in');await p.focus('#cn');await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));w.n=2;w.wk=1;w.born=5;m['week-002']=w;window.db.emit()});await p.waitForTimeout(100);await p.keyboard.type('x');await p.waitForTimeout(200);
+  A.match(await p.textContent('h1'),/week 3/);A.equal(await p.evaluate(()=>localStorage.getItem('judo2:draft:tester:2')),null);A.deepEqual(errors,[]);await c.close();
+});
+
 for(const [name,size,scheme] of [['320 px light',{width:320,height:640},'light'],['390 px dark',{width:390,height:844},'dark'],['430 px light',{width:430,height:932},'light'],['desktop dark',{width:1200,height:800},'dark']])T(`layout, ${name}`,async()=>{
   const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE},size,scheme}),bad=[];
   for(const big of [false,true]){
@@ -320,8 +346,9 @@ for(const [name,size,scheme] of [['320 px light',{width:320,height:640},'light']
       await go(h);if(h==='session-0'){await p.click('.tgt >> nth=0')}
       bad.push(...await p.evaluate(([h,big])=>{
         const out=[],W=innerWidth,vis=e=>{const b=e.getBoundingClientRect();return b.width&&b.height};
+        const u=document.querySelector('#board .unit')?.getBoundingClientRect();for(const e of document.querySelectorAll('#board small,#board .big,#board .set1')){const b=e.getBoundingClientRect();if(u&&vis(e)&&b.left<u.right-1&&b.right>u.left+1&&b.top<u.bottom-6&&b.bottom>u.top+6)out.push(h+' unit button covers '+e.textContent)}
         if(document.documentElement.scrollWidth>W)out.push(h+' wider than the screen '+document.documentElement.scrollWidth+(big?' big':''));
-        for(const e of document.querySelectorAll('main button,main select,main summary,#tabs a,#board a,.chips span')){const b=e.getBoundingClientRect();if(vis(e)&&b.height<43.5)out.push(h+' small target '+e.textContent.slice(0,30)+' '+b.height)}
+        for(const e of document.querySelectorAll('main button,main select,main summary,#tabs a,#board a,#board button,.chips span')){const b=e.getBoundingClientRect();if(vis(e)&&b.height<43.5)out.push(h+' small target '+e.textContent.slice(0,30)+' '+b.height)}
         for(const e of document.querySelectorAll('main input:not([type=checkbox]):not([type=radio]),main textarea,main select'))if(vis(e)&&parseFloat(getComputedStyle(e).fontSize)<16)out.push(h+' small text in '+e.id);
         for(const e of document.querySelectorAll('main input:not([type=file]),main textarea,main select'))if(!e.labels?.length&&!e.ariaLabel)out.push(h+' no label '+e.id);
         for(const e of document.querySelectorAll('main button'))if(!e.textContent.trim()&&!e.ariaLabel)out.push(h+' unnamed button');

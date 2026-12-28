@@ -13,6 +13,7 @@ const backSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 // A competition mat from above: red border, tatami seams, the white and the blue starting line.
 // The red bar in the middle appears once the day's session is done.
 const mat=done=>`<svg class="mat" viewBox="0 0 48 48" aria-hidden="true"><rect x="3" y="3" width="42" height="42" fill="none" stroke="var(--red)" stroke-width="4"/><path d="M5 19h24M19 29h24M29 5v24M19 19v24" stroke="var(--edge)" fill="none"/><rect x="13" y="18" width="4" height="12" fill="#fff" stroke="var(--ink)"/><rect x="31" y="18" width="4" height="12" fill="var(--mark)"/>${done?'<rect x="22" y="11" width="4" height="26" fill="var(--red)"/>':''}</svg>`;
+const unitBtn=()=>`<button class="unit" data-a="unit" aria-label="Weights in ${kg()?'kilos':'pounds'}. Switch to ${kg()?'pounds':'kilos'}"><span class="${kg()?'on':''}">kg</span><span class="${kg()?'':'on'}">lb</span></button>`;
 const cap=t=>t[0].toUpperCase()+t.slice(1);
 
 /* ---------- storage ---------- */
@@ -73,7 +74,9 @@ const realDone=w=>w.sessions.filter((s,k)=>!s.rest&&E.isDone(s,L(w,k))).length;
 const testWait=(w,k)=>w.sessions[k].test?E.testWait(today(),testDates(lid(w.n,k))):null;
 
 /* ---------- units: everything is stored in pounds ---------- */
-const kg=()=>prof()?.unit==='kg',U=()=>kg()?'kg':'lb',trim=n=>String(+n.toFixed(1));
+// The unit the page was drawn in. What is typed into it is read in that unit, whatever arrives meanwhile.
+let pageKg=false;
+const kg=()=>pageKg,U=()=>kg()?'kg':'lb',trim=n=>String(+n.toFixed(1));
 const show=lb=>kg()?trim(lb/KG):trim(lb),target=lb=>kg()?trim(Math.max(2.5,Math.floor(lb/KG/2.5+1e-6)*2.5)):trim(lb),toLb=n=>kg()?+(n*KG).toFixed(2):n;
 const fmt=(id,v)=>{const k=std[id].kind;return v==null?'–':k==='load'?`${Math.round(kg()?v/KG:v)} ${U()}`:k==='cm'?Math.round(v)+' cm':k==='m'?Math.round(v).toLocaleString('en-US')+' m':k==='sec'?mmss(v):Math.round(v)+' reps'};
 // Text a person typed for a standard, in stored units; NaN when it cannot be right.
@@ -289,8 +292,8 @@ function board(){
   const ends=[];c.blocks.reduce((t,b)=>(ends.push(t+b.len),t+b.len),0);
   const n=w.sessions.filter(s=>!s.rest).length,label=esc(st()===sand?'Practice':real.label()),kind=w.test?'max-out':E.BLOCK[w.block].toLowerCase()+' block';
   el.className=slim?'slim':'';
-  el.innerHTML=(slim?`<div class="w"><small>Week</small><span class="big">${at}/${len}</span></div><div class="b"><span class="big">${realDone(w)}/${n}</span><small>done</small><a class="set1" href="#profile">${gear}Settings</a></div>`
-    :`<div class="w"><small><b>Week</b> of ${len}, ${kind}</small><span class="big">${at}</span><small>Focus: ${esc(names(c).toLowerCase())}</small></div><div class="b"><small><b>Sessions</b></small><a class="set1" href="#profile">${gear}Settings</a><span class="big">${realDone(w)}/${n}</span><small id="saved">${label}</small></div>`)
+  el.innerHTML=(slim?`<div class="w"><small>Week</small><span class="big">${at}/${len}</span></div><div class="b"><span class="big">${realDone(w)}/${n}</span><small>done</small>${unitBtn()}<a class="set1" href="#profile" aria-label="Settings">${gear}<em>Settings</em></a></div>`
+    :`<div class="w"><small><b>Week</b> of ${len}, ${kind}</small><span class="big">${at}</span><small>Focus: ${esc(names(c).toLowerCase())}</small></div><div class="b"><small><b>Sessions</b></small><a class="set1" href="#profile">${gear}Settings</a><span class="big">${realDone(w)}/${n}</span><small id="saved">${label}</small>${unitBtn()}</div>`)
   +`<div class="belt" role="img" aria-label="Week ${at} of ${len} in this cycle">${Array.from({length:len},(_,i)=>`<i class="${i+1<at?'d':i+1===at?'n':i+1>E.cycleLen(c)?'t':''} ${ends.includes(i+1)?'e':''}"></i>`).join('')}</div>`;
 }
 const V={
@@ -319,7 +322,7 @@ session(k){
   const w=W(),s=w.sessions[k];if(!s)return V.today();
   const l=L(w,k)||{},wait=testWait(w,k),now=safeNow(w,k);
   seen={jt:l.journal?.text||''};for(const i in l.cond||{})seen[i]=l.cond[i].t||'';
-  const head=`<div class="cock"><div><button data-go="today" aria-label="Back to today">${backSvg}</button><h1 tabindex="-1">${esc(s.name)}</h1><b id="count"></b></div><p id="strip" aria-hidden="true"></p></div>`;
+  const head=`<div class="cock"><div><button data-go="today" aria-label="Back to today">${backSvg}</button><h1 tabindex="-1">${esc(s.name)}</h1><b id="count"></b>${unitBtn()}</div><p id="strip" aria-hidden="true"></p></div>`;
   if(now.changed&&fin(w,k))return head+`<div class="note"><b>This session is finished.</b><p>Your numbers or the safety rules changed since then, so its old loads are not offered again. What you logged stays as it is.</p></div><p>${lines({s,l})||'No sets logged.'}</p>${l.journal?.text?`<h2>Journal</h2><p>${esc(l.journal.text)}</p>`:''}`;
   if(now.changed)return head+`<div class="note"><b>This session has to be brought up to date first.</b><p>It was written before your numbers or the safety rules changed. Loads and exercises that no longer fit are replaced. Sets you already logged stay in your logbook.</p><button class="go" data-a="makeSafe" data-k="${k}">Update this session</button></div>${preview(now.s)}`;
   if(wait)return head+`<div class="note"><b>Rest first.</b><p>Test sessions need a full rest day between them. This one opens in ${wait} ${wait===1?'day':'days'}.</p></div>${preview(s)}`;
@@ -377,7 +380,7 @@ profile(){
   const have=prof(),p=have||{v:{}},rec=real.recovered,edit=(s)=>p.v[s.id]==null||p.est?.[s.id]?'':s.kind==='sec'?mmss(p.v[s.id]):s.kind==='load'?show(p.v[s.id]):Math.round(p.v[s.id]);
   return `<h1 tabindex="-1">${have?'Settings':'Set your starting point'}</h1>${have?'':`<p>Enter only what you have really tested and leave the rest empty. Untested lifts start light, without Olympic lifts or max-outs.</p>${phase==='local'?`<p>${real.localOk&&canStore?'Your log is kept in this browser on this device. Download a backup now and then.':'This browser is blocking storage, so your log is lost when you close the page.'}</p>`:''}<p><button class="link" data-a="pasteOpen">Restore a backup instead</button></p>`}
   <form id="fp" class="two" style="margin-top:14px" novalidate><fieldset class="chips full"><legend>Weights in</legend>${radio('unit','kg','Kilos',(p.unit||(have?'lb':'kg'))==='kg')}${radio('unit','lb','Pounds',(p.unit||(have?'lb':'kg'))==='lb')}</fieldset>
-  <label class="f">Bodyweight, kg<input id="p-bw" inputmode="decimal" autocomplete="off" value="${p.bw?trim(p.bw/KG):''}"></label>${S.map(s=>`<label class="f"><span>${s.n}${s.kind==='load'?', 1RM in <span class="un">'+(have?U():'kg')+'</span>':', '+HINT(s).toLowerCase()}</span><input id="p-${s.id}" autocomplete="off" inputmode="${s.kind==='sec'?'text':'decimal'}" placeholder="Not tested" value="${edit(s)}"></label>`).join('')}
+  <label class="f">Bodyweight, kg<input id="p-bw" inputmode="decimal" autocomplete="off" value="${p.bw?trim(p.bw/KG):''}"></label>${S.map(s=>`<label class="f"><span>${s.n}${s.kind==='load'?', 1RM in <span class="un">'+(have?U():'kg')+'</span>':', '+HINT(s).toLowerCase()}</span><input id="p-${s.id}" ${s.kind==='load'?'data-load':''} autocomplete="off" inputmode="${s.kind==='sec'?'text':'decimal'}" placeholder="Not tested" value="${edit(s)}"></label>`).join('')}
   <label class="c full"><input type="checkbox" id="p-coach" ${p.coach===true||(have&&p.coach===undefined&&!p.made)?'checked':''}><span>Let Claude read my check-ins, log and journal, including what I write about pain or health, to ease the plan. Without this the built-in rules do everything.</span></label><div class="full"><p id="pe" class="err" role="alert"></p><button class="go">Save</button></div></form><p class="s" style="margin-top:16px">${NOTE}</p>
   ${have&&!sand?`<h2>Backup</h2><p>${phase==='account'?'Your log is in your private account. A backup is a second copy you keep yourself.':'Your log is only on this device. Clearing the browser deletes it, so keep a backup.'}</p><div class="row"><button data-a="backup">${dl?'Download backup':'Copy backup'}</button><button data-a="pasteOpen">Restore a backup</button></div>
   ${rec.length?`<h2>Recovered copies</h2><p>Versions that lost out when two devices changed the same thing, and copies made before a restore.</p>${[...rec].reverse().map(r=>`<details><summary><span>${esc(whatIs(r))} <small>${new Date(r.at).toLocaleString()}</small></span></summary><p class="s">${esc(r.why)}</p>${r.of==='*'?`<p>${Object.keys(r.data).length} records</p>`:`<pre>${esc(JSON.stringify(r.data,null,1).slice(0,6000))}</pre>`}<div class="row"><button data-a="putBack" data-key="${r.key}">Put back</button><button data-a="dropCopy" data-key="${r.key}">Delete copy</button></div></details>`).join('')}`:''}
@@ -417,7 +420,7 @@ function doneSets(q){
 const orphans=()=>Object.entries(D()).filter(([id,l])=>{if(l?.kind!=='log'||!hasWork(l))return false;const w=D()['week-'+pad(l.n)];return !(id===lid(l.n,l.k)&&w?.kind==='week'&&w.sessions[l.k]&&ofWeek(l,w))}).map(([,l])=>l);
 function looseLines(l){
   const one=(rx,sets)=>`${rx?esc(X[rx.id].n):'Exercise not known'}: ${sets.filter(z=>z?.d).map(z=>esc(setTxt(z,rx&&X[rx.id]))).join(', ')}`;
-  return [...Object.keys(l.sets||{}).filter(k=>l.sets[k].some(z=>z?.d)).map(k=>one(l.rx?.[k],l.sets[k])),...(l.replaced||[]).filter(q=>q.sets?.some(z=>z?.d)).map(q=>one(q.rx,q.sets)),...Object.keys(l.tests||{}).map(i=>`${esc(std[i].n)}: ${esc(fmt(i,l.tests[i]))}`),...Object.values(l.cond||{}).filter(q=>q.t||q.d).map(q=>`Conditioning: ${esc(q.t||'done')}`),...(l.journal?.rpe||l.journal?.mood?[`Felt ${esc(l.journal.mood||'')} ${l.journal.rpe?'effort '+esc(l.journal.rpe):''}`]:[])].join('<br>');
+  return [...Object.keys(l.sets||{}).filter(k=>l.sets[k].some(z=>z?.d)).map(k=>one(l.rx?.[k],l.sets[k])),...(l.replaced||[]).filter(q=>q.sets?.some(z=>z?.d)).map(q=>one(q.rx,q.sets)),...Object.keys(l.tests||{}).map(i=>`${esc(std[i].n)}: ${esc(fmt(i,l.tests[i]))}`),...(Object.keys(l.warm||{}).length?['Warm-up done']:[]),...Object.values(l.cond||{}).filter(q=>q.t||q.d).map(q=>`Conditioning: ${esc(q.t||'done')}`),...(l.journal?.rpe||l.journal?.mood?[`Felt ${esc(l.journal.mood||'')} ${l.journal.rpe?'effort '+esc(l.journal.rpe):''}`]:[])].join('<br>');
 }
 function lines(q){
   const a=doneSets(q).map(z=>`${esc(X[z.id].n)}: ${z.sets.map(y=>esc(setTxt(y,X[z.id]))).join(', ')}${z.sure?'':' (not confirmed)'}`);
@@ -454,7 +457,7 @@ function block(w,k,bi){
   }
   if(b.kind==='test'){
     const q=std[b.std],v=l.tests?.[b.std];
-    return `<section class="blk"><header><h2 style="margin:0">${title(b)}</h2>${min}</header><p>${esc(b.how)}</p><div class="row" style="align-items:end"><label class="f" style="margin:0">${HINT(q)}<input id="t-${b.std}" autocomplete="off" inputmode="${q.kind==='sec'?'text':'decimal'}" value="${v==null?'':q.kind==='sec'?mmss(v):q.kind==='load'?show(v):v}"></label><button data-a="test" data-b="${bi}" data-id="${b.std}">${v==null?'Save result':'Saved, change it'}</button></div><p class="err" id="te-${b.std}" role="alert"></p></section>`;
+    return `<section class="blk"><header><h2 style="margin:0">${title(b)}</h2>${min}</header><p>${esc(b.how)}</p><div class="row" style="align-items:end"><label class="f" style="margin:0">${HINT(q)}<input id="t-${b.std}" ${q.kind==='load'?'data-load':''} autocomplete="off" inputmode="${q.kind==='sec'?'text':'decimal'}" value="${v==null?'':q.kind==='sec'?mmss(v):q.kind==='load'?show(v):v}"></label><button data-a="test" data-b="${bi}" data-id="${b.std}">${v==null?'Save result':'Saved, change it'}</button></div><p class="err" id="te-${b.std}" role="alert"></p></section>`;
   }
   if(b.kind==='cond'){
     const q=l.cond?.[bi];
@@ -468,6 +471,7 @@ function block(w,k,bi){
   const row=(j,ii)=>{
     const it=b.items[ii],x=X[it.id],q=setOf(l,bi,ii,j),key=bi+'.'+ii,a=`data-s="${key}" data-j="${j}"`,wt=x.t==='load',u=unitOf(x),w0=q.w??(wt?+toLb(+target(it.load)):undefined),r0=q.r??(it.sec||it.reps),name=`${esc(x.n)}, round ${j+1}`;
     const tick=`<button class="tick" aria-label="${name} done" aria-pressed="${!!q.d}" data-a="set" ${a}>${tickSvg}</button>`;
+    if(ui.edit[key+'-'+j]){seen[`${key}-${j}-w`]=q.w;seen[`${key}-${j}-r`]=q.r}
     if(ui.edit[key+'-'+j])return `<div class="set ed"><span>${tag(ii)}</span><div>${wt?`<label>${U()}<input inputmode="decimal" autocomplete="off" id="s-${bi}-${ii}-${j}-w" data-p="w" ${a} value="${esc(w0===''?'':show(w0))}" aria-label="${name}, weight in ${U()}"></label>`:''}<label>${u}<input inputmode="decimal" autocomplete="off" id="s-${bi}-${ii}-${j}-r" data-p="r" ${a} value="${esc(r0)}" aria-label="${name}, ${u}"></label></div>${tick}</div>`;
     return `<div class="set"><span>${tag(ii)}</span><button class="tgt" data-a="edit" ${a} aria-label="Change ${name}: ${wt?show(w0)+' '+U()+' times ':''}${r0} ${u}">${wt?`${show(w0)} ${U()} × `:''}${r0}${wt&&u==='reps'?'':' '+u}<small>${esc(x.n)}</small></button>${tick}</div>`;
   };
@@ -504,7 +508,7 @@ const dataPrint=()=>canon([mode,D()]),isStale=()=>dataPrint()!==lastData;
 const pageNow=()=>canon([mode,W()?.n,W()?.born]),samePage=()=>page===pageNow();
 const printOf=()=>canon([D(),st().status,phase,real.recovered.length,real.localOk,real.halted]);
 // The page on screen may no longer be used as it is: another week, or a safety correction arrived.
-const outdated=()=>/^session-\d$/.test(route())&&!!W()&&(!samePage()||(!!W().sessions[curK()]&&!!$('#live')&&safeNow(W(),curK()).changed));
+const outdated=()=>/^session-\d$/.test(route())&&!!W()&&(!samePage()||(!!W().sessions[curK()]&&!!$('#live')&&(safeNow(W(),curK()).changed||testWait(W(),curK())!=null)));
 function refreshView(){ // something arrived or was saved: redraw only if it changes the page and nobody is typing
   const lab=$('#saved');if(lab)lab.textContent=sand?'Practice':real.label();
   if(!real.ready)return;
@@ -529,6 +533,7 @@ function render(keep){
   }
 }
 function draw(keep){
+  pageKg=prof()?.unit==='kg';
   page=pageNow();lastData=dataPrint();
   $('#sand').innerHTML=sand?`<b>Practice</b>${W()?'<select id="fillsel" aria-label="Fill this week"><option value="">Fill this week…</option><option value="easy">as easy</option><option value="ok">as challenging</option><option value="hard">as too hard</option><option value="skip">Skip to end of cycle</option></select>':''}<button data-a="sandOff">Exit</button>`:'';
   let r=route(),h;const lift=/^session-\d$/.test(r);
@@ -601,6 +606,11 @@ function writeText(k,w,field,v){
   edit(k,x=>{if(field==='jt')x.journal={...x.journal,text:v};else{x.cond=x.cond||{};x.cond[field]={...x.cond[field],t:v}}},w);
   seen[field]=v;
 }
+// The same for the numbers of a set: a correction this page has not shown is kept as a copy.
+function keepSet(k,w,bi,ii,j,p,v){
+  const l=L(w,k),cur=l&&setOf(l,bi,ii,j)[p];
+  if(cur!==undefined&&cur!==''&&cur!==v&&cur!==seen[`${bi}.${ii}-${j}-${p}`])st().note({of:lid(w.n,k),why:'Set corrected on another device while you were changing it here',data:cp(l)});
+}
 const swapDraft=()=>{ui={open:{},edit:{}}};
 const A={
   set(b){
@@ -672,6 +682,27 @@ const A={
   undoWeek(){undoWeek();toast('Check-in undone. Your answers are kept.');go('check-in');render()},
   testsNext(){const x=lostTests(W());if(x)st().update('week-'+pad(W().n),d=>{d.owed={left:x.left,of:x.n}});render(true)},
   testsSkip(b){st().update('week-'+pad(+b.dataset.n),d=>{d.skipped=true});render(true)},
+  // One tap between kilos and pounds. Stored weights stay as they are; what is typed but not saved is converted.
+  unit(){
+    if(!prof())return;
+    keepTyped();
+    const to=kg()?'lb':'kg',f=to==='kg'?1/KG:KG,open=[];
+    for(const el of view.querySelectorAll('input[id]:not([type=radio]):not([type=file]):not([data-p]),textarea[id]')){
+      if(el.type==='checkbox'){if(el.checked!==el.defaultChecked)open.push([el.id,'checked',el.checked]);continue}
+      if(el.value===el.defaultValue)continue;
+      const n=E.parseNum(el.value);
+      open.push([el.id,'value','load' in el.dataset&&!Number.isNaN(n)?trim(n*f):el.value]);
+    }
+    const lists=[...view.querySelectorAll('details')].map(d=>d.open),y=scrollY,h=$('#hx')?.value,find=$('#q')?.value;
+    st().update('profile',p=>{p.unit=to});
+    render(true);
+    [...view.querySelectorAll('details')].forEach((d,i)=>{if(i in lists)d.open=lists[i]});
+    if(h){$('#hx').value=h;drawHist()}
+    if(find){$('#q').value=find;$('#q').dispatchEvent(new Event('input',{bubbles:true}))}
+    scrollTo(0,y);
+    for(const [id,k,v] of open){const el=document.getElementById(id);if(el)el[k]=v}
+    view.parentNode.querySelector('.unit')?.focus({preventScroll:true});
+  },
   t30(){end=Math.max(end,Date.now())+30000;$('#timer').classList.remove('up');tick()},tx:stopT,tback(){go('session-'+lastK)},
   reload(){location.reload()},
   noAccount(){goLocal()},
@@ -756,7 +787,7 @@ function practice(f){
 
 /* ---------- events ---------- */
 // Everything else writes, or offers something to do, and needs a page that is up to date.
-const FREE=new Set(['close','reload','t30','tx','tback','noAccount','backup','copyBackup','pasteOpen','checkRestore','doRestore','csv','sandOn','sandOff','mobStart','notNow']);
+const FREE=new Set(['unit','close','reload','t30','tx','tback','noAccount','backup','copyBackup','pasteOpen','checkRestore','doRestore','csv','sandOn','sandOff','mobStart','notNow']);
 const MOVED='Something changed on another device, so this page was updated first. Nothing was written.';
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a],[data-go]');if(!b)return;
@@ -775,13 +806,15 @@ document.addEventListener('input',e=>{
     const w=W(),k=curK(),[bi,ii]=d.s.split('.').map(Number),n=E.parseNum(t.value),ok=t.value.trim()===''||(n<=(d.p==='w'?(kg()?550:1200):3600)&&n>=0);
     t.setAttribute('aria-invalid',!ok);if(!ok)return;
     const v=Number.isNaN(n)?'':d.p==='w'?toLb(n):n;
-    typing(()=>quietly(()=>edit(k,l=>putSet(l,w.sessions[k].blocks[bi],bi,ii,+d.j,q=>{q[d.p]=v;const other=d.p==='w'?'r':'w',o=$(`#s-${bi}-${ii}-${d.j}-${other}`);if(o&&q[other]===undefined){const m=E.parseNum(o.value);if(!Number.isNaN(m))q[other]=other==='w'?toLb(m):m}}),w)));
+    const mark=p=>`${d.s}-${d.j}-${p}`;
+    typing(()=>quietly(()=>{keepSet(k,w,bi,ii,+d.j,d.p,v);edit(k,l=>putSet(l,w.sessions[k].blocks[bi],bi,ii,+d.j,q=>{q[d.p]=v;seen[mark(d.p)]=v;const other=d.p==='w'?'r':'w',o=$(`#s-${bi}-${ii}-${d.j}-${other}`);if(o&&q[other]===undefined){const m=E.parseNum(o.value);if(!Number.isNaN(m))seen[mark(other)]=q[other]=other==='w'?toLb(m):m}}),w)}));
   }
   else if(d.c){const w=W(),k=curK(),v=t.value;typing(()=>quietly(()=>writeText(k,w,d.c,v)))}
   else if(t.id==='jt'){const w=W(),k=curK(),v=t.value;typing(()=>quietly(()=>writeText(k,w,'jt',v)))}
   else if(t.name==='mood'||t.name==='rpe'){flushTyping();const v=t.name==='rpe'?+t.value:t.value;quietly(()=>edit(curK(),l=>{l.journal={...l.journal,[t.name]:v}}))}
+  else if(t.closest('#fc')&&!samePage()){render(true);toast(MOVED)}
   else if(t.closest('#fc')){$('#painf').hidden=!$('#hurt-yes').checked;draft(survey(true))}
-  else if(t.name==='unit')document.querySelectorAll('.un').forEach(x=>{x.textContent=t.value});
+  else if(t.name==='unit'){if(!prof())document.querySelectorAll('.un').forEach(x=>{x.textContent=t.value});else if((t.value==='kg')!==kg())A.unit()}
   else if(t.id==='q'){const q=t.value.toLowerCase();document.querySelectorAll('#ll details').forEach(x=>{x.hidden=!x.dataset.t.includes(q)})}
 });
 document.addEventListener('focusout',()=>{if(typed)flushTyping();setTimeout(lateDraw,300)}); // what arrived while typing is drawn now
