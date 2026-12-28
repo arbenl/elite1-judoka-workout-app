@@ -113,10 +113,11 @@ function asidePlace(l){
   let to=base;for(let n=2;taken(to);n++)to=base+'-'+n;
   return to;
 }
-// Is a recovered part of the week that is there now? True as well when neither week nor log is left.
+// Is a recovered part of the week that is there now? Only equal marks prove it. With nothing left
+// there is no proof either: a replacement may still be on its way.
 function sameWeek(part,log){
   const week=real.docs['week-'+pad(part.n)],there=[log?.kind==='log'?log:null,week?.kind==='week'?week:null].filter(Boolean);
-  return there.every(x=>x.born!=null&&x.born===part.born);
+  return part.born!=null&&there.length>0&&there.every(x=>x.born===part.born);
 }
 function moveLog(id,l){save(asidePlace(l),l);st().remove(id)}
 const hasWork=l=>Object.keys(l.sets||{}).length>0||!!l.own||!!l.journal?.text||!!l.journal?.mood||!!l.journal?.rpe||!!l.replaced?.length||Object.keys(l.tests||{}).length>0||Object.keys(l.cond||{}).length>0||Object.keys(l.warm||{}).length>0;
@@ -338,7 +339,7 @@ session(k){
   if(now.changed&&fin(w,k))return head+`<div class="note"><b>This session is finished.</b><p>Your numbers or the safety rules changed since then, so its old loads are not offered again. What you logged stays as it is.</p></div><p>${lines({s,l})||'No sets logged.'}</p>${l.journal?.text?`<h2>Journal</h2><p>${esc(l.journal.text)}</p>`:''}`;
   if(now.changed)return head+`<div class="note"><b>This session has to be brought up to date first.</b><p>It was written before your numbers or the safety rules changed. Loads and exercises that no longer fit are replaced. Sets you already logged stay in your logbook.</p><button class="go" data-a="makeSafe" data-k="${k}">Update this session</button></div>${preview(now.s)}`;
   if(wait)return head+`<div class="note"><b>Rest first.</b><p>Test sessions need a full rest day between them. This one opens in ${wait} ${wait===1?'day':'days'}.</p></div>${preview(s)}`;
-  return `${head}<i id="live" hidden></i><p><small>Week ${w.n}, about ${s.min} minutes. Tap the tick to log the target, or the numbers to change them.</small></p>${s.rest?preview(s):s.blocks.map((b,bi)=>`<div id="b${bi}">${block(w,k,bi)}</div>`).join('')}
+  return `${head}<i id="live" hidden></i><p><small>Week ${w.n}, about ${s.min} minutes. “Done” below logs the next round as planned. Tap a number to change it.</small></p>${s.rest?preview(s):s.blocks.map((b,bi)=>`<div id="b${bi}">${block(w,k,bi)}</div>`).join('')}
   <section class="blk"><h2 style="margin-top:0">Journal</h2><p><small>Next week is written from this, so mention what felt strong, slow, sore or rushed.</small></p>
   <fieldset class="chips"><legend>How did it feel?</legend>${['Drained','Flat','Solid','Strong'].map((m,i)=>radio('mood',m,m,l.journal?.mood===m)).join('')}</fieldset>
   <fieldset class="chips effort"><legend>Effort, 1 to 10 (optional)</legend>${Array.from({length:10},(_,i)=>radio('rpe',i+1,i+1,l.journal?.rpe===i+1)).join('')}</fieldset>
@@ -567,8 +568,9 @@ function doneSets(q){
 // Logged sessions whose plan is gone, for example undone on another device meanwhile.
 const orphans=()=>Object.entries(D()).filter(([id,l])=>{if(l?.kind!=='log'||!hasWork(l))return false;const w=D()['week-'+pad(l.n)];return !(id===lid(l.n,l.k)&&w?.kind==='week'&&w.sessions[l.k]&&ofWeek(l,w))}).map(([,l])=>l);
 function looseLines(l){
-  const one=(rx,sets)=>`${rx?esc(X[rx.id].n):'Exercise not known'}: ${sets.filter(z=>z?.d).map(z=>esc(setTxt(z,rx&&X[rx.id]))).join(', ')}`;
-  return [...Object.keys(l.sets||{}).filter(k=>l.sets[k].some(z=>z?.d)).map(k=>one(l.rx?.[k],l.sets[k])),...(l.replaced||[]).filter(q=>q.sets?.some(z=>z?.d)).map(q=>one(q.rx,q.sets)),...Object.keys(l.tests||{}).map(i=>`${esc(std[i].n)}: ${esc(fmt(i,l.tests[i]))}`),...(Object.keys(l.warm||{}).length?['Warm-up done']:[]),...Object.values(l.cond||{}).filter(q=>q.t||q.d).map(q=>`Conditioning: ${esc(q.t||'done')}`),...(l.journal?.rpe||l.journal?.mood?[`Felt ${esc(l.journal.mood||'')} ${l.journal.rpe?'effort '+esc(l.journal.rpe):''}`]:[])].join('<br>');
+  const some=z=>!!(z?.d||z?.w||z?.r),show1=(z,x)=>esc(setTxt(z,x))+(z.d?'':' (not ticked)');
+  const one=(rx,sets)=>(rx?esc(X[rx.id].n):'Exercise not known')+': '+sets.filter(some).map(z=>show1(z,rx&&X[rx.id])).join(', ');
+  return [...Object.keys(l.sets||{}).filter(k=>l.sets[k].some(some)).map(k=>one(l.rx?.[k],l.sets[k])),...(l.replaced||[]).filter(q=>q.sets?.some(some)).map(q=>one(q.rx,q.sets)),...Object.keys(l.tests||{}).map(i=>`${esc(std[i].n)}: ${esc(fmt(i,l.tests[i]))}`),...(Object.keys(l.warm||{}).length?['Warm-up done']:[]),...Object.values(l.cond||{}).filter(q=>q.t||q.d).map(q=>`Conditioning: ${esc(q.t||'done')}`),...(l.journal?.rpe||l.journal?.mood?[`Felt ${esc(l.journal.mood||'')} ${l.journal.rpe?'effort '+esc(l.journal.rpe):''}`]:[])].join('<br>');
 }
 function lines(q){
   const a=doneSets(q).map(z=>`${esc(X[z.id].n)}: ${z.sets.map(y=>esc(setTxt(y,X[z.id]))).join(', ')}${z.sure?'':' (not confirmed)'}`);
@@ -585,7 +587,7 @@ function flow(full){
 }
 
 /* ---------- session blocks, logged round by round ---------- */
-let ui={open:{},edit:{}};
+let ui={open:{},edit:{},skip:{}};
 function lastDone(id,w,k){
   for(const x of weeks().reverse())for(let j=x.sessions.length-1;j>=0;j--){
     if(x.n===w.n&&j===k)continue;
@@ -634,7 +636,50 @@ function block(w,k,bi){
   ${b.items.map((it,ii)=>{const x=X[it.id];return `<div class="ex">${fig(it.id,x.n)}<div><b>${tag(ii)?`<i>${tag(ii)}</i> `:''}${esc(x.n)}</b><br><small>${amount(it)}${x.t!=='sec'&&x.unit!=='m'?' reps':''}${x.side?' each side':''}${it.load?`, ${shownLoad(it)}${x.per?' '+x.per:''}`:''}${it.main?` (${Math.round(100*toLb(+target(it.load))/(P().v[x.ref]*x.k))}% of 1RM)`:''}</small></div><button data-a="swap" data-b="${bi}" data-i="${ii}" aria-label="Swap ${esc(x.n)}">Swap</button><p>${it.find?'Not tested yet: find a comfortable weight. ':''}${x.c} ${esc(lastDone(it.id,w,k))}</p></div>`}).join('')}
   ${un.length?un.map(z=>unsure({w,k},z)).join(''):`${roundsHtml}<div class="row"><button class="link" data-a="add" data-b="${bi}">Add a round</button>${swapped?`<button class="link" data-a="unswap" data-b="${bi}">Undo swap</button>`:''}</div>`}</section>`;
 }
+// The next thing to do in a session: a warm-up, a result, a round. What was left behind on purpose
+// (skipped, or passed by logging something later) is not asked for again.
+function stepDone(l,b,bi){
+  if(b.kind==='warm')return l.warm?.[bi]?null:{act:'warm',go:'Done'};
+  if(b.kind==='test')return l.tests?.[b.std]!=null?null:{act:'toBlock',go:'Enter'};
+  if(b.kind==='cond')return l.cond?.[bi]?.d?null:{act:'cond',go:'Done'};
+  if(doneSets({s:{blocks:[...Array(bi).fill({}),b]},l}).some(z=>!z.sure))return {act:'toBlock',go:'Look'};
+  const n=rounds(b,l,bi),stale=b.items.map((_,ii)=>leftover(l,b,bi,ii)),j=Array.from({length:n},(_,x)=>x).find(x=>!b.items.every((_,ii)=>!stale[ii]&&setOf(l,bi,ii,x).d));
+  return j===undefined?null:{act:'round',go:'Done',j,n};
+}
+function touched(l,bi){
+  const sets=Object.keys(l.sets||{}).some(k=>k.split('.')[0]===String(bi)&&l.sets[k].some(q=>q?.d));
+  return sets||!!l.warm?.[bi]||!!l.cond?.[bi]?.d;
+}
+function nextStep(w,k){
+  const l=L(w,k)||{},list=w.sessions[k].blocks,from=list.reduce((m,_,bi)=>touched(l,bi)?bi:m,0);
+  for(let bi=from;bi<list.length;bi++){const x=ui.skip[bi]?null:stepDone(l,list[bi],bi);if(x)return {...x,bi}}
+  return null;
+}
+function roundText(l,b,bi,j){
+  return b.items.map((it,ii)=>{
+    const q=leftover(l,b,bi,ii)?{}:setOf(l,bi,ii,j),r=q.r??(it.sec||it.reps),x=X[it.id],load=q.w??(x.t==='load'?toLb(+target(it.load)):0),u=unitOf(x);
+    return (load?show(load)+' '+U()+' × ':'')+r+(load&&u==='reps'?'':' '+u);
+  }).join(' + ');
+}
+// One bar within reach of the thumb: a whole session is logged without searching for the next tick.
+function nowBar(){
+  const el=$('#now'),w=W(),k=curK(),open=!!$('#live')&&!!w?.sessions[k]&&!w.sessions[k].rest&&!L(w,k)?.done;
+  el.hidden=!open;if(!open){el.innerHTML='';return}
+  const x=nextStep(w,k),l=L(w,k)||{};
+  if(!x){el.innerHTML='<div><small>Everything is logged</small><b>Add a word in the journal if you like</b></div><button class="go" data-a="finish">Finish</button>';return}
+  const b=w.sessions[k].blocks[x.bi],name=x.act==='round'?b.items.map(it=>esc(X[it.id].n)).join(' + '):title(b);
+  let small=b.min?b.min+' min':'Next';if(x.act==='round')small=`Round ${x.j+1} of ${x.n}: ${esc(roundText(l,b,x.bi,x.j))}`;
+  if(x.act==='toBlock')small=x.go==='Enter'?'Result to enter':'Sets to confirm';
+  el.innerHTML=`<button class="at" data-a="toBlock" data-b="${x.bi}" aria-label="Show ${name}"><small>${small}</small><b>${name}</b></button><button class="skip" data-a="skipStep" data-b="${x.bi}">Skip</button><button class="go" data-a="${x.act}" data-b="${x.bi}" data-bar="1" ${x.j===undefined?'':`data-j="${x.j}"`} aria-pressed="false" aria-label="${x.go}: ${name}${x.act==='round'?', round '+(x.j+1):''}">${x.go}</button>`;
+}
+// After a tap on the bar: show what comes next, and leave the focus on the bar.
+function moveOn(){
+  const x=nextStep(W(),curK()),el=$('#b'+x?.bi),to=x?.act==='round'?el?.querySelector('.rnd')||el:el;
+  (to||$('#jt')?.closest('section'))?.scrollIntoView({behavior:calm.matches?'auto':'smooth',block:x?.act==='round'?'center':'start'});
+  $('#now .go')?.focus({preventScroll:true});
+}
 function cockpit(){
+  nowBar();
   const w=W(),k=curK(),s=w?.sessions[k],el=$('#strip');if(!el||!s)return;
   const l=L(w,k)||{};let did=0,want=0,now=false;
   el.innerHTML=s.blocks.map((b,bi)=>{
@@ -710,7 +755,7 @@ function draw(keep){
   else if(!cyc(W().cycle))h='<h1 tabindex="-1">Still loading your plan</h1><p>Part of it has not arrived from your account yet. This page updates by itself.</p>';
   else if(lift)h=V.session(+r.slice(8));
   else h=(Object.hasOwn(V,r)&&!['start','session'].includes(r)?V[r]:V.today)();
-  document.body.classList.toggle('lift',lift&&!!W());
+  document.body.classList.toggle('lift',lift&&!!W());document.body.classList.add('up');
   board();
   view.innerHTML=(real.status==='fail'&&!sand&&!lostSight?'<p class="note">Your account is not reachable right now. Entries stay on this device and sync when it returns.</p>':'')+h;
   $('#tabs').innerHTML=TABS.map(([k,n])=>`<a href="#${k}" class="${k===r||(k==='today'&&lift)||(k==='plan'&&r==='check-in')?'on':''}" ${k===r?'aria-current="page"':''}>${icon(ICON[k])}<span>${n}</span></a>`).join('');$('#tabs').hidden=!prof();
@@ -737,8 +782,8 @@ function rest(s){end=Date.now()+s*1000;$('#timer').hidden=false;clearInterval(ti
 function tick(){
   const s=Math.ceil((end-Date.now())/1000),t=$('#timer');if(s<=-20){stopT();return}
   const up=s<=0;
-  if(!t.firstChild)t.innerHTML='<span>Rest</span><b role="timer"></b><button data-a="t30">+30 s</button><button data-a="tx">Skip</button><button data-a="tback">Session</button>';
-  t.children[1].textContent=up?'Go':mmss(s);t.lastChild.hidden=route().startsWith('session');
+  if(!t.firstChild)t.innerHTML='<span>Rest</span><b role="timer"></b><button data-a="t30">+30 s</button><button data-a="tx" aria-label="End the rest">End</button><button data-a="undoRound">Undo</button><button data-a="tback">Session</button>';
+  t.children[1].textContent=up?'Go':mmss(s);const here=route().startsWith('session');t.lastChild.hidden=here;t.children[4].hidden=!here||!ui.last;
   if(up&&!t.classList.contains('up')){try{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;g.gain.value=.2;o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.35)}catch{}}
   t.classList.toggle('up',up);
 }
@@ -754,6 +799,12 @@ function edit(k,fn,w=W()){
 // Numbers without a tick that belong to another prescription than the one planned now.
 const leftover=(l,b,bi,ii)=>{const key=bi+'.'+ii,a=l.sets?.[key];return !!a?.length&&!a.some(q=>q?.d)&&!E.rxSame(l.rx?.[key],E.rxOf(b,ii))};
 // Writes one set, and with the first one the prescription it was done under.
+// Done as planned, unless other numbers were typed.
+function tickSet(q,it){
+  if(q.r===undefined||q.r==='')q.r=it.sec||it.reps;
+  if(it.load&&(q.w===undefined||q.w===''))q.w=toLb(+target(it.load));
+  q.d=1;
+}
 function putSet(l,b,bi,ii,j,change){
   const key=bi+'.'+ii;
   if(leftover(l,b,bi,ii)){
@@ -806,7 +857,7 @@ function setApart(w,k,key,j,rx,q){
   const sets=Array.from({length:j+1},(_,n)=>n===j?q:{});
   st().note({of:lid(w.n,k),part:true,why:'Typed here just as this exercise was changed on another device',data:{kind:'log',n:w.n,k,...(w.born?{born:w.born}:{}),rx:{[key]:rx},sets:{[key]:sets}}});
 }
-const swapDraft=()=>{ui={open:{},edit:{}}};
+const swapDraft=()=>{ui={open:{},edit:{},skip:{}}};
 const A={
   set(b){
     flushTyping();
@@ -814,16 +865,39 @@ const A={
     if(on&&bad){toast('Check the number first.');bad.focus();return}
     const typedSet=setOf(L(w,k)||{},bi,ii,j);
     if(on&&(typedSet.r===0||(it.load&&typedSet.w===0))){toast('Zero does not count as a set. Leave it unticked if you skipped it.');return}
-    quietly(()=>edit(k,l=>putSet(l,bl,bi,ii,j,q=>{if(on){if(q.r===undefined||q.r==='')q.r=it.sec||it.reps;if(it.load&&(q.w===undefined||q.w===''))q.w=toLb(+target(it.load));q.d=1}else delete q.d})));
+    quietly(()=>edit(k,l=>putSet(l,bl,bi,ii,j,q=>{if(on)tickSet(q,it);else delete q.d})));
     delete ui.edit[bi+'.'+ii+'-'+j];
     const l=L(w,k),full=bl.items.every((_,x)=>setOf(l,bi,x,j).d);
+    ui.last=on?{n:w.n,born:w.born,k,bi,j,todo:[ii]}:null;
     if(full){delete ui.open[bi+':'+j];if(on)rest(bl.rest)}else if(!on)ui.open[bi+':'+j]=true;
     redraw(bi,'.tick[aria-pressed=false]');
   },
+  // The whole round with one tap: what was typed for it stays, the rest is logged as planned.
+  round(b){
+    flushTyping();
+    const k=curK(),w=W(),bi=+b.dataset.b,j=+b.dataset.j,bl=w.sessions[k].blocks[bi],x=nextStep(w,k),box=$('#b'+bi),bad=box.querySelector('[aria-invalid=true]');
+    if(x?.act!=='round'||x.bi!==bi||x.j!==j){nowBar();return} // the bar was behind
+    if(bad){toast('Check the number first.');bad.focus();return}
+    const l0=L(w,k)||{},had=bl.items.map((_,ii)=>leftover(l0,bl,bi,ii)?{}:setOf(l0,bi,ii,j)),todo=bl.items.map((_,ii)=>ii).filter(ii=>!had[ii].d);
+    if(todo.some(ii=>had[ii].r===0||(bl.items[ii].load&&had[ii].w===0))){toast('Zero does not count as a set. Change it, or skip.');moveOn();return}
+    quietly(()=>edit(k,l=>{for(const ii of todo)putSet(l,bl,bi,ii,j,q=>tickSet(q,bl.items[ii]))}));
+    for(const ii of todo)delete ui.edit[bi+'.'+ii+'-'+j];
+    delete ui.open[bi+':'+j];ui.last={n:w.n,born:w.born,k,bi,j,todo};
+    rest(bl.rest);redraw(bi);moveOn();
+  },
+  undoRound(){
+    flushTyping();
+    const x=ui.last,w=W(),k=curK();ui.last=null;stopT();
+    if(!x||x.n!==w.n||x.born!==w.born||x.k!==k)return;
+    quietly(()=>edit(k,l=>{for(const ii of x.todo){const q=l.sets?.[x.bi+'.'+ii]?.[x.j];if(q)delete q.d}}));
+    redraw(x.bi);moveOn();
+  },
+  skipStep(b){ui.skip[+b.dataset.b]=true;nowBar();moveOn()},
+  toBlock(b){const el=$('#b'+b.dataset.b),i=el?.querySelector('input');el?.scrollIntoView({behavior:calm.matches?'auto':'smooth',block:'start'});if(b.dataset.bar)i?.focus({preventScroll:true})},
   edit(b){flushTyping();const {s,j}=b.dataset;ui.edit[s+'-'+j]=true;ui.open[s.split('.')[0]+':'+j]=true;redraw(+s.split('.')[0]);const i=$(`#b${s.split('.')[0]} .ed input[data-s="${s}"][data-j="${j}"]`);i?.focus();i?.select()},
   open(b){const {b:bi,j}=b.dataset;ui.open[bi+':'+j]=true;redraw(+bi,`[data-j="${j}"]`)},
-  warm(b){const bi=+b.dataset.b;quietly(()=>edit(curK(),l=>{l.warm=l.warm||{};if(l.warm[bi])delete l.warm[bi];else l.warm[bi]=1}));redraw(bi,'summary')},
-  cond(b){flushTyping();const bi=+b.dataset.b,on=b.getAttribute('aria-pressed')!=='true';quietly(()=>edit(curK(),l=>{l.cond=l.cond||{};l.cond[bi]={...l.cond[bi],d:on?1:0}}));redraw(bi,'.tick')},
+  warm(b){const bi=+b.dataset.b;quietly(()=>edit(curK(),l=>{l.warm=l.warm||{};if(l.warm[bi])delete l.warm[bi];else l.warm[bi]=1}));redraw(bi,b.dataset.bar?'':'summary');if(b.dataset.bar)moveOn()},
+  cond(b){flushTyping();const bi=+b.dataset.b,on=b.getAttribute('aria-pressed')!=='true';quietly(()=>edit(curK(),l=>{l.cond=l.cond||{};l.cond[bi]={...l.cond[bi],d:on?1:0}}));redraw(bi,b.dataset.bar?'':'.tick');if(b.dataset.bar)moveOn()},
   add(b){const bi=+b.dataset.b,k=curK(),bl=W().sessions[k].blocks[bi];quietly(()=>edit(k,l=>{const n=rounds(bl,l,bi);putSet(l,bl,bi,0,n,q=>{q.r=bl.items[0].sec||bl.items[0].reps})}));redraw(bi)},
   test(b){
     const id=b.dataset.id,k=curK(),w=W(),v=parse(id,$('#t-'+id).value),wait=testWait(w,k);

@@ -478,6 +478,58 @@ T('minutes for a week without a mark stay apart also when its replacement is old
   const all=await main();A.equal(Object.entries(all).filter(([k,l])=>k.startsWith('log-old-')&&l.own===45).length,1);A.equal(all['log-001-0'].own,45);A.deepEqual(errors,[]);await c.close();
 });
 
+T('a recovered part put back before its replacement arrives stays apart',async()=>{
+  const first=await open('account',{seed:{profile:PROFILE}}),docs=await first.main();await first.c.close();delete docs['week-001'].born;
+  const {c,p,errors,go,main,settle}=await open('account',{seed:docs,start:false}),clear=()=>p.evaluate(()=>{for(const d of Object.values(window.db.coll('data/users/tester/lists/rev')))if(/^(week|log)-001/.test(d.of))d.e=[]});
+  await p.waitForSelector('.hero');await go('session-0');await p.focus('#mins');await p.keyboard.type('45');
+  await p.evaluate(()=>{const m=window.mainDocs();window.keep=JSON.parse(JSON.stringify(m['week-001']));m['week-001']={kind:'gone'}});await clear();await p.evaluate(()=>window.db.emit());await settle(1500);
+  await go('profile');await p.evaluate(()=>{for(const d of document.querySelectorAll('details'))d.open=true});await p.locator('details',{hasText:'"own": 45'}).locator('[data-a=putBack]').first().click();await settle(1200);
+  await p.evaluate(()=>{const m=window.mainDocs(),born=Date.now();m['week-001']={...window.keep,born};m['log-001-0']={kind:'log',n:1,k:0,born,date:window.keep.start,own:45,sets:{}};window.db.emit()});await settle(1500);
+  const all=await main();A.equal(Object.entries(all).filter(([k,l])=>k.startsWith('log-old-')&&l.own===45).length,1);A.equal(all['log-001-0'].own,45);A.deepEqual(errors,[]);await c.close();
+});
+
+T('a whole session is logged from the bar, one tap a round, with undo and typed numbers kept',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}}),bar=p.locator('#now .go');await p.click('.hero .go');let taps=1;
+  await p.waitForSelector('#now:not([hidden])');A.equal(await p.locator('#now').getAttribute('aria-label'),'Next in this session');
+  // skip or do everything up to the first round
+  while(await bar.getAttribute('data-a')!=='round'){await p.click(await bar.textContent()==='Enter'?'#now .skip':'#now .go');taps++}
+  const at=[await bar.getAttribute('data-b'),await bar.getAttribute('data-j')];await bar.click();
+  const done=()=>p.evaluate(()=>Object.values(window.mainDocs()['log-001-0']?.sets||{}).flat().filter(q=>q?.d).length);await settle(900);const one=await done();A.ok(one>0);
+  await p.click('#timer >> text=Undo');await settle(900);A.equal(await done(),0);A.deepEqual([await bar.getAttribute('data-b'),await bar.getAttribute('data-j')],at);
+  await p.locator('#b'+at[0]+' .tgt').first().click();await p.locator('#b'+at[0]+' .ed input[data-p=r]').first().fill('3');await bar.click();taps++;await settle(900);
+  A.equal(await done(),one);A.equal(Object.values((await main())['log-001-0'].sets).flat().filter(q=>q?.r===3).length,1);
+  for(let i=0;i<40&&await bar.getAttribute('data-a')!=='finish';i++){await p.click(await bar.textContent()==='Enter'?'#now .skip':'#now .go');taps++}
+  const want=(await p.textContent('#count')).match(/(\d+)\/(\d+)/);A.equal(want[1],want[2]);A.ok(+want[2]>=20);
+  await bar.click();taps++;await settle(900);A.equal((await main())['log-001-0'].done,true);A.match(await p.textContent('#board .b'),/1\/4/);
+  A.ok(taps<=22,`${taps} taps for ${want[2]} sets`);A.deepEqual(errors,[]);await c.close();
+});
+
+// Apple: 44 x 44 points; Android: three to five places in the bar; WCAG 2.2: nothing focused is hidden, no dragging needed.
+for(const width of [320,390])T(`mobile standards at ${width} px: reach, size, text, no sideways scroll`,async()=>{
+  const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE},size:{width,height:width===320?568:844}});
+  // what moves by itself while the page loads; later changes of page are asked for
+  await p.reload();await p.waitForSelector('.hero');await p.waitForTimeout(500);
+  const shift=await p.evaluate(()=>new Promise(r=>{let n=0;new PerformanceObserver(l=>{for(const e of l.getEntries())if(!e.hadRecentInput)n+=e.value}).observe({type:'layout-shift',buffered:true});setTimeout(()=>r(n),200)}));A.ok(shift<=.1,'layout shift '+shift);
+  A.ok(await p.locator('#tabs a').count()<=5);
+  for(const h of ['today','session-0','plan','log','standards','mobility','check-in','profile']){
+    await go(h);
+    const bad=await p.evaluate(()=>{
+      const shown=[...document.querySelectorAll('button,a,summary,select,input:not([type=radio]):not([type=checkbox]),textarea,.chips span')].filter(e=>e.checkVisibility()),name=e=>e.outerHTML.slice(0,90),out=[];
+      for(const e of shown){const r=e.getBoundingClientRect();if(r.width<43.5||r.height<43.5)out.push(`small ${Math.round(r.width)}x${Math.round(r.height)} ${name(e)}`);if(/INPUT|TEXTAREA|SELECT/.test(e.tagName)&&parseFloat(getComputedStyle(e).fontSize)<16)out.push('zooms '+name(e))}
+      if(document.documentElement.scrollWidth>innerWidth)out.push('scrolls sideways');
+      for(const e of [...document.querySelectorAll('main button,main input,main summary')].filter(e=>e.checkVisibility()).filter((_,i)=>i%5===0)){
+        e.focus();const r=e.getBoundingClientRect(),el=document.elementFromPoint(Math.min(innerWidth-2,Math.max(1,r.left+r.width/2)),r.top+r.height/2);
+        if(!el||!(e.contains(el)||el.contains(e)||el.closest('label')))out.push('focus hidden '+name(e));
+      }
+      return out});
+    A.deepEqual(bad,[],h);
+  }
+  // Often used places, in taps from Today
+  const reach=async(n,...taps)=>{await go('today');for(const t of taps.slice(0,-1))await p.click(t);await p.waitForSelector(taps.at(-1),{timeout:3000});A.ok(taps.length-1<=n)};
+  await reach(1,'.hero .go','#now .go');await reach(1,'#tabs a[href="#log"]','.cal');await reach(1,'#tabs a[href="#standards"]','[data-a=result]');await reach(1,'#tabs a[href="#mobility"]','.track .tick');await reach(1,'#board .set1','#fp');await reach(1,'.next1 .tick, #flow .tick','#board');
+  A.deepEqual(errors,[]);await c.close();
+});
+
 T('a session whose only sets were done before a swap counts as a workout',async()=>{
   const {c,p,errors,go,settle}=await open('account',{seed:{profile:PROFILE}});
   await p.evaluate(()=>{const m=window.mainDocs(),w=m['week-001'],log=(k,sets)=>({kind:'log',n:1,k,born:w.born,date:w.start,done:1,own:30,sets:{},replaced:[{key:'1.0',rx:{id:'bs',rounds:4,reps:5,load:200},sets,at:1}]});m['log-001-0']=log(0,[{d:1,w:200,r:5}]);m['log-001-1']=log(1,[{d:0,w:200,r:5},{d:1,w:0,r:5}]);window.db.emit()});await settle(400);

@@ -42,6 +42,12 @@ npm install && npx playwright install chromium && npm run test:browser
 - Sharp pain takes every exercise, drill, run or test that loads the area out of the week.
 - Claude can only make a week easier than the rules did, and the result is checked again.
 
+## Few taps, and the standards it is tested against
+
+- **The bar at the bottom of a session** shows the next round, warm-up or result. One tap on Done logs the round as planned and moves on; Undo sits in the rest timer. A session of 33 sets takes about 20 taps.
+- Everything in the menu, the settings, today's session and today's drill is one tap away from Today.
+- `tests/browser.test.js` checks at 320 and 390 px: touch targets of 44 x 44 (Apple), at most five places in the menu (Android), nothing focused hidden behind a bar and no text field that makes a phone zoom in (WCAG 2.2 and iOS), no sideways scrolling, and a layout shift under 0.1 while loading (Web Vitals).
+
 ## Data
 
 - The kg | lb button at the top of every page switches with one tap. Weights are stored in pounds, also when kilos are shown, so switching never changes a stored number. Bodyweight is always in kilos, like the weight classes.
