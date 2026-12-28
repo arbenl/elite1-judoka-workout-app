@@ -1043,7 +1043,14 @@ T('the sheet warns about pain, keeps sets of an undone swap, and takes no failed
   const i=(await main())['week-001'].sessions[0].blocks.findIndex(b=>b.items.some(x=>x.main));await go('session-0');await p.click(`#b${i} [data-a=swap]`);await p.click('#dlg [data-id=boxsq]');await p.locator(`#b${i} .tick`).first().click();await p.click(`#b${i} [data-a=unswap]`);
   A.match(await sheet('boxsq'),/Last time.*lb × \d/);await go('session-0');await p.locator(`#b${i} .tick`).first().click();await settle(900);A.match(await sheet('bs'),/Last time/);
   await p.evaluate(()=>{const m=window.mainDocs(),l=JSON.parse(JSON.stringify(m['log-001-0']));for(const a of Object.values(l.sets))for(const q of a)if(q.d)q.r=0;m['log-001-0']=l;window.db.emit()});await p.waitForTimeout(300);A.match(await sheet('bs'),/No sets yet/);
-  A.match(await sheet('butterflyLoad'),/3 × 45 s/);await hurts(p,go,1,'Legs');const t=await sheet('butterflyLoad');A.match(t,/Not now: pain in legs/);A.doesNotMatch(t,/3 × 45 s/);A.match(await sheet('bs'),/Not now/);A.doesNotMatch(await sheet('pushup'),/Not now/);A.deepEqual(errors,[]);await c.close();
+  A.match(await sheet('butterflyLoad'),/3 × 45 s/);await hurts(p,go,1,'Legs');const t=await sheet('butterflyLoad');A.match(t,/Not now: pain in legs/);A.doesNotMatch(t,/3 × 45 s|10 lb/);A.match(await sheet('powerclean'),/Not now/);A.match(await sheet('bs'),/Not now/);A.doesNotMatch(await sheet('pushup'),/Not now/);A.deepEqual(errors,[]);await c.close();
+});
+T('a competition does not hide sets from before a swap',async()=>{
+  const {c,p,errors,go,main}=await open('account',{seed:{profile:PROFILE}});const i=(await main())['week-001'].sessions[0].blocks.findIndex(b=>b.items.some(x=>x.main));await go('session-0');await p.locator(`#b${i} .tick`).first().click();await p.click(`#b${i} [data-a=swap]`);await p.click('#dlg [data-id=boxsq]');
+  await go('today');await event(p,7);await go('log');await p.click('#q');await p.click('#found [data-id=bs]');A.match(await p.textContent('#dlg'),/Last time/);A.deepEqual(errors,[]);await c.close();
+});
+T('before an Olympic lift is tested, pain still rules it out',async()=>{
+  const {c,p,errors,go}=await open('account',{seed:{profile:{...PROFILE,est:{pc:1,sn:1}}}});await hurts(p,go,0,'Legs');await go('log');await p.click('#q');await p.click('#found [data-id=powerclean]');A.match(await p.textContent('#dlg'),/Not now: pain in legs/);A.deepEqual(errors,[]);await c.close();
 });
 T('before the week starts Today offers no session that a competition keeps closed',async()=>{
   const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE}});await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001'])),d=new Date();d.setDate(d.getDate()+3);w.start=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;w.days=[0,2,4,6];m['week-001']=w;window.db.emit()});await p.waitForTimeout(300);await go('plan');await go('today');

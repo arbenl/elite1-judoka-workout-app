@@ -362,7 +362,7 @@ function makeSafe(k,day){
   const old=w.sessions[k];w.sessions[k]=n.s;
   const moved=canon(old.blocks.map(b=>b.kind+b.items?.length))!==canon(n.s.blocks.map(b=>b.kind+b.items?.length));
   if(L(w,k))edit(k,l=>{
-    if(moved)for(const r of l.replaced||[])delete r.block; // an undo would land in the wrong place
+    if(moved)for(const r of l.replaced||[])if(r.block){delete r.block;r.did=1} // an undo would land in the wrong place
     for(const key of Object.keys(l.sets)){
       const [bi,ii]=key.split('.').map(Number),b=n.s.blocks[bi],same=b?.items?.[ii]&&old.blocks[bi]?.label===b.label&&E.rxSame(l.rx?.[key],E.rxOf(b,ii));
       if(same)continue;
@@ -760,7 +760,7 @@ let ui={open:{},edit:{},skip:{}};
 const setsBy=q=>[...doneSets(q).filter(z=>z.sure),...(q.l.replaced||[]).filter(r=>(r.block||r.moved||r.did)&&r.rx&&X[r.rx.id]).map(r=>({id:r.rx.id,rx:r.rx,sets:r.sets||[]}))].map(z=>({id:z.id,sets:z.sets.filter(x=>lifted(z.rx,[x]))})).filter(z=>z.sets.length);
 // What reported pain rules out now, as words; empty when nothing does.
 function ruledOut(id){
-  const pain=W()?painOf(W()):[],m=M.find(q=>MOVES.DRILL[q.id].includes(id)),out=m?!drillsNow().includes(m):!!X[id]&&E.allowed(id,P(),[])&&!E.allowed(id,P(),pain);
+  const pain=W()?painOf(W()):[],m=M.find(q=>MOVES.DRILL[q.id].includes(id)),out=m?!drillsNow().includes(m):!!X[id]&&E.banned(id,pain);
   return pain.length&&out?pain.map(a=>E.AREA_N[a]).join(' and '):'';
 }
 // The latest session with this exercise and its best set there.
@@ -1267,7 +1267,7 @@ const A={
     view.parentNode.querySelector('.unit')?.focus({preventScroll:true});
   },
   // One sheet for an exercise, wherever it is opened: last time, the figure, the way so far.
-  how(b){const id=b.dataset.id,x=X[id],here=/^session-\d$/.test(route())?curK():null,was=x&&W()?lastSet(id,here==null?null:W(),here):null,line=was?progress(id,Math.min(460,innerWidth-32)-44):'',dr=DRILLS.find(q=>q.id===id),up=!!b.dataset.line,no=ruledOut(id);dialog(b.dataset.name,`${no?`<div class="note"><b>Not now: pain in ${esc(no)}.</b><p>Leave this out, and have it checked before you load it again.</p></div>`:''}${x&&W()?`<p class="last">${was?`Last time, ${inYear(was.l.date||today())}: <b>${esc(setLong(was.q,id))}</b>`:'No sets yet.'}</p>`:''}${up?line:''}<div class="big">${MOVES.svg(id,b.dataset.name)}</div>${beats(id)}${dr?`<p>${here==null&&!no?`<b>${dr.d}.</b> `:''}${dr.c}</p>`:''}${x?`<p>${x.c}</p>${x.side?'<p class="s">One side, then the other.</p>':''}`:''}${MOVES.muscles(id).length?`<p><b>${x||COND[id]?'Works':'Opens'}:</b> ${MOVES.muscles(id).join(', ')}.</p>`:''}${up?'':line}<p class="s">The figure shows the path of the movement, not every detail.</p><button data-a="close">Close</button>`);beat(id)},
+  how(b){const id=b.dataset.id,x=X[id],here=/^session-\d$/.test(route())?curK():null,was=x&&W()?lastSet(id,here==null?null:W(),here):null,line=was?progress(id,Math.min(460,innerWidth-32)-44):'',dr=DRILLS.find(q=>q.id===id),up=!!b.dataset.line,no=ruledOut(id);dialog(b.dataset.name,`${no?`<div class="note"><b>Not now: pain in ${esc(no)}.</b><p>Leave this out, and have it checked before you load it again.</p></div>`:''}${x&&W()?`<p class="last">${was?`Last time, ${inYear(was.l.date||today())}: <b>${esc(setLong(was.q,id))}</b>`:'No sets yet.'}</p>`:''}${up?line:''}<div class="big">${MOVES.svg(id,b.dataset.name)}</div>${beats(id)}${dr&&!no?`<p>${here==null?`<b>${dr.d}.</b> `:''}${dr.c}</p>`:''}${x&&!no?`<p>${x.c}</p>${x.side?'<p class="s">One side, then the other.</p>':''}`:''}${MOVES.muscles(id).length?`<p><b>${x||COND[id]?'Works':'Opens'}:</b> ${MOVES.muscles(id).join(', ')}.</p>`:''}${up?'':line}<p class="s">The figure shows the path of the movement, not every detail.</p><button data-a="close">Close</button>`);beat(id)},
   phase(b){
     const g=$('#dlg .big svg'),q=phases(b.dataset.id)[+b.dataset.i];g.dataset.held=1;MOVES.hold(g,q.at);figState(false);
     $('#dlg').querySelectorAll('.beat button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#cue').innerHTML=`<b>${q.name}.</b> ${LIB.CUES[b.dataset.id]?.[q.name]||'Look at the position, then go on.'}${LIB.CUES[b.dataset.id]?.[q.name]?'.':''}`;
