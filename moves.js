@@ -662,12 +662,15 @@ function turn(now){
 }
 function play(el){
   const it=made.get(el?.dataset.mv);if(!it||playing.has(el))return;
-  playing.set(el,{u:+(el.dataset.at||it.from),time:it.time});tick();
+  playing.set(el,{u:+(el.dataset.at||it.from),time:it.time*(el.dataset.slow?2:1)});tick();
 }
+// Stopped at one moment of the movement, to look at it.
+function hold(el,u){stop(el);if(made.has(el?.dataset.mv)){el.dataset.at=u;show(el,u);listeners.get(el)?.(u)}}
+function slow(el,on){const was=playing.has(el);stop(el);if(on)el.dataset.slow=1;else delete el.dataset.slow;if(was)play(el)}
 function stop(el){const t=playing.get(el);if(t){el.dataset.at=t.u;playing.delete(el)}}
 // For people who prefer less motion: the pose that tells the most.
 function still(el){stop(el);const it=made.get(el.dataset.mv);if(it){show(el,it.rest);listeners.get(el)?.(it.rest)}}
 // The skeleton through one round of the movement, for tests: joints in the plane of the movement.
 function film(id,n=SHOTS){svg(id);const it=made.get(id);return Array.from({length:n+1},(_,i)=>it.pose(i/n))}
-globalThis.MOVES={svg,has,muscles,film,play,stop,still,show,parts:id=>{svg(id);return made.get(id)?.parts||[]},listen:(el,fn)=>listeners.set(el,fn),playing:el=>playing.has(el),DRILL,ids:[...Object.keys(SIDE),...Object.keys(FRONT)]};
+globalThis.MOVES={svg,has,muscles,film,play,stop,hold,slow,still,show,parts:id=>{svg(id);return made.get(id)?.parts||[]},listen:(el,fn)=>listeners.set(el,fn),playing:el=>playing.has(el),DRILL,ids:[...Object.keys(SIDE),...Object.keys(FRONT)]};
 }

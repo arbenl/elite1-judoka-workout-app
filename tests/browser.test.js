@@ -565,6 +565,31 @@ T('in kilos, a session done as shown is not taken for missed reps',async()=>{
   A.deepEqual(Object.values(w.lift||{}).filter(x=>x!==1),[]);A.doesNotMatch(w.why.join(' '),/missed reps|beat the target/);
   await go('profile');await p.click('[data-a=backup]');await p.waitForSelector('#bt');A.equal(await p.evaluate(t=>BACKUP.checkBackup(t).error??null,await p.inputValue('#bt')),null);A.deepEqual(errors,[]);await c.close();
 });
+T('pain stops the session, keeps the sets and protects the rest of the week',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-1');await p.locator('.tick').nth(0).click();await p.locator('.tick').nth(1).click();const before=(await main())['week-001'];
+  await p.click('[data-a=pain]');await p.click('#fh .go');A.match(await p.textContent('#he'),/Pick a place/);await p.click('#fh >> text=Legs');await p.click('#fh .go');await p.waitForSelector('text=Protecting your legs');await settle(1500);
+  let m=await main(),l=m['log-001-1'];A.equal(l.done,true);A.deepEqual(l.hurt,['legs']);A.equal(Object.values(l.sets).flat().filter(q=>q.d).length,2);A.deepEqual(m['week-001'].pain,['legs']);
+  A.deepEqual(await p.evaluate(()=>{const m=window.mainDocs();return ENG.validate({sessions:m['week-001'].sessions.filter((_,k)=>k!==1)},ENG.view(m.profile),['legs'])}),[]);
+  A.deepEqual((await p.evaluate(()=>window.toasts)).filter(t=>/another device/.test(t)),[]);await go('check-in');A.equal(await p.isChecked('#hurt-yes'),true);A.equal(await p.isChecked('#pain-legs'),true);A.equal(await p.isVisible('#painf'),true);
+  await go('profile');await p.click('[data-a=backup]');await p.waitForSelector('#bt');A.equal(await p.evaluate(t=>BACKUP.checkBackup(t).error??null,await p.inputValue('#bt')),null);await p.click('#dlg [data-a=close]');
+  await go('today');await p.click('[data-a=painUndo]');await settle(1500);m=await main();A.equal(m['week-001'].pain,undefined);A.deepEqual(m['week-001'].sessions,before.sessions);A.equal(m['log-001-1'].done,false);A.equal(m['log-001-1'].hurt,undefined);A.deepEqual(errors,[]);await c.close();
+});
+T('a competition date leads the plan, and taking it away gives it back',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});const whole=(await main())['week-001'],day=n=>p.evaluate(n=>{const d=new Date();d.setDate(d.getDate()+n);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`},n);
+  await p.click('[data-a=event]');await p.fill('#evd',await day(8));await p.click('#fv .go');A.match(await p.textContent('main'),/Competition in 8 days.*Half the sets/s);await settle(900);A.equal(Object.keys((await main()).profile.events).length,1);
+  await go('session-0');await p.waitForSelector('#live',{state:'attached'});await settle(900);let s=(await main())['week-001'].sessions[0];A.equal(s.near,'half');A.ok(!s.blocks.some(b=>b.kind==='cond'));A.deepEqual(s.full,whole.sessions[0]);
+  await p.locator('.tick').first().click();await settle(900);
+  await go('today');await p.click('[data-a=event]');await p.click('[data-a=eventDrop]');await p.click('[data-a=event]');await p.fill('#evd',await day(1));await p.click('#fv .go');A.match(await p.textContent('main'),/No lifting today/);
+  await go('session-0');A.equal(await p.locator('#live').count(),1,'a started session is not taken away');await go('session-1');await settle(900);A.equal((await main())['week-001'].sessions[1].rest,true);
+  await go('today');await p.click('[data-a=event]');await p.click('[data-a=eventDrop]');await go('session-1');await settle(1200);const m=await main();A.deepEqual(m['week-001'].sessions[1],whole.sessions[1]);A.equal(m.profile.events,undefined);
+  A.deepEqual((await p.evaluate(()=>window.toasts)).filter(t=>/another device/.test(t)),[]);await go('profile');await p.click('[data-a=backup]');await p.waitForSelector('#bt');A.equal(await p.evaluate(t=>BACKUP.checkBackup(t).error??null,await p.inputValue('#bt')),null);A.deepEqual(errors,[]);await c.close();
+});
+T('no max-outs and no heavier week in front of a competition',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await p.click('[data-a=event]');await p.fill('#evd',await p.evaluate(()=>{const d=new Date();d.setDate(d.getDate()+16);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}));await p.click('#fv .go');
+  for(const k of [0,1,2,3]){await go('session-'+k);await tickAll(p);await p.click('section [data-a=finish]')}
+  const top=w=>Math.max(...w.sessions.flatMap(s=>(s.full||s).blocks.flatMap(b=>(b.items||[]).filter(i=>i.main&&i.id==='bs').map(i=>i.load))));
+  await go('check-in');await checkIn(p,{feel:'Easy'});await p.waitForSelector('h1:has-text("Week 2")');await settle(1200);const m=await main();A.ok(top(m['week-002'])<=top(m['week-001']));A.match(m['week-002'].why.join(' '),/loads hold/);A.deepEqual(errors,[]);await c.close();
+});
 // Slow sending, and the news of our own write reaches the page just while a field is open.
 for(const [write,echo] of [[0,0],[250,250],[100,1500]])T(`our own changes never count as another device: writes ${write} ms, echo ${echo} ms`,async()=>{
   const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE}});await go('session-0');await p.evaluate(([w,e])=>{window.db.slowWrite=w;window.db.slowEcho=e},[write,echo]);
@@ -609,8 +634,18 @@ T('recovered copies of the local log come along when it is kept after signing in
 
 T('the large figure names the parts of a repetition and follows them',async()=>{
   const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE}});await go('session-0');await p.locator('.ex .fig[data-id=bs]').first().click();await p.waitForSelector('#dlg .beat');
-  A.deepEqual((await p.locator('#dlg .beat span').allTextContents()).map(t=>t.trim()),['Down','Hold','Up','']);const on=()=>p.evaluate(()=>[...document.querySelectorAll('#dlg .beat span')].findIndex(e=>e.classList.contains('on')));
+  A.deepEqual((await p.locator('#dlg .beat>*').allTextContents()).map(t=>t.trim()),['Down','Hold','Up','']);const on=()=>p.evaluate(()=>[...document.querySelectorAll('#dlg .beat>*')].findIndex(e=>e.classList.contains('on')));
   const seen=new Set;for(let i=0;i<24;i++){seen.add(await on());await p.waitForTimeout(200)}A.ok([0,1,2].every(i=>seen.has(i)),[...seen].join());A.ok((await p.locator('.ex .fig svg').first().boundingBox()).height>110);A.deepEqual(errors,[]);await c.close();
+});
+
+T('a tap on a phase stops the figure there with one cue; play, pause and half speed',async()=>{
+  const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE}});await go('session-0');await p.locator('.ex .fig[data-id=bs]').first().click();await p.waitForSelector('#dlg .beat');
+  const pose=()=>p.evaluate(()=>document.querySelector('#dlg .big svg').innerHTML);
+  await p.click('#dlg .beat >> text=Down');const down=await pose();A.match(await p.textContent('#cue'),/^Down\. Brace, knees follow the toes\.$/);await p.waitForTimeout(400);A.equal(await pose(),down);A.equal(await p.textContent('[data-a=figPlay]'),'Play');
+  await p.click('#dlg .beat >> text=Up');A.notEqual(await pose(),down);A.equal(await p.locator('.beat [aria-pressed=true]').count(),1);
+  await p.click('[data-a=figSlow]');await p.waitForTimeout(150);await p.click('[data-a=figPlay]');await p.waitForTimeout(300);const a=await pose();await p.waitForTimeout(200);A.notEqual(await pose(),a);A.equal(await p.locator('.beat [aria-pressed=true]').count(),0);
+  await p.click('[data-a=figPlay]');const b=await pose();await p.waitForTimeout(300);A.equal(await pose(),b);A.deepEqual(errors,[]);
+  const small=await p.evaluate(()=>[...document.querySelectorAll('#dlg button')].filter(e=>e.getBoundingClientRect().height<43.5||e.getBoundingClientRect().width<43.5).map(e=>e.outerHTML));A.deepEqual(small,[]);await c.close();
 });
 
 const openAll=p=>p.evaluate(()=>{for(const d of document.querySelectorAll('details'))d.open=true});

@@ -97,7 +97,8 @@ details.card{background:var(--fill);border:0;border-radius:6px;padding:2px 14px;
 /* every figure stands on the same blue stage, so that the white athlete stands out in light and dark */
 .fig,.tile,dialog .big,.pick .mv{background:radial-gradient(circle at 50% 38%,#2f62dc,#1c46b4 55%,#12307f);border:0;border-radius:10px;overflow:hidden}
 button.fig{width:96px;height:112px;padding:5px;flex:none}.ex button.fig{width:min(118px,31vw);height:136px;padding:6px}.dr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start;margin-bottom:12px}.dr p{margin:0}
-dialog .big{width:100%;height:min(44vh,330px);padding:12px;margin:0 0 10px}.beat{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}.beat span{flex:var(--part) 0 max-content;min-width:1em;font-weight:600;font-size:.875rem;color:var(--soft);display:grid;gap:4px;white-space:nowrap}.beat i{height:6px;border-radius:3px;background:linear-gradient(var(--red),var(--red)) no-repeat 0/calc(var(--done,0)*100%) 100%,var(--line)}.beat .on{color:var(--ink)}
+dialog .big{width:100%;height:min(44vh,330px);padding:12px;margin:0 0 10px}.beat{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}.beat>*{flex:var(--part) 0 max-content;min-width:1em}.beat button{min-height:44px;min-width:44px;padding:4px 8px 0;border:0;border-radius:6px;background:var(--fill);font-weight:600;font-size:.875rem;color:var(--soft);display:grid;align-content:space-between;gap:4px;white-space:nowrap}.beat span{display:grid;align-content:end}.beat i{height:6px;border-radius:3px;background:linear-gradient(var(--red),var(--red)) no-repeat 0/calc(var(--done,0)*100%) 100%,var(--line)}.beat .on{color:var(--ink)}.beat [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#cue{min-height:2.9em;margin:0 0 4px}.play{display:flex;gap:8px;margin:0 0 14px}.play [aria-pressed=true][data-a=figSlow]{background:var(--ink);color:var(--bg)}
 .pick{display:flex;align-items:center;gap:12px;text-align:left}.pick .mv{width:64px;height:72px;padding:3px;flex:none}
 /* history */
 .cal{margin:14px 0 8px}.cal h2{margin:0;font-size:1.5rem}.cal .row button{width:44px;padding:0;border:0;background:none}.cal .row svg{width:22px;display:block;margin:auto}.cal .row button:last-child svg{transform:scaleX(-1)}
@@ -147,3 +148,9 @@ pre{overflow:auto;max-height:260px;font-size:.8rem;background:var(--fill);paddin
 @media(max-width:380px){#board.slim .w small{display:none}.days b{width:38px;height:38px}#board.slim .w{padding-inline:12px}#board.slim .b{padding-inline:10px}#board.slim .set1{padding-inline:4px}#tabs a{font-size:.8125rem}.chips span{padding-inline:12px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 .std{grid-template-rows:1fr auto auto}.std>:nth-child(n+4){align-self:center}.rnd{margin-block:12px}#board .set1 svg{width:16px;height:16px;flex:none}svg.hist text.v{transform:translateY(-6px)}
+.cock div{grid-template-columns:44px minmax(0,1fr) auto auto auto}.cock button.ouch{min-height:44px;min-width:56px;padding:0 10px;font-weight:700;color:var(--ink);background:linear-gradient(var(--red),var(--red)) 50% calc(100% - 7px)/calc(100% - 20px) 3px no-repeat}
+.evb{min-height:44px;padding:0;text-align:left}.days .fight b{border-color:var(--red);border-style:double;border-width:4px}.note.ev{border-left-color:var(--red)}
+ul.ev{list-style:none;margin:0 0 14px;padding:0}ul.ev li{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;min-height:52px;border-bottom:1px solid var(--edge)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(max-width:430px){#count span{display:none}}
+.note.ev{padding-bottom:4px}

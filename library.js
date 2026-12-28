@@ -123,5 +123,18 @@ const PAIN={
 const PAIN_COND={legs:[],back:[],push:['run'],core:[],grip:['run']};
 const PAIN_TRACK={legs:[],back:[],push:['hip','groin','knee'],core:['hip','groin','knee'],grip:['hip','groin','knee','ankle']};
 const TEST_ITEM={bs:'bs',bn:'bn',dl:'dl',fs:'fs',pc:'powerclean',sn:'powersnatch',vj:'cmj',bj:'broad',pu:'pullup',gi:'gichin',ps:'pushup',pl:'plank'};
-globalThis.LIB = {PLAUSIBLE, GUESS, OLYMPIC, EASIER, PAIN, PAIN_COND, PAIN_TRACK, TEST_ITEM, S, X, M, std:Object.fromEntries(S.map(s=>[s.id,s]))};
+// One short cue for each phase of a movement, shown when the figure is stopped there.
+const CUE_SQUAT={Down:'Brace, knees follow the toes',Hold:'The whole foot stays down',Up:'Hips and chest rise together'},CUE_PULLUP={Up:'Elbows drive towards the ribs',Hold:'Chin clears, neck stays long',Down:'Lower to long arms, slowly'},
+CUE_BENCH={Down:'Shoulder blades pinned, lower slowly',Hold:'Touch lightly, never bounce',Up:'Press up and slightly back'},CUE_HINGE={Down:'Hips go back, spine stays long',Hold:'Weight close, hamstrings tight',Up:'Push the hips forward'},
+CUE_CLEAN={Drive:'Hips and knees extend hard',Under:'Drop quickly beneath the bar',Catch:'Elbows high, knees soft',Stand:'Stand tall, elbows stay high',Lower:'Bring it down under control'},CUE_SNATCH={...CUE_CLEAN,Drive:'Extend hard, bar stays close',Under:'Pull yourself beneath the bar',Catch:'Arms locked, bar over midfoot',Stand:'Stand tall, bar stays balanced'},
+CUE_JUMP={Load:'Quick dip, arms swing back',Drive:'Push the floor away',Fly:'Long body, eyes ahead',Land:'Land softly, knees over toes',Stand:'Stand up before the next'};
+const CUES={bs:CUE_SQUAT,boxsq:{...CUE_SQUAT,Hold:'Sit, stay tight, never drop'},fs:{...CUE_SQUAT,Up:'Drive up, elbows stay high'},goblet:{...CUE_SQUAT,Hold:'Elbows inside the knees'},ohs:{Down:'Arms locked, bar over midfoot',Hold:'The whole foot stays down',Up:'Rise slowly, push the bar up'},
+bss:{Down:'Drop straight, front foot flat',Hold:'Front knee follows the toes',Up:'Push through the front foot'},revlunge:{Down:'Step back softly, stay tall',Hold:'Back knee just above floor',Up:'Push through the front foot'},
+dl:{Pull:'Push the floor away',Hold:'Stand tall, never lean back',Lower:'Hips back, bar stays close',Set:'Brace before every pull'},trap:{Up:'Push the floor away',Hold:'Stand tall, never lean back',Down:'Hips back, chest stays up'},rdl:CUE_HINGE,slrdl:{...CUE_HINGE,Down:'Hips level, reach back long'},
+bn:CUE_BENCH,floor:{...CUE_BENCH,Hold:'Elbows rest, stay tight'},dbbench:CUE_BENCH,pushup:{Down:'One straight line, elbows close',Hold:'Chest just above the floor',Up:'Push the floor away'},
+powerclean:{Pull:'Push the floor, bar close',...CUE_CLEAN},hangclean:{Hinge:'Shoulders over the bar',...CUE_CLEAN},powersnatch:{Pull:'Push the floor, bar close',...CUE_SNATCH},hangsnatch:{Hinge:'Shoulders over the bar',...CUE_SNATCH},
+pushpress:{Dip:'Short dip, chest stays up',Drive:'Legs start the press',Press:'Head through, arms lock',Hold:'Bar over midfoot',Lower:'Knees soften as it lands'},
+pullup:{Set:'Still body, shoulders engaged',Pull:'Elbows drive towards the ribs',Hold:'Chin clears, neck stays long',Lower:'Lower to long arms, slowly'},gichin:{...CUE_PULLUP,Up:'Grip the gi, elbows down'},bandpull:CUE_PULLUP,
+kbswing:{Snap:'Hips snap, arms stay loose',Float:'Bell floats, body tall',Fall:'Wait, then let it fall',Hinge:'Hips back, spine long'},boxjump:{...CUE_JUMP,Land:'Whole foot on the box'},cmj:CUE_JUMP,broad:{...CUE_JUMP,Drive:'Push back and up'}};
+globalThis.LIB = {CUES, PLAUSIBLE, GUESS, OLYMPIC, EASIER, PAIN, PAIN_COND, PAIN_TRACK, TEST_ITEM, S, X, M, std:Object.fromEntries(S.map(s=>[s.id,s]))};
 }
