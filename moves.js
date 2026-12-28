@@ -52,12 +52,12 @@ const SIDE={
   boxjump:{p:[{h:[28,54],t:0,r:[1,23],f:[28,88]},{h:[22,66],t:40,r:[-16,14],f:[28,88]},{h:[46,38],t:10,r:[14,-14],f:[50,62]},{h:[63,52],t:26,r:[16,8],f:[70,68]},{h:[70,34],t:0,r:[1,23],f:[70,68]}],g:box(56,70,30,20),d:4,one:1},
   cmj:{p:[st(),{h:[43,67],t:42,r:[-13,18],f:[50,88]},{h:[50,41],t:0,r:[2,-23],f:[50,75]}],d:2.9},
   broad:{p:[{h:[18,54],t:0,r:[1,23],f:[18,88]},{h:[12,67],t:44,r:[-16,12],f:[18,88]},{h:[48,50],t:28,r:[16,-14],f:[50,78]},{h:[73,68],t:34,r:[16,10],f:[80,88]},{h:[80,54],t:0,r:[1,23],f:[80,88]}],d:4,one:1},
-  depth:{p:[{h:[14,36],t:0,r:[1,23],f:[14,70]},{h:[34,66],t:36,r:[-14,14],f:[40,88]},{h:[56,40],t:8,r:[8,-22],f:[60,64]},{h:[72,48],t:20,r:[14,10],f:[78,66]},{h:[78,32],t:0,r:[1,23],f:[78,66]}],g:box(4,72,20,18)+box(66,68,28,22),d:4,one:1},
+  depth:{p:[{h:[14,36],t:0,r:[1,23],f:[14,70]},{h:[20,37],t:4,r:[3,22],f:[29,70],f2:[14,70]},{h:[29,44],t:12,r:[-6,21],f:[38,78],f2:[30,72]},{h:[36,67],t:38,r:[-14,14],f:[43,88]},{h:[37,69],t:40,r:[-13,15],f:[43,88]},{h:[56,40],t:8,r:[16,-13],f:[60,64]},{h:[72,48],t:20,r:[14,10],f:[78,66]},{h:[78,32],t:0,r:[1,23],f:[78,66]}],g:box(4,72,20,18)+box(66,68,28,22),d:6.4,one:1},
   medball:{p:[{h:[42,58],t:-6,r:[-6,20],f:[52,88],f2:[34,88],x:[0,0]},{h:[48,56],t:10,r:[22,4],f:[56,88],f2:[34,88],x:[0,0]},{h:[48,56],t:10,r:[22,4],f:[56,88],f2:[34,88],x:[20,2]}],w:'ball',d:2.4,one:1},
   pushup:{p:[push(65),push(77)],e:-1,d:2.6},
   plyopush:{p:[push(65),push(77),push(55,{a:[62,79]}),push(65)],e:-1,d:2.4,loop:1},
   pullup:{p:[hang(),hang({h:[48,41],a:[50,10],f:[40,71]})],g:rail(50,8),k:1,e:1},
-  negpull:{p:[hang({h:[48,41],a:[50,10],f:[40,71]}),hang()],g:rail(50,8),e:1,d:5,one:1},
+  negpull:{p:[hang({h:[48,41],a:[50,10],f:[40,71]}),hang()],g:rail(50,8),e:1,d:8.5,one:1},
   bandpull:{p:[hang({f:[50,88]}),hang({h:[49,41],a:[50,10],f:[50,73]})],g:rail(50,8),e:1,band:[50,8],bandTo:'f'},
   gichin:{p:[hang({a:[50,18],h:[50,63],f:[41,86]}),hang({h:[48,48],a:[50,18],f:[40,78]})],g:rail(50,6)+'<path class="c" d="M50 6V24"/>',e:1},
   towelhang:{p:[hang({a:[50,18],h:[50,63],f:[41,86]}),hang({a:[50,18],h:[51,63],f:[44,87]})],g:rail(50,6)+'<path class="c" d="M50 6V24"/>',d:3},
@@ -76,7 +76,7 @@ const SIDE={
 
   kneeraise:{p:[hang({f:[50,90]}),hang({h:[52,56],t:-8,f:[62,68]})],g:rail(50,8),d:2.2},
   legraise:{p:[hang({f:[50,90]}),hang({h:[52,55],t:-14,f:[84,44]})],g:rail(50,8),d:2.4,arc:'n'},
-  abwheel:{p:[{h:[34,72],t:62,f:[13,87],a:[61,83]},{h:[45,80],t:84,f:[13,87],a:[91,83]}],w:'wheel',k:1,d:2.8},
+  abwheel:{p:[{h:[34,72],t:62,f:[13,87],r:[8.6,22.3]},{h:[45,80],t:84,f:[13,87],r:[23.2,5.5]}],w:'wheel',k:1,d:2.8},
   carry:{p:[{h:[50,54],t:0,f:[60,86],f2:[40,86],r:[1,23],r2:[7,14]},{h:[50,53],t:0,f:[50,88],f2:[46,80],r:[1,23],r2:[0,14]},{h:[50,54],t:0,f:[40,86],f2:[60,86],r:[1,23],r2:[-7,14]},{h:[50,53],t:0,f:[46,80],f2:[50,88],r:[1,23],r2:[0,14]}],w:'db',loop:1,d:1.8},
   getup:{p:[{h:[60,85],t:-90,f:[80,87],f2:[93,87],r:[0,-23.9],a2:[30,88]},{h:[58,84],t:-52,f:[78,87],f2:[91,87],r:[0,-23.9],a2:[30,88]},{h:[52,76],t:-62,f:[76,88],f2:[84,86],r:[0,-23.9],a2:[27,88]},{h:[51,69],t:-40,f:[68,88],f2:[52,87],r:[0,-23.9],a2:[24,72]},{h:[48,71],t:0,f:[63,88],f2:[30,87],r:[0,-23.9],a2:[56,67]},{h:[52,54],t:0,f:[54,88],f2:[50,88],r:[0,-23.9],a2:[54,53]}],w:'kb',d:8,k:1,k2:1},
   neck:{p:[{h:[42,66],t:0,f:[60,88],r:[8,-9.5]},{h:[42,66],t:0,f:[60,88],r:[6.8,-10]}],g:box(30,69,20,21),e:-1,d:3},
@@ -105,7 +105,7 @@ const FRONT={
   halfLotus:{p:[sit({k:m(25,78),f:[[60,86],[42,86]],a:m(24,74),e:m(16,56)}),sit({k:m(27,80),f:[[62,70],[42,87]],a:m(25,76),e:m(16,56)})],g0:box(33,76,34,13),d:3.6},
   lotus:{p:[sit({k:m(26,78),f:[[62,70],[42,86]],a:m(24,74),e:m(16,56)}),sit({k:m(27,80),f:[[62,70],[38,71]],a:m(25,76),e:m(16,56)})],d:3.6},
   crossed:{p:[sit({k:m(25,78),f:[[58,86],[42,86]],a:m(23,74),e:m(16,56)}),sit({c:[50,28],n:[50,36.5],k:m(25,78),f:[[58,86],[42,86]],a:m(23,74),e:m(16,55)})],d:4},
-  pallof:{p:[up({f:m(10,88),k:m(9,71),e:m(13,42),a:m(3,36)}),up({f:m(10,88),k:m(9,71),e:m(8,40),a:m(2,45)})],pull:[-4,38],g0:box(-7,16,3,74),d:3},
+  pallof:{p:[up({f:m(10,88),k:m(9,71),e:m(14,42),a:m(2,36)}),up({f:m(10,88),k:m(9,71),e:m(7,38),a:m(2,36)})],pull:[-4,36],g0:box(-7,16,3,74),fist:[3,6],d:3},
   facepull:{p:[up({e:m(12,42),a:m(5,36)}),up({e:m(19,33),a:m(31,32)})],band:1,d:2.2},
   landmine:{p:[up({b:[47,54],f:m(12,88),k:m(9,72),e:[[32,44],[46,46]],a:[[30,54],[35,54]]}),up({f:m(12,88),k:m(9,72),e:[[41,26],[59,26]],a:[[48,20],[52,20]]}),up({b:[53,54],f:m(12,88),k:m(9,72),e:[[54,46],[68,44]],a:[[65,54],[70,54]]})],rod:[50,96],d:2.8},
   russian:{p:[sit({k:m(8,64),f:m(7,82),e:[[32,54],[44,58]],a:[[26,68],[31,68]]}),sit({k:m(8,64),f:m(7,82),e:[[56,58],[68,54]],a:[[69,68],[74,68]]})],ball:1,d:1.6},
@@ -153,7 +153,7 @@ function frames(o,P,d){
   if(o.loop)put(t+1,P[0]);
   else if(o.one)put(t+.7,P.at(-1));
   else{put(t+=.2,P.at(-1));for(let i=P.length-2;i>=0;i--)put(++t,P[i]);put(t+.2,P[0])}
-  const end=T.at(-1),n=Math.min(d>5?72:96,Math.round(d*24));
+  const end=T.at(-1),n=Math.min(o.one?120:d>5?72:96,Math.round(d*24));
   return Array.from({length:n+1},(_,i)=>inside(S,V=>curve(T,V,!!o.loop,end*i/n)));
 }
 // The values that move: hands given from the shoulder stay with it, legs that swing do so around the hip.
@@ -162,7 +162,7 @@ function channels(o){
   const swing=(key,h,f)=>{const v=[f[0]-h[0],f[1]-h[1]];let g=Math.atan2(v[1],v[0]);if(last[key]!==undefined){while(g-last[key]>Math.PI)g-=2*Math.PI;while(last[key]-g>Math.PI)g+=2*Math.PI}last[key]=g;return [Math.hypot(...v),g]};
   // Arms swing in an arc past the front of the body, never behind it or through the shoulder.
   // A weight travels in a straight line.
-  const reach=v=>{if(o.w)return v;const g=Math.atan2(v[1],v[0]);return [Math.hypot(...v),o.over?(g>0?g-2*Math.PI:g):g<-2.4?g+2*Math.PI:g]};
+  const reach=v=>{if(o.w&&o.w!=='wheel')return v;const g=Math.atan2(v[1],v[0]);return [Math.hypot(...v),o.over?(g>0?g-2*Math.PI:g):g<-2.4?g+2*Math.PI:g]};
   const P=o.p.map(p=>{
     const f=p.f||[50,88],f2=p.f2||f,s=shoulder(p),hand=p.a||add(s,p.r||[1,23]),c={n:p.n||0,x:p.x||[0,0],a:near?reach(p.r||[1,23]):hand};
     if(flat)c.ln=p.ln;else{c.h=p.h;c.t=p.t}
@@ -173,7 +173,7 @@ function channels(o){
   const own=o.p.some(p=>p.a2||p.r2),turn=(h,v)=>[h[0]+v[0]*Math.cos(v[1]),h[1]+v[0]*Math.sin(v[1])];
   return {P,back(c){
     const q={...c,...(flat?line(...c.ln):{})},s=shoulder(q);
-    const arm=o.w?add:turn;q.a=near?arm(s,c.a):c.a;q.a2=!own?q.a:far?arm(s,c.a2):c.a2;
+    const arm=o.w&&o.w!=='wheel'?add:turn;q.a=near?arm(s,c.a):c.a;q.a2=!own?q.a:far?arm(s,c.a2):c.a2;
     if(o.arc==='n')q.f=turn(q.h,c.f);if(o.arc)q.f2=turn(q.h,c.f2);
     return q;
   }};
@@ -226,16 +226,21 @@ function side(o,work,one){
   return (o.floor||ground)+(o.g||'')+fade(o,d,one!==undefined,L('b2 th',f=>f.thigh2)+L('b2 sh',f=>f.shin2)+L('b2 ft',f=>f.foot2)+L('b2 ar',f=>f.arm2)+L('b2 ha',f=>f.hand2)+band+(o.on==='s'?held():'')
     +L('b nk',f=>f.neck)+A('b tr',f=>f.trunk)+on('neck','chest','abs','side','lat','low')+L('b th',f=>f.thigh)+L('b sh',f=>f.shin)+L('b ft',f=>f.foot)+on('quad','ham','groin','calf','glute','hip')+L('z',f=>f.belt)+dot('h',5.4,F,f=>f.head,d)+(held&&o.on!=='s'?held():'')+L('b ar',f=>f.arm)+L('b ha',f=>f.hand)+on('delt','bi','tri','fore'));
 }
+// Hands that come towards the viewer grow.
+function fist(o,F,mid,d){
+  const w=F.map(p=>(p.e[0][0]-F[0].e[0][0])/((o.p[1].e[0][0]-o.p[0].e[0][0])||1)),r=F.length>1?w.map(u=>(o.fist[0]+(o.fist[1]-o.fist[0])*u).toFixed(2)):[o.fist[1]],[x,y]=mid(F[0]);
+  return `<circle class="k" cx="${x}" cy="${y}" r="${r[0]}">${r.length>1?`<animate attributeName="r" values="${r.join(';')}" dur="${d}s" repeatCount="indefinite"/>`:''}</circle>`;
+}
 function front(o,work,one){
   const d=+((o.d||3)*(o.loop?1:1.25)).toFixed(2),F=one===undefined?frames(o,o.p,d):[o.p[Math.min(one,o.p.length-1)]],L=(c,g)=>anim('polyline',c,'points',F,p=>pts(g(p)),d),A=(c,g)=>anim('polygon',c,'points',F,p=>pts(g(p)),d);
   const S=(p,i)=>[p.n[0]+(i?1:-1)*p.s,p.n[1]+4],Q=(p,i)=>[p.b[0]+(i?1:-1)*p.q,p.b[1]],C=(p,u,x)=>{const n=[p.n[0],p.n[1]+3];return [n[0]+(p.b[0]-n[0])*u+x,n[1]+(p.b[1]-n[1])*u]};
   crop(F.flatMap(p=>[p.c,...p.k,...p.f,...p.e,...p.a]).concat(o.pull?[o.pull]:[]),7,(o.g||'')+(o.g0||''));
-  const mid=p=>between(p.a[0],p.a[1],.5),held=(o.band?L('n',p=>[p.a[0],p.a[1]]):'')+(o.pull?L('n',p=>[o.pull,mid(p)]):'')+(o.rod?L('r',p=>[o.rod,mid(p)]):'')+(o.ball?dot('w',5,F,mid,d):''),two=f=>[0,1].map(f).join(''),on=(k,f)=>work.includes(k)?f():'';
+  const mid=p=>between(p.a[0],p.a[1],.5),held=(o.band?L('n',p=>[p.a[0],p.a[1]]):'')+(o.pull?L('n',p=>[o.pull,mid(p)]):'')+(o.fist?fist(o,F,mid,d):'')+(o.rod?L('r',p=>[o.rod,mid(p)]):'')+(o.ball?dot('w',5,F,mid,d):''),two=f=>[0,1].map(f).join(''),on=(k,f)=>work.includes(k)?f():'';
   const leg=i=>L('fb th',p=>[Q(p,i),p.k[i]])+L('fb sh',p=>[p.k[i],p.f[i]])+L('fb ft',p=>[p.f[i],p.f[i]])+(work.some(k=>['groin','quad'].includes(k))?L('m m-groin',p=>strip(Q(p,i),p.k[i],.1,.88,0,1)):'')+on('hip',()=>L('m m-hip',p=>strip(Q(p,i),p.k[i],0,.34,0,1)))+on('calf',()=>L('m m-calf',p=>strip(p.k[i],p.f[i],.1,.55,0,1)));
   return ground+(o.g0||'')+L('fb nk',p=>[p.n,p.c])+A('fb tr',p=>[S(p,0),S(p,1),Q(p,1),Q(p,0)])+on('side',()=>two(i=>L('m m-side',p=>[C(p,.42,i?5:-5),C(p,.82,i?4:-4)])))+on('abs',()=>L('m m-abs',p=>[C(p,.45,0),C(p,.8,0)]))+on('lat',()=>two(i=>L('m m-lat',p=>[C(p,.2,i?6:-6),C(p,.5,i?5:-5)])))+leg(1)+leg(0)+L('z',p=>[add(Q(p,0),[-3,-3]),add(Q(p,1),[3,-3])])+(o.g||'')+dot('h',5.4,F,p=>p.c,d)+two(i=>L('fb ar',p=>[S(p,i),p.e[i]])+L('fb ha',p=>[p.e[i],p.a[i]])+on('delt',()=>L('m m-delt',p=>strip(S(p,i),p.e[i],0,.25,0,1))))+held;
 }
 // The pose that tells the most, for lists.
-const BEST={dl:0,trap:0,cleanpull:0,powerclean:2,hangclean:2,powersnatch:3,hangsnatch:3,pushpress:2,boxjump:2,cmj:2,broad:2,depth:2,kbswing:0,negpull:0,getup:4,run:0,hill:0};
+const BEST={dl:0,trap:0,cleanpull:0,powerclean:2,hangclean:2,powersnatch:3,hangsnatch:3,pushpress:2,boxjump:2,cmj:2,broad:2,depth:4,kbswing:0,negpull:0,getup:4,run:0,hill:0};
 const has=id=>Object.hasOwn(SIDE,id)||Object.hasOwn(FRONT,id),made=new Map();
 function svg(id,name='',fixed=false){
   if(!has(id))return '';

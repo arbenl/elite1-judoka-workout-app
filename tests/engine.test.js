@@ -138,7 +138,7 @@ test('a max-out week written by version 1 can be picked up again, and half-done 
  const again=E.testWeek(P(),{},{which:[0],had:['vj']});A.deepEqual(again[0].blocks.filter(b=>b.std).map(b=>b.std),['bj','bs','pu'])});
 test('every exercise, drill, test and conditioning block has a moving figure',()=>{
  require('../moves.js');const need=[...Object.keys(X),...Object.values(LIB.TEST_ITEM),'run','bike','hill',...LIB.M.flatMap(m=>{A.equal(MOVES.DRILL[m.id].length,m.lv.length);return MOVES.DRILL[m.id]})];
- for(const id of need){A.ok(MOVES.has(id),id);const v=MOVES.svg(id,'a<b');A.ok(v.includes('<animate'),id+' does not move');A.doesNotMatch(v,/NaN|undefined|Infinity/);A.ok(v.includes('a&lt;b'));A.ok(v.length<45000,id+v.length);const q=MOVES.svg(id,'',true);A.ok(!q.includes('<animate')&&!/NaN|undefined/.test(q),id)}
+ for(const id of need){A.ok(MOVES.has(id),id);const v=MOVES.svg(id,'a<b');A.ok(v.includes('<animate'),id+' does not move');A.doesNotMatch(v,/NaN|undefined|Infinity/);A.ok(v.includes('a&lt;b'));A.ok(v.length<60000,id+v.length);const q=MOVES.svg(id,'',true);A.ok(!q.includes('<animate')&&!/NaN|undefined/.test(q),id)}
  A.equal(MOVES.svg('constructor'),'')});
 const paths=id=>[...MOVES.svg(id).matchAll(/class="([^"]*)" points="[^"]*" ?><animate attributeName="points" values="([^"]*)"/g)].map(m=>({c:m[1],f:m[2].split(';').map(q=>{const n=q.trim().split(/\s+/).map(Number);return n.reduce((a,x,i)=>(i%2?a[a.length-1].push(x):a.push([x]),a),[])})}));
 test('limbs keep their length through every movement',()=>{

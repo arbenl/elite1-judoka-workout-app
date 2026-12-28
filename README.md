@@ -53,7 +53,7 @@ npm install && npx playwright install chromium && npm run test:browser
 ## History
 
 - The calendar shows training days, streaks and mobility days; a tap opens that day.
-- Minutes run from the first set to Finish, on the same day only, and can be corrected in the session.
+- Minutes run from the first entry (a warm-up tick counts) to Finish, on the same day only, and can be corrected in the session.
 - An opened session without a single logged set is listed but not counted as a workout.
 - Calories are a rough estimate: 6 MET (vigorous strength training) x bodyweight x minutes.
 

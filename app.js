@@ -337,7 +337,7 @@ session(k){
   <fieldset class="chips"><legend>How did it feel?</legend>${['Drained','Flat','Solid','Strong'].map((m,i)=>radio('mood',m,m,l.journal?.mood===m)).join('')}</fieldset>
   <fieldset class="chips effort"><legend>Effort, 1 to 10 (optional)</legend>${Array.from({length:10},(_,i)=>radio('rpe',i+1,i+1,l.journal?.rpe===i+1)).join('')}</fieldset>
   <textarea id="jt" maxlength="20000" aria-label="Journal" placeholder="Squats moved fast, grip gave out on the last set of pull-ups…">${esc(l.journal?.text)}</textarea>
-  <label class="f" style="margin-top:14px">Minutes trained (optional)<input id="mins" inputmode="numeric" autocomplete="off" placeholder="${minsOf(l)&&!l.own?minsOf(l)+' timed':'Timed from your first set'}" value="${l.own?esc(minsOf(l)??''):''}"><small class="err" id="minse" role="alert"></small></label>
+  <label class="f" style="margin-top:14px">Minutes trained (optional)<input id="mins" inputmode="numeric" autocomplete="off" placeholder="${minsOf(l)&&!l.own?minsOf(l)+' timed':'Timed from when you start logging'}" value="${l.own?esc(minsOf(l)??''):''}"><small class="err" id="minse" role="alert"></small></label>
   <div class="row" style="margin-top:14px"><button class="go" data-a="finish">${l.done?'Save changes':'Finish session'}</button>${l.done?`<button data-a="reopen">Mark as not done</button>`:''}</div></section>`},
 'check-in'(){
   const w=W();
@@ -432,14 +432,14 @@ const effort=m=>m?`<span class="st"><span>${m} min</span><span>about ${kcal(m)} 
 let calMonth=null;
 // Something was really done: a set, a test or conditioning. Opening and closing a session is no workout.
 const trained=q=>!!q.l.done&&(doneSets(q).length>0||Object.values(q.l.tests||{}).some(v=>v!=null)||Object.values(q.l.cond||{}).some(c=>c?.d));
-const lastMonth=list=>[today(),...list.filter(trained).map(q=>q.l.date||'')].sort().pop().slice(0,7);
+const lastMonth=list=>[today(),...list.filter(trained).map(q=>q.l.date||''),...Object.keys(mob().days).filter(d=>/^\d{4}-\d\d-\d\d$/.test(d)&&Object.keys(mob().days[d]||{}).length)].sort().pop().slice(0,7);
 const inYear=d=>short(d)+(d.slice(0,4)===today().slice(0,4)?'':', '+d.slice(0,4));
 function calendar(list){
-  const now=today(),ym=calMonth||now.slice(0,7),first=ym+'-01',[y,mo]=ym.split('-').map(Number),days=new Date(y,mo,0).getDate(),lead=local(first).getDay();
+  const now=today(),ym=calMonth||lastMonth(list),first=ym+'-01',[y,mo]=ym.split('-').map(Number),days=new Date(y,mo,0).getDate(),lead=local(first).getDay();
   const on=new Set(list.filter(q=>q.l.date&&trained(q)).map(q=>q.l.date)),drills=mob().days,iso2=n=>`${ym}-${String(n).padStart(2,'0')}`;
   const cell=n=>{
-    const d=iso2(n),hit=on.has(d),col=(lead+n-1)%7,prev=hit&&col>0&&n>1&&on.has(iso2(n-1)),next=hit&&col<6&&n<days&&on.has(iso2(n+1)),move=!hit&&Object.keys(drills[d]||{}).length>0;
-    const cls=[hit?'on':'',prev?'jl':'',next?'jr':'',d===now?'now':'',d>now?'later':'',move?'mo':''].filter(Boolean).join(' '),what=hit?', trained':move?', mobility':'';
+    const d=iso2(n),hit=on.has(d),col=(lead+n-1)%7,prev=hit&&col>0&&n>1&&on.has(iso2(n-1)),next=hit&&col<6&&n<days&&on.has(iso2(n+1)),move=Object.keys(drills[d]||{}).length>0;
+    const cls=[hit?'on':'',prev?'jl':'',next?'jr':'',d===now?'now':'',d>now?'later':'',move?'mo':''].filter(Boolean).join(' '),what=(hit?', trained':'')+(move?', mobility':'');
     return hit?`<button class="${cls}" data-a="calDay" data-d="${d}" aria-label="${short(d)}${what}"><b>${n}</b></button>`:`<span class="${cls}" ${d===now||move?`role="img" aria-label="${short(d)}${d===now?', today':''}${what}"`:''}><b>${n}</b></span>`;
   };
   return `<section class="cal" aria-label="Training calendar"><div class="row sp"><button data-a="calMove" data-d="-1" aria-label="Month before">${backSvg}</button><h2>${local(first).toLocaleDateString('en-US',{month:'long',year:'numeric'})}</h2><button data-a="calMove" data-d="1" aria-label="Month after" ${ym>=lastMonth(list)?'disabled':''}>${backSvg}</button></div>
@@ -583,7 +583,7 @@ function render(keep){
 // Figures move only while they are on screen, and not at all for people who prefer less motion.
 const calm=matchMedia('(prefers-reduced-motion: reduce)'),onScreen='IntersectionObserver' in self?new IntersectionObserver(a=>a.forEach(e=>{if(e.isIntersecting&&!calm.matches)e.target.unpauseAnimations();else e.target.pauseAnimations()})):null;
 function figures(root){
-  for(const g of root.querySelectorAll('svg.mv')){if(!g.querySelector('animate'))continue;if(calm.matches){g.pauseAnimations();g.setCurrentTime(1)}else onScreen?.observe(g)}
+  for(const g of root.querySelectorAll('svg.mv')){if(!g.querySelector('animate'))continue;if(!g.dataset.on){g.dataset.on=1;g.setCurrentTime(.4)}if(calm.matches){g.pauseAnimations();g.setCurrentTime(1)}else onScreen?.observe(g)}
 }
 function draw(keep){
   pageKg=prof()?.unit==='kg';
@@ -662,6 +662,7 @@ function putSet(l,b,bi,ii,j,change){
 // Text from another device that arrived while someone was writing here is kept as a copy.
 let seen={};
 function writeText(k,w,field,v){
+  st().refresh(); // another tab may have written since
   if(!alive(w)){
     if(v.trim())st().note({of:lid(w.n,k),part:true,why:'Written here just as this week was undone on another device',data:{kind:'log',n:w.n,k,sets:{},...(field==='jt'?{journal:{text:v}}:{cond:{[field]:{t:v}}})}});
     return;
@@ -673,6 +674,7 @@ function writeText(k,w,field,v){
 }
 // Minutes typed by hand: another number from another device is kept as a copy too.
 function writeMins(k,w,v){
+  st().refresh();
   if(!alive(w)){if(v)st().note({of:lid(w.n,k),part:true,why:'Written here just as this week was undone on another device',data:{kind:'log',n:w.n,k,sets:{},own:v}});return}
   const l=L(w,k),cur=l?.own||'';
   if(cur===v)return;
@@ -681,6 +683,7 @@ function writeMins(k,w,v){
 }
 // The same for the numbers of a set: a correction this page has not shown is kept as a copy.
 function keepSet(k,w,bi,ii,j,p,v){
+  st().refresh();
   const l=L(w,k),cur=l&&setOf(l,bi,ii,j)[p];
   if(cur!==undefined&&cur!==''&&cur!==v&&cur!==seen[`${bi}.${ii}-${j}-${p}`])st().note({of:lid(w.n,k),why:'Set corrected on another device while you were changing it here',data:cp(l)});
 }
@@ -798,7 +801,7 @@ const A={
     view.parentNode.querySelector('.unit')?.focus({preventScroll:true});
   },
   how(b){const id=b.dataset.id,x=X[id];dialog(b.dataset.name,`<div class="big">${MOVES.svg(id,b.dataset.name)}</div>${x?`<p>${x.c}</p>${x.side?'<p class="s">One side, then the other.</p>':''}`:''}${MOVES.muscles(id).length?`<p><b>${x||COND[id]?'Works':'Opens'}:</b> ${MOVES.muscles(id).join(', ')}.</p>`:''}<p class="s">The figure shows the path of the movement, not every detail.</p><button data-a="close">Close</button>`)},
-  calMove(b){const now=today().slice(0,7),[y,m]=(calMonth||now).split('-').map(Number),d=new Date(y,m-1+ +b.dataset.d,1),v=iso(d).slice(0,7);const box=b.closest('.cal'),dir=b.dataset.d,list=weeks().flatMap(w=>w.sessions.map((s,k)=>({w,s,k,l:L(w,k)}))).filter(q=>q.l),top=lastMonth(list);calMonth=v>top?top:v;box.outerHTML=calendar(list);$(`.cal [data-d="${dir}"]:not(:disabled)`)?.focus()},
+  calMove(b){const box=b.closest('.cal'),dir=b.dataset.d,list=weeks().flatMap(w=>w.sessions.map((s,k)=>({w,s,k,l:L(w,k)}))).filter(q=>q.l),top=lastMonth(list),[y,m]=(calMonth||top).split('-').map(Number),d=new Date(y,m-1+ +b.dataset.d,1),v=iso(d).slice(0,7);calMonth=v>top?top:v;box.outerHTML=calendar(list);$(`.cal [data-d="${dir}"]:not(:disabled)`)?.focus()},
   calDay(b){const f=$('#q');if(f?.value){f.value='';f.dispatchEvent(new Event('input',{bubbles:true}))}const all=[...view.querySelectorAll(`#ll details[data-date="${b.dataset.d}"]`)];if(!all.length)return;all.forEach(d=>{d.open=true;d.closest('.wk').hidden=false});all[0].scrollIntoView({block:'start',behavior:'smooth'});all[0].querySelector('summary').focus({preventScroll:true})},
   moreWeeks(b){view.querySelectorAll('.wk').forEach(x=>{x.hidden=false;delete x.dataset.late});b.remove()},
   t30(){end=Math.max(end,Date.now())+30000;$('#timer').classList.remove('up');tick()},tx:stopT,tback(){go('session-'+lastK)},
@@ -826,7 +829,8 @@ const A={
   async putBack(b){
     const r=real.recovered.find(q=>q.key===b.dataset.key);if(!r)return;
     if(r.of==='*'){await restoreNow({docs:r.data,gen:real.gen});return}
-    if(r.part)real.update(r.of,x=>{const l=x?.kind==='log'?x:{kind:'log',n:r.data.n,k:r.data.k,sets:{}},t=r.data.journal?.text;if(t)l.journal={...l.journal,text:[l.journal?.text,t].filter(Boolean).join('\n')};for(const c in r.data.cond||{}){l.cond=l.cond||{};l.cond[c]={...l.cond[c],t:[l.cond[c]?.t,r.data.cond[c].t].filter(Boolean).join('; ')}}for(const key in r.data.sets)(l.replaced=l.replaced||[]).push({key,rx:r.data.rx?.[key]||null,sets:r.data.sets[key],at:Date.now()});return l});
+    const has=real.docs[r.of]?.own;if(r.part&&r.data.own&&has&&has!==r.data.own)real.note({of:r.of,why:'What was here before you put a copy back',data:real.docs[r.of]});
+    if(r.part)real.update(r.of,x=>{const l=x?.kind==='log'?x:{kind:'log',n:r.data.n,k:r.data.k,sets:{}},t=r.data.journal?.text;if(t)l.journal={...l.journal,text:[l.journal?.text,t].filter(Boolean).join('\n')};for(const c in r.data.cond||{}){l.cond=l.cond||{};l.cond[c]={...l.cond[c],t:[l.cond[c]?.t,r.data.cond[c].t].filter(Boolean).join('; ')}}if(r.data.own)l.own=r.data.own;for(const key in r.data.sets)(l.replaced=l.replaced||[]).push({key,rx:r.data.rx?.[key]||null,sets:r.data.sets[key],at:Date.now()});return l});
     else{real.note({of:r.of,why:'What was here before you put a copy back',data:real.docs[r.of]});real.save(r.of,r.data)}real.forget(r.key);toast('Put back.');render(true);
   },
   dropCopy(b){const k=b.dataset.key;dialog('Delete this copy?',`<p>It cannot be brought back.</p><div class="row"><button class="go" data-a="dropSure" data-key="${esc(k)}">Delete copy</button><button data-a="close">Keep it</button></div>`)},
@@ -898,7 +902,7 @@ document.addEventListener('input',e=>{
   const t=e.target,d=t.dataset;
   if((d.p||d.c||t.id==='jt'||t.id==='mins'||t.name==='mood'||t.name==='rpe')&&outdated()){
     if(t.id==='jt'&&samePage()){const v=t.value;typed=()=>writeText(curK(),W(),'jt',v)}
-    if(t.id==='mins'&&samePage()){const n=minutes(t);typed=n===null?null:()=>writeMins(curK(),W(),n)}
+    if(t.id==='mins'&&samePage()){const n=minutes(t);if(n!==null)typed=()=>writeMins(curK(),W(),n)}
     keepTyped();render(true);toast('Something changed on another device, so this page was updated first.');return;
   }
   if(d.p){
@@ -919,7 +923,7 @@ document.addEventListener('input',e=>{
   else if(t.id==='jt'){const w=W(),k=curK(),v=t.value;typing(()=>quietly(()=>writeText(k,w,'jt',v)))}
   else if(t.id==='mins'){ // saved when the field is left, never half a number
     const w=W(),k=curK(),n=minutes(t);t.setAttribute('aria-invalid',n===null);if(n!==null)$('#minse').textContent='';
-    clearTimeout(typeT);typed=n===null?null:()=>quietly(()=>writeMins(k,w,n));
+    clearTimeout(typeT);const v=n===null?minsAtFocus:n;typed=()=>quietly(()=>writeMins(k,w,v)); // a wrong number leaves the old one
   }
   else if(t.name==='mood'||t.name==='rpe'){flushTyping();const v=t.name==='rpe'?+t.value:t.value;quietly(()=>edit(curK(),l=>{l.journal={...l.journal,[t.name]:v}}))}
   else if(t.closest('#fc')&&!samePage()){render(true);toast(MOVED)}
@@ -932,6 +936,7 @@ document.addEventListener('input',e=>{
     }else if((t.value==='kg')!==kg())A.unit()}
   else if(t.id==='q'){const q=t.value.toLowerCase();document.querySelectorAll('#ll details').forEach(x=>{x.hidden=!x.dataset.t.includes(q)});document.querySelectorAll('#ll .wk').forEach(x=>{x.hidden=q?!x.querySelector('details:not([hidden])'):'late' in x.dataset})}
 });
+let minsAtFocus='';document.addEventListener('focusin',e=>{if(e.target.id==='mins')minsAtFocus=L(W(),curK())?.own||''});
 document.addEventListener('focusout',()=>{if(typed)flushTyping();setTimeout(lateDraw,300)}); // what arrived while typing is drawn now
 // Never between a press and its release: the button would be replaced under the finger.
 let pressed=false;

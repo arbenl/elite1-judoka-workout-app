@@ -399,10 +399,10 @@ T('Today shows no maximum attempts on a required rest day',async()=>{
 
 T('history: calendar, streaks, weeks, minutes and calories',async()=>{
   const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');await tickAll(p);await p.fill('#mins','48');await p.fill('#jt','calendar day');await p.click('[data-a=finish]');await settle(1200);let l=(await main())['log-001-0'];A.equal(l.own,48);A.ok(l.t1>0);
-  await p.evaluate(()=>{const m=window.mainDocs(),l=JSON.parse(JSON.stringify(m['log-001-0'])),put=(k,d,mins)=>{m['log-001-'+k]={...JSON.parse(JSON.stringify(l)),k,date:d,mins,own:undefined,t1:undefined,sets:{},rx:{},cond:{},warm:{},tests:{pu:5},journal:{text:'day '+d,rpe:6}}};put(1,'2026-03-03',30);put(2,'2026-03-04',null);put(3,'2026-03-20',0);m.mob={kind:'mob',lv:{},days:{'2026-03-10':{hip:0}}};window.db.emit()});await p.waitForTimeout(200);
+  await p.evaluate(()=>{const m=window.mainDocs(),l=JSON.parse(JSON.stringify(m['log-001-0'])),put=(k,d,mins)=>{m['log-001-'+k]={...JSON.parse(JSON.stringify(l)),k,date:d,mins,own:undefined,t1:undefined,sets:{},rx:{},cond:{},warm:{},tests:{pu:5},journal:{text:'day '+d,rpe:6}}};put(1,'2026-03-03',30);put(2,'2026-03-04',null);put(3,'2026-03-20',0);m.mob={kind:'mob',lv:{},days:{'2026-03-10':{hip:0},'2026-03-20':{hip:0}}};window.db.emit()});await p.waitForTimeout(200);
   await go('log');const t=await p.textContent('#ll');A.match(t,/48 min/);A.match(t,/about 455 kcal/);A.match(t,/Mar 1 – Mar 7[\s\S]*2 workouts[\s\S]*30 min/);A.doesNotMatch(t,/ 0 min|null|NaN|undefined/);A.equal(await p.locator('.grid .now').count(),1);A.equal(await p.locator('[data-a=calMove][data-d="1"]').isDisabled(),true);
   for(let i=0;i<40&&!/March 2026/.test(await p.textContent('.cal h2'));i++)await p.click('[data-a=calMove][data-d="-1"]');
-  A.deepEqual(await p.locator('.grid button').evaluateAll(b=>b.map(x=>[x.textContent,x.className])),[['3','on jr'],['4','on jl'],['20','on']]);A.equal(await p.locator('.grid .mo').textContent(),'10');A.equal(await p.locator('.grid i').count(),0);
+  A.deepEqual(await p.locator('.grid button').evaluateAll(b=>b.map(x=>[x.textContent,x.className])),[['3','on jr'],['4','on jl'],['20','on mo']]);A.deepEqual(await p.locator('.grid .mo').allTextContents(),['10','20']);A.equal(await p.locator('.grid i').count(),0);
   await p.click('.grid button >> nth=2');await p.waitForTimeout(100);A.equal(await p.locator('details[data-date="2026-03-20"]').getAttribute('open'),'');await p.fill('#q','calendar day');A.equal(await p.locator('#ll details:visible').count(),1);A.equal(await p.locator('.wk:visible').count(),1);await p.fill('#q','');
   // a day found while a search hides it; an empty session is no workout
   await p.fill('#q','zzz');await p.click('.grid button >> nth=2');A.equal(await p.locator('details[data-date="2026-03-20"]').isVisible(),true);
@@ -418,6 +418,23 @@ T('a training best raises the number and keeps the lift tested',async()=>{
   const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:{...PROFILE,est:{}}}});for(let k=0;k<4;k++){await go('session-'+k);await tickAll(p);await p.click('[data-a=finish]');await p.waitForTimeout(40)}await settle(900);
   await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));w.b=1;w.wk=5;m['week-001']=w;m['cycle-1']={...m['cycle-1'],test:false};const l=JSON.parse(JSON.stringify(m['log-001-0'])),k=Object.keys(l.rx).find(x=>l.rx[x].id==='bs');l.sets[k][0]={w:320,r:5,d:1};m['log-001-0']=l;window.db.emit()});await p.waitForTimeout(200);
   await go('check-in');await checkIn(p);await p.waitForSelector('h1:has-text("Week 2")');await settle(1500);const q=(await main()).profile;A.ok(q.v.bs>370,q.v.bs);A.equal(q.tested.bs,1);A.equal(await p.evaluate(q=>!!ENG.view(q).un.bs,q),false);A.deepEqual(errors,[]);await c.close();
+});
+
+T('minutes: another tab, an undone week and a wrong last digit never lose a number',async()=>{
+  const {c,p,errors,go}=await open('plain',{start:false});await p.fill('#p-bw','80');for(const [k,v] of Object.entries({bs:120,bn:90,dl:150,fs:100,pc:80,sn:55}))await p.fill('#p-'+k,String(v));await p.click('#fp .go');await p.click('text=Write week 1');await p.waitForSelector('.hero');
+  const read=()=>p.evaluate(()=>JSON.parse(localStorage['judo:local']).docs['log-001-0']?.own),kept=n=>p.evaluate(n=>Object.values(localStorage).some(v=>v.includes('"own":'+n)&&v.includes('"why"')),n);
+  await go('session-0');await p.fill('#mins','40');await p.focus('#jt');A.equal(await read(),40);
+  // the other tab writes without its event having reached this page
+  await p.focus('#mins');await p.keyboard.press('End');await p.fill('#mins','45');await p.evaluate(()=>{const s=localStorage['judo:local'];localStorage['judo:local']=s.replace('"own":40','"own":55')});await p.focus('#jt');A.equal(await read(),45);A.equal(await kept(55),true);
+  // half a number was saved when the app was left; the wrong whole one brings the old number back
+  await p.focus('#mins');await p.fill('#mins','30');await p.evaluate(()=>dispatchEvent(new Event('pagehide')));A.equal(await read(),30);await p.keyboard.press('End');await p.keyboard.type('1');await p.focus('#jt');A.equal(await read(),45);
+  A.deepEqual(errors,[]);await c.close();
+});
+
+T('minutes in a recovered part are put back',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');await p.focus('#mins');await p.keyboard.type('45');
+  await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));w.born=(w.born||1)+1;m['week-001']=w;window.db.emit()});await settle(1500);
+  await go('profile');A.match(await p.textContent('main'),/undone on another device/);await p.evaluate(()=>{for(const d of document.querySelectorAll('details'))d.open=true});await p.locator('details',{hasText:'"own": 45'}).locator('[data-a=putBack]').click();await settle(1500);A.equal((await main())['log-001-0'].own,45);A.deepEqual(errors,[]);await c.close();
 });
 
 T('figures move in the session, open large with a tap, and rest off screen',async()=>{
