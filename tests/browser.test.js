@@ -541,6 +541,14 @@ T('undoing a swap keeps numbers without a tick, and a wrong weight never gets in
   await go('profile');await p.click('[data-a=backup]');await p.waitForSelector('#bt');A.equal(await p.evaluate(t=>BACKUP.checkBackup(t).error??null,await p.inputValue('#bt')),null);A.deepEqual(errors,[]);await c.close();
 });
 
+T('days that became rest do not hold the athlete back at the check-in',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});
+  await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001'])),warm=w.sessions[0].blocks[0],max=std=>({name:'Max',tag:'Lower',min:25,blocks:[warm,{label:'Max',kind:'test',rounds:1,items:[],std,min:18,how:''}]});
+    w.sessions=[{name:'Ride',tag:'Engine',min:45,blocks:[warm,{label:'Assault bike',kind:'cond',mode:'bike',rounds:30,work:40,off:35,items:[],how:''}]},max('bs'),max('dl')];w.days=[0,2,4];m['week-001']=w;window.db.emit()});
+  await p.waitForTimeout(150);await go('session-0');await p.click('[data-a=warm]');await p.click('#b1 [data-a=cond]');await p.click('section [data-a=finish]');await go('today');A.match(await p.textContent('#board'),/1\/1/);
+  await go('check-in');A.match(await p.textContent('main'),/enough work in 1 of 1 sessions/);await checkIn(p);await p.waitForSelector('h1:has-text("Week 2")');await settle();
+  const m=await main();A.equal(m['week-002'].held,undefined);A.doesNotMatch(m['week-002'].why.join(' '),/repeats/);A.equal(m['week-002'].wk,1);A.deepEqual(m['week-001'].sessions.map(s=>!!s.rest),[false,true,true]);A.deepEqual(errors,[]);await c.close();
+});
 // Slow sending, and the news of our own write reaches the page just while a field is open.
 for(const [write,echo] of [[0,0],[250,250],[100,1500]])T(`our own changes never count as another device: writes ${write} ms, echo ${echo} ms`,async()=>{
   const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE}});await go('session-0');await p.evaluate(([w,e])=>{window.db.slowWrite=w;window.db.slowEcho=e},[write,echo]);

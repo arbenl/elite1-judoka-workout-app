@@ -80,6 +80,8 @@ const testDates=(not)=>weeks().flatMap(w=>w.sessions.map((s,k)=>{const l=L(w,k);
 const safeNow=(w,k)=>E.safeSession(w.sessions[k],P(),w.pain||[],w.sessions[k].test?E.liftWeeks(pairs()):{});
 // For lists: a finished session is history and stays as it was done.
 const safe=(w,k)=>fin(w,k)?{s:w.sessions[k],changed:false}:safeNow(w,k);
+// The week as it counts: a session that became a day of rest is not one that was missed. Its logged sets are still read.
+const counted=w=>w.sessions.some((s,k)=>!s.rest&&resting(w,k))?{...w,sessions:w.sessions.map((s,k)=>!s.rest&&resting(w,k)?{...s,rest:true}:s)}:w;
 const realDone=w=>w.sessions.filter((s,k)=>!resting(w,k)&&E.isDone(s,L(w,k))).length;
 const testWait=(w,k)=>w.sessions[k].test?E.testWait(today(),testDates(lid(w.n,k))):null;
 
@@ -152,7 +154,7 @@ const testsOwed=prev=>prev.test&&prev.resume?E.testsLeft(prev,logsOf(prev)):prev
 function plan(sv,adj,cycleReply,limit){ // works everything out without saving; shared by rules and coach
   const last=W(),prev=standing(last),cur=cyc(prev.cycle),raw=cp(prof());if(sv.bw)raw.bw=sv.bw;
   const owed=sv.skipTests||sv.noTests?[]:testsOwed(last),recovery=owed.length>0||prev!==last;
-  const left=sv.skipTests||sv.noTests||recovery?[]:E.testsLeft(prev,logsOf(prev)),ready=E.testReady(pairs(),sv),more=owed.length>0&&ready.ok;
+  const left=sv.skipTests||sv.noTests||recovery?[]:E.testsLeft(prev,logsOf(prev)),ready=E.testReady(pairs().map(([w,l])=>[counted(w),l]),sv),more=owed.length>0&&ready.ok;
   let slot=more?{test:true}:E.slotFor(prev,cur,{hold:adj.hold,ready:ready.ok,left});
   if(slot.test&&sv.noTests)slot={cycleEnd:true};
   const mine=weeks().filter(w=>w.cycle===cur.n),full=!!slot.cycleEnd&&!mine.some(w=>w.test&&!w.resume),got=absorb(raw,full?mine:[last],full);
@@ -189,6 +191,7 @@ function takeBack(u){
   save('profile',p);
 }
 function commit(r,sv,adj,rules){
+  if(!W().test)W().sessions.forEach((s,k)=>{if(!s.rest&&resting(W(),k))makeSafe(k)}); // from now on the week is history, with the days of rest it had
   const before=prof(),ids=[];
   for(const id of r.got){const d=`std-${id}-${Date.now()}`;ids.push(d);save(d,{kind:'std',id,raw:E.shown(id,r.raw),one:r.raw.v[id],date:today(),src:'training'})}
   const undo={before:marksOf(before),after:marksOf(r.raw),std:ids};
@@ -232,7 +235,7 @@ const basis=()=>{const w=W();return canon([mode,agreed(real.docs.profile),w,w&&l
 const opLive=o=>op===o&&st()===o.store&&o.store.gen===o.gen&&basis()===o.print;
 async function submit(sv){
   if(op&&opLive(op))return;
-  const o=op={store:st(),gen:st().gen,print:basis()},prev=W(),rules=E.autoAdjust(sv,prev,logsOf(prev)),base=plan(sv,rules);
+  const o=op={store:st(),gen:st().gen,print:basis()},prev=W(),rules=E.autoAdjust(sv,counted(prev),logsOf(prev)),base=plan(sv,rules);
   if(base.bad.length){op=null;throw new Error('check failed: '+base.bad.join('; '))}
   let done=base,adj=rules,msg='';
   if(coachOn()){
@@ -389,7 +392,7 @@ session(k){
   const w=W();
   if(op&&opLive(op))return '<h1 tabindex="-1">Writing your week</h1><p role="status">Claude is reading your check-in, log and journal. This can take up to a minute. You can leave this page.</p>';
   const d=draft()||{},at=standing(w),owed=testsOwed(w),left=owed.length||at!==w?owed:E.testsLeft(w,logsOf(w)),slot=owed.length?{test:true}:E.slotFor(at,cyc(at.cycle),{left}),has=(n,v,def)=>(d[n]??def)!=null&&String(d[n]??def)===String(v),list=(n,v)=>(d[n]||[]).map(String).includes(String(v));
-  const of=w.sessions.filter(s=>!s.rest).length,real=E.readLogs(w,logsOf(w));
+  const of=training(w).length,real=E.readLogs(counted(w),logsOf(w));
   return `<h1 tabindex="-1">Check-in for week ${w.n+1}</h1><p>You logged enough work in ${real.done} of ${of} sessions. ${slot.cycleEnd?'This finishes the cycle, so a new one gets written from your results.':slot.test?'Next is a max-out week, if you trained and recovered enough.':''}</p>
   <form id="fc"><fieldset class="chips"><legend>How was last week?</legend>${radio('feel','easy','Easy',has('feel','easy'))}${radio('feel','ok','Challenging',has('feel','ok'))}${radio('feel','hard','Too hard',has('feel','hard'))}</fieldset>
   <fieldset class="chips"><legend>How sore are you today?</legend>${['Fresh','A little','Noticeable','Very','Wrecked'].map((t,i)=>radio('sore',i+1,t,has('sore',i+1))).join('')}</fieldset>
@@ -1142,7 +1145,7 @@ function practice(f){
     for(let g=0;g<20;g++){
       fill('ok');const left=E.testsLeft(W(),logsOf(W()));
       if(E.slotFor(W(),cyc(c),{left}).cycleEnd)break;
-      const sv={feel:'ok',sore:2,areas:[],pain:[],days:[0,1,3,5],mat:2},a=E.autoAdjust(sv,W(),logsOf(W()));commit(plan(sv,a),sv,a);
+      const sv={feel:'ok',sore:2,areas:[],pain:[],days:[0,1,3,5],mat:2},a=E.autoAdjust(sv,counted(W()),logsOf(W()));commit(plan(sv,a),sv,a);
     }
     draft({feel:'ok',sore:2,hurt:'no'});
   }else{fill(f);draft({feel:f,sore:{easy:1,ok:2,hard:4}[f],hurt:'no'})}

@@ -211,7 +211,7 @@ test('no damaged or forged session gets past the safety rules',()=>{
  const spots=o=>{const out=[];const walk=v=>{if(v&&typeof v==='object')for(const k of Object.keys(v)){out.push([v,k]);walk(v[k])}};walk(o.blocks);return out};
  const damage=s=>{const c=copy(s);for(let n=1+Math.floor(rnd()*4);n--;){const kind=rnd();
    if(kind<.6){const q=spots(c);if(q.length){const [o,k]=pick(q);if(rnd()<.2)delete o[k];else o[k]=copy(pick(strange))}}
-   else if(kind<.8)c.blocks.splice(Math.floor(rnd()*c.blocks.length),0,copy(pick([{kind:'warm',label:'W',rounds:1,items:[{id:'powerclean',reps:2,load:45}],how:'5 hang cleans'},{kind:'test',label:'T',std:'pc',rounds:1,items:[]},{kind:'test',label:'T',std:['pc'],rounds:1,items:[]},{kind:'straight',label:'S',rounds:3,rest:60,items:[{id:['powersnatch'],reps:2,load:45}]}])));
+   else if(kind<.8)c.blocks.splice(Math.floor(rnd()*c.blocks.length),0,copy(pick([{kind:'warm',label:'W',rounds:1,items:[{id:'powerclean',reps:2,load:45}],how:'5 hang cleans'},{kind:'test',label:'T',std:'pc',rounds:1,items:[]},{kind:'test',label:'T',std:['pc'],rounds:1,items:[]},{kind:'straight',label:'S',rounds:3,rest:60,items:[{id:['powersnatch'],reps:2,load:45}]},{kind:'straight',label:'S',rounds:60,rest:60,min:1,items:[{id:'bn',reps:5,load:45}]},{kind:'superset',label:'S',rounds:2,rest:60,items:[{id:'plank',sec:1800},{id:'pushup',reps:10}]},{kind:'cond',mode:'bike',label:'C',rounds:60,work:3600,off:0,min:1},{kind:'cond',mode:'row',label:'C',rounds:4,work:60,off:30}])));
    else if(kind<.9)c.blocks.splice(Math.floor(rnd()*c.blocks.length),1);else c.blocks=c.blocks.filter(b=>b?.kind==='warm')}return c};
  let rests=0;const N=6000;
  for(let i=0;i<N;i++){const p=pick(people),pain=pick([[],[],['legs'],['back','grip']]),raw=damage(pick(sessions)),before=JSON.stringify(raw);let r;
@@ -233,6 +233,20 @@ test('ordinary sessions of version 1 keep all they hold',()=>{
 test('sessions the app writes itself pass untouched, and an impossible number is no tested number',()=>{
  for(const pain of [[],['legs'],['grip']])for(const un of [{},{pc:1,sn:1}]){const p={...P(),un:{...P().un,...un}},cy=E.writeCycle({p,past:[],n:1,len:6});for(let b=0;b<cy.blocks.length;b++)for(let k=0;k<6;k++)for(const s of E.makeWeek({p,cycle:cy,n:1,b,wk:k,ph:k,pain,lv:{},count:4}).sessions)A.equal(E.safeSession(s,p,pain).changed,false,s.name)}
  const p=P(),raw={bw:p.bw,v:{...p.v,pc:0,sn:5},v0:{...p.v,pc:0,sn:5},est:{}},v=E.view(raw);A.ok(v.un.pc&&v.un.sn);A.ok(v.v.pc>0);A.equal(E.mayTest('pc',v,{pc:9}),false)});
+test('a low number holds the loads down: less strength never means more weight',()=>{
+ const load=(id,v)=>{const p=P(),raw={...p,v:{...p.v,[id]:v},est:{}};raw.v0={...raw.v};const q=E.view(raw),w=E.makeWeek({p:q,cycle:cyc({focus:[id,'pu']}),n:1,b:0,wk:0,ph:0});clean(w,q);return Math.max(0,...items(w).filter(i=>i.load&&X[i.id].ref===id).map(i=>i.load))};
+ for(const id of ['bn','bs','dl','fs'])for(const v of [1,5,12,15,19,19.99])A.ok(load(id,v)<=Math.max(5,v),`${id} ${v}: ${load(id,v)}`);
+ A.ok(load('bn',19)<=load('bn',20));
+ const p=P(),raw={...p,v:{...p.v,bn:19},v0:{...p.v,bn:20},tested:{bn:1},est:{}},v=E.view(raw);A.equal(v.v.bn,19);A.ok(v.un.bn)});
+test('counted time cannot be talked down, and an hour that cannot be kept is a day of rest',()=>{
+ const p=P(),bench={kind:'straight',label:'Bench press',rounds:60,rest:60,min:1,items:[{id:'bn',reps:5,load:100}]},warm={label:'W',kind:'warm',min:7,rounds:1,items:[],drills:[]},s=(...blocks)=>({name:'S',tag:'Upper',min:20,blocks});
+ A.ok(E.blockMin(bench)>80);A.ok(E.validate({sessions:[s(bench)]},p,[]).length);
+ const long={kind:'superset',label:'L',rounds:2,rest:60,items:[{id:'plank',sec:1800},{id:'pushup',reps:10}]},row={kind:'cond',mode:'row',label:'R',rounds:4,work:60,off:30,items:[]},ride={kind:'cond',mode:'bike',label:'B',rounds:60,work:3600,off:0,min:1,items:[]},short={kind:'test',label:'T',std:'cp',rounds:1,min:1,items:[]};
+ for(const x of [s(bench),s(long,row),s(warm,long),s(warm,ride),s(long)]){const r=E.safeSession(x,p);A.equal(r.changed,true);A.equal(r.s.rest,true,JSON.stringify(r.s));A.ok(r.s.min<=1&&r.s.blocks.length===1);A.equal(E.safeSession(r.s,p).changed,false)}
+ A.ok(E.safeSession(s(warm,short,...wk().sessions[0].blocks.slice(1)),p).s.blocks.find(b=>b.std==='cp').min>=14)});
+test('an exercise put into a warm-up of an old week earns no maximum attempt',()=>{
+ const it={id:'bn',reps:5,load:45,main:1},b={kind:'warm',label:'W',min:7,rounds:1,items:[it],drills:[]},real={kind:'straight',label:'Bench',rounds:1,rest:60,items:[it]},l={done:true,rx:{'0.0':E.rxOf(b,0)},sets:{'0.0':[{w:45,r:5,d:1}]}},four=b=>Array.from({length:4},()=>[{sessions:[{name:'S',blocks:[b]}]},[l]]);
+ A.deepEqual(E.liftWeeks(four(b)),{});A.deepEqual(E.liftWeeks(four(real)),{bn:4})});
 test('a maximum lift is offered in a test session only',()=>{
  const p=P(),s=wk().sessions[0],own=E.safeSession(s,p).s,odd={...own,blocks:[own.blocks[0],{label:'Snatch',kind:'test',rounds:1,items:[],std:'sn',min:10,how:''},...own.blocks.slice(1)]};
  const r=E.safeSession(odd,p);A.equal(r.changed,true);A.ok(!r.s.blocks.some(b=>b.std==='sn'));A.ok(r.s.blocks.length);
