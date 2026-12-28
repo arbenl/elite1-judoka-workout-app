@@ -443,6 +443,7 @@ start(){
 today(){
   const w=W(),inWeek=today()>=w.start&&today()<=plus(w.start,6),open=training(w).filter(k=>!fin(w,k)&&!barred(w,k)&&!safe(w,k).s.rest);
   let k=inWeek?open.find(k=>w.days[k]===dow()):undefined;const started=open.find(k=>L(w,k));if(started!=null)k=started;if(k!=null&&!openToday(w,k))k=open.find(k=>w.days[k]===dow()&&openToday(w,k));
+  if(k!=null&&today()<w.start&&ahead(w,k))k=undefined; // opens on its day
   const rest=k!=null&&testWait(w,k);if(rest)k=undefined; // a max-out waits: today is a mobility day
   const next=[...open].sort((a,b)=>w.days[a]-w.days[b])[0],hold=next!=null?testWait(w,next):null;
   let h=weekStrip(w)+notices(w);
@@ -755,7 +756,13 @@ function flow(full){
 /* ---------- session blocks, logged round by round ---------- */
 let ui={open:{},edit:{},skip:{}};
 // Sets by the exercise they were done with, also those from before a swap. What the person set aside as something else is left out.
-const setsBy=q=>[...doneSets(q).filter(z=>z.sure),...(q.l.replaced||[]).filter(r=>(r.block||r.moved)&&r.rx&&X[r.rx.id]).map(r=>({id:r.rx.id,sets:(r.sets||[]).filter(z=>z?.d)})).filter(z=>z.sets.length)];
+// A set without a repetition is no lift.
+const setsBy=q=>[...doneSets(q).filter(z=>z.sure),...(q.l.replaced||[]).filter(r=>(r.block||r.moved||r.did)&&r.rx&&X[r.rx.id]).map(r=>({id:r.rx.id,rx:r.rx,sets:r.sets||[]}))].map(z=>({id:z.id,sets:z.sets.filter(x=>lifted(z.rx,[x]))})).filter(z=>z.sets.length);
+// What reported pain rules out now, as words; empty when nothing does.
+function ruledOut(id){
+  const pain=W()?painOf(W()):[],m=M.find(q=>MOVES.DRILL[q.id].includes(id)),out=m?!drillsNow().includes(m):!!X[id]&&E.allowed(id,P(),[])&&!E.allowed(id,P(),pain);
+  return pain.length&&out?pain.map(a=>E.AREA_N[a]).join(' and '):'';
+}
 // The latest session with this exercise and its best set there.
 function lastSet(id,w,k){
   for(const x of logged()){ // by the day it was done, not by its place in the plan
@@ -1187,7 +1194,7 @@ const A={
     });
     render(true);toast('Report taken back.'+(painOf(W()).length?' Your other report still protects the week.':' The plan is as it was.'));
   },
-  doToday(){const k=curK();quietly(()=>{if(L(W(),k)?.done&&!begun(L(W(),k)))edit(k,l=>{l.done=false;l.t0=Date.now();delete l.t1;delete l.mins}); // closed empty: open again
+  doToday(){const k=curK();quietly(()=>{if(L(W(),k)?.done&&!begun(L(W(),k))&&!(L(W(),k).replaced||[]).some(r=>r.sets?.some(held)))edit(k,l=>{l.done=false;l.t0=Date.now();delete l.t1;delete l.mins}); // closed empty: open again
     st().update('week-'+pad(W().n),w=>{w.days[k]=gap(w.start,today())});fitWeek()});render(true);toast('Moved to today.')},
   closeNow(){edit(curK(),l=>closeLog(l));go('today');toast('Session closed. What you logged is kept.')},
   event(){
@@ -1211,7 +1218,7 @@ const A={
     quietly(()=>edit(k,l=>{
       const at=l.replaced.map(r=>r.bi===bi&&!!r.block).lastIndexOf(true),r=l.replaced[at],now=l.sets[r.key];
       l.replaced.splice(at,1);
-      if(now?.some(held))l.replaced.push({key:r.key,rx:l.rx?.[r.key]||null,sets:now,at:Date.now()}); // also numbers without a tick
+      if(now?.some(held))l.replaced.push({key:r.key,rx:l.rx?.[r.key]||null,sets:now,at:Date.now(),did:1}); // also numbers without a tick
       const s=w.sessions[k],j=(s.sw||[]).findIndex(q=>q.at===r.at);
       if(j>=0){s.sw.splice(j,1);if(!s.sw.length)delete s.sw}
       s.blocks[bi]={...r.block,rounds:s.blocks[bi].rounds};
@@ -1260,7 +1267,7 @@ const A={
     view.parentNode.querySelector('.unit')?.focus({preventScroll:true});
   },
   // One sheet for an exercise, wherever it is opened: last time, the figure, the way so far.
-  how(b){const id=b.dataset.id,x=X[id],here=/^session-\d$/.test(route())?curK():null,was=x&&W()?lastSet(id,here==null?null:W(),here):null,line=was?progress(id,Math.min(460,innerWidth-32)-44):'',dr=DRILLS.find(q=>q.id===id),up=!!b.dataset.line;dialog(b.dataset.name,`${x&&W()?`<p class="last">${was?`Last time, ${inYear(was.l.date||today())}: <b>${esc(setLong(was.q,id))}</b>`:'No sets yet.'}</p>`:''}${up?line:''}<div class="big">${MOVES.svg(id,b.dataset.name)}</div>${beats(id)}${dr?`<p>${here==null?`<b>${dr.d}.</b> `:''}${dr.c}</p>`:''}${x?`<p>${x.c}</p>${x.side?'<p class="s">One side, then the other.</p>':''}`:''}${MOVES.muscles(id).length?`<p><b>${x||COND[id]?'Works':'Opens'}:</b> ${MOVES.muscles(id).join(', ')}.</p>`:''}${up?'':line}<p class="s">The figure shows the path of the movement, not every detail.</p><button data-a="close">Close</button>`);beat(id)},
+  how(b){const id=b.dataset.id,x=X[id],here=/^session-\d$/.test(route())?curK():null,was=x&&W()?lastSet(id,here==null?null:W(),here):null,line=was?progress(id,Math.min(460,innerWidth-32)-44):'',dr=DRILLS.find(q=>q.id===id),up=!!b.dataset.line,no=ruledOut(id);dialog(b.dataset.name,`${no?`<div class="note"><b>Not now: pain in ${esc(no)}.</b><p>Leave this out, and have it checked before you load it again.</p></div>`:''}${x&&W()?`<p class="last">${was?`Last time, ${inYear(was.l.date||today())}: <b>${esc(setLong(was.q,id))}</b>`:'No sets yet.'}</p>`:''}${up?line:''}<div class="big">${MOVES.svg(id,b.dataset.name)}</div>${beats(id)}${dr?`<p>${here==null&&!no?`<b>${dr.d}.</b> `:''}${dr.c}</p>`:''}${x?`<p>${x.c}</p>${x.side?'<p class="s">One side, then the other.</p>':''}`:''}${MOVES.muscles(id).length?`<p><b>${x||COND[id]?'Works':'Opens'}:</b> ${MOVES.muscles(id).join(', ')}.</p>`:''}${up?'':line}<p class="s">The figure shows the path of the movement, not every detail.</p><button data-a="close">Close</button>`);beat(id)},
   phase(b){
     const g=$('#dlg .big svg'),q=phases(b.dataset.id)[+b.dataset.i];g.dataset.held=1;MOVES.hold(g,q.at);figState(false);
     $('#dlg').querySelectorAll('.beat button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#cue').innerHTML=`<b>${q.name}.</b> ${LIB.CUES[b.dataset.id]?.[q.name]||'Look at the position, then go on.'}${LIB.CUES[b.dataset.id]?.[q.name]?'.':''}`;
