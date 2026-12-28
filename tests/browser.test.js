@@ -431,6 +431,13 @@ T('minutes: another tab, an undone week and a wrong last digit never lose a numb
   A.deepEqual(errors,[]);await c.close();
 });
 
+T('a swap in another tab is seen before a single digit is saved',async()=>{
+  const {c,p,errors,go}=await open('plain',{start:false});await p.fill('#p-bw','80');for(const [k,v] of Object.entries({bs:120,bn:90,dl:150,fs:100,pc:80,sn:55}))await p.fill('#p-'+k,String(v));await p.click('#fp .go');await p.click('text=Write week 1');await p.waitForSelector('.hero');
+  await go('session-0');await p.locator('.tgt',{hasText:/(kg|lb) ×/}).first().click();const el=p.locator('input[data-p=w]:visible').first();const at=await el.evaluate(x=>x.dataset.s);await el.focus();
+  const other=await p.evaluate(at=>{const [b,i]=at.split('.').map(Number),e=JSON.parse(localStorage['judo:local']),w=e.docs['week-001'],it=w.sessions[0].blocks[b].items[i],id=ENG.swapOptions(it.id,ENG.view(e.docs.profile),w.pain)[0];ENG.swapIn(w.sessions[0],b,i,id,ENG.view(e.docs.profile),w.lift);localStorage['judo:local']=JSON.stringify(e);return LIB.X[id].n},at);
+  await p.keyboard.type('225');await p.waitForTimeout(600);A.match(await p.textContent('main'),new RegExp(other));A.deepEqual(await p.evaluate(at=>JSON.parse(localStorage['judo:local']).docs['log-001-0']?.sets?.[at]||null,at),null);A.deepEqual(errors,[]);await c.close();
+});
+
 T('minutes in a recovered part are put back',async()=>{
   const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');await p.focus('#mins');await p.keyboard.type('45');
   await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));w.born=(w.born||1)+1;m['week-001']=w;window.db.emit()});await settle(1500);

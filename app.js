@@ -108,7 +108,7 @@ function freeLogs(w){
   for(let k=0;k<4;k++){const id=lid(w.n,k),l=D()[id];if(l?.kind==='log'&&!ofWeek(l,{born:w.born??-1}))moveLog(id,l);else if(l?.kind==='log'&&l.born==null&&hasWork(l))moveLog(id,l)}
 }
 function moveLog(id,l){save(`log-old-${l.born||l.t0||Date.now()}-${l.k}`,l);st().remove(id)}
-const hasWork=l=>Object.keys(l.sets||{}).length>0||!!l.journal?.text||!!l.journal?.mood||!!l.journal?.rpe||!!l.replaced?.length||Object.keys(l.tests||{}).length>0||Object.keys(l.cond||{}).length>0||Object.keys(l.warm||{}).length>0;
+const hasWork=l=>Object.keys(l.sets||{}).length>0||!!l.own||!!l.journal?.text||!!l.journal?.mood||!!l.journal?.rpe||!!l.replaced?.length||Object.keys(l.tests||{}).length>0||Object.keys(l.cond||{}).length>0||Object.keys(l.warm||{}).length>0;
 function finishWeek(w,days,extra={}){
   w.start=nextStart();
   if(!w.test){const n=w.sessions.length;days=[...(days||[])].sort((a,b)=>a-b);w.days=days.length>=n?days.slice(0,n):spread(n)}
@@ -369,7 +369,7 @@ plan(){
   ${c.blocks.length===2?`<label class="f">Weeks per block<select id="el" ${w.b>0||w.test?'disabled':''}>${[4,5,6].map(n=>`<option ${c.blocks[0].len===n?'selected':''} ${n<w.wk+1?'disabled':''}>${n}</option>`).join('')}</select></label>`:''}<div style="align-self:center"><button class="go">Save changes</button><p><small>${free&&!w.test?'Rewrites this week too, since nothing is logged yet.':'Takes effect at your next check-in.'}</small></p></div></form></details>`},
 log(){
   const list=weeks().flatMap(w=>w.sessions.map((s,k)=>({w,s,k,l:L(w,k)}))).filter(q=>q.l).sort((a,b)=>(b.l.date||'').localeCompare(a.l.date||'')||b.w.n-a.w.n||b.k-a.k),ex=[...new Set(list.flatMap(q=>doneSets(q).filter(z=>z.sure).map(z=>z.id)))];
-  const loose=orphans(),looseHtml=loose.length?`<h2>Sessions without a plan</h2><p class="s">Logged for a week that was undone, for example on another device. They are kept but do not count.</p>${loose.map(l=>`<details><summary><span class="sum">Week ${l.n}, session ${l.k+1}<small>${l.date?nice(l.date):''}</small></span></summary>${l.journal?.text?`<p>${esc(l.journal.text)}</p>`:''}<p class="s">${looseLines(l)||'No sets logged.'}</p></details>`).join('')}`:'';
+  const loose=orphans(),looseHtml=loose.length?`<h2>Sessions without a plan</h2><p class="s">Logged for a week that was undone, for example on another device. They are kept but do not count.</p>${loose.map(l=>`<details><summary><span class="sum">Week ${l.n}, session ${l.k+1}<small>${l.date?nice(l.date):''}</small></span></summary>${l.journal?.text?`<p>${esc(l.journal.text)}</p>`:''}<p class="s">${looseLines(l)||'No sets logged.'}${l.own?` ${minsOf(l)} min.`:''}</p></details>`).join('')}`:'';
   if(!list.length&&loose.length)return `<h1 tabindex="-1">History</h1>${calendar(list)}${looseHtml}`;
   if(!list.length)return `<h1 tabindex="-1">History</h1>${calendar(list)}<p>Your finished sessions, sets and journal entries collect here. Start with today’s session.</p><button class="go" data-go="today">Go to today</button>`;
   const groups=[];
@@ -431,8 +431,8 @@ const kcal=m=>Math.round(m*6*3.5*(prof().bw/KG)/200/5)*5;
 const effort=m=>m?`<span class="st"><span>${m} min</span><span>about ${kcal(m)} kcal</span></span>`:'';
 let calMonth=null;
 // Something was really done: a set, a test or conditioning. Opening and closing a session is no workout.
-const trained=q=>!!q.l.done&&(doneSets(q).length>0||Object.values(q.l.tests||{}).some(v=>v!=null)||Object.values(q.l.cond||{}).some(c=>c?.d));
-const lastMonth=list=>[today(),...list.filter(trained).map(q=>q.l.date||''),...Object.keys(mob().days).filter(d=>/^\d{4}-\d\d-\d\d$/.test(d)&&Object.keys(mob().days[d]||{}).length)].sort().pop().slice(0,7);
+const trained=q=>!!q.l.done&&(doneSets(q).some(z=>z.sets.some(x=>+x.r>0))||Object.values(q.l.tests||{}).some(v=>v!=null)||Object.values(q.l.cond||{}).some(c=>c?.d));
+const lastMonth=list=>[today(),...list.filter(trained).map(q=>q.l.date||''),...Object.keys(mob().days).filter(d=>/^\d{4}-\d\d-\d\d$/.test(d)&&Object.keys(mob().days[d]||{}).length)].reduce((a,b)=>a>b?a:b).slice(0,7);
 const inYear=d=>short(d)+(d.slice(0,4)===today().slice(0,4)?'':', '+d.slice(0,4));
 function calendar(list){
   const now=today(),ym=calMonth||lastMonth(list),first=ym+'-01',[y,mo]=ym.split('-').map(Number),days=new Date(y,mo,0).getDate(),lead=local(first).getDay();
@@ -675,7 +675,7 @@ function writeText(k,w,field,v){
 // Minutes typed by hand: another number from another device is kept as a copy too.
 function writeMins(k,w,v){
   st().refresh();
-  if(!alive(w)){if(v)st().note({of:lid(w.n,k),part:true,why:'Written here just as this week was undone on another device',data:{kind:'log',n:w.n,k,sets:{},own:v}});return}
+  if(!alive(w)){if(v)st().note({of:lid(w.n,k),part:true,why:'Written here just as this week was undone on another device',data:{kind:'log',n:w.n,k,...(w.born?{born:w.born}:{}),sets:{},own:v}});return}
   const l=L(w,k),cur=l?.own||'';
   if(cur===v)return;
   if(cur&&cur!==seen.mins)st().note({of:lid(w.n,k),why:'Minutes changed on another device while you were changing them here',data:cp(l)});
@@ -829,8 +829,8 @@ const A={
   async putBack(b){
     const r=real.recovered.find(q=>q.key===b.dataset.key);if(!r)return;
     if(r.of==='*'){await restoreNow({docs:r.data,gen:real.gen});return}
-    const has=real.docs[r.of]?.own;if(r.part&&r.data.own&&has&&has!==r.data.own)real.note({of:r.of,why:'What was here before you put a copy back',data:real.docs[r.of]});
-    if(r.part)real.update(r.of,x=>{const l=x?.kind==='log'?x:{kind:'log',n:r.data.n,k:r.data.k,sets:{}},t=r.data.journal?.text;if(t)l.journal={...l.journal,text:[l.journal?.text,t].filter(Boolean).join('\n')};for(const c in r.data.cond||{}){l.cond=l.cond||{};l.cond[c]={...l.cond[c],t:[l.cond[c]?.t,r.data.cond[c].t].filter(Boolean).join('; ')}}if(r.data.own)l.own=r.data.own;for(const key in r.data.sets)(l.replaced=l.replaced||[]).push({key,rx:r.data.rx?.[key]||null,sets:r.data.sets[key],at:Date.now()});return l});
+    real.refresh();const has=real.docs[r.of]?.own;if(r.part&&r.data.own&&has&&has!==r.data.own)real.note({of:r.of,why:'What was here before you put a copy back',data:real.docs[r.of]});
+    if(r.part)real.update(r.of,x=>{const l=x?.kind==='log'?x:{kind:'log',n:r.data.n,k:r.data.k,...(r.data.born?{born:r.data.born}:{}),sets:{}},t=r.data.journal?.text;if(t)l.journal={...l.journal,text:[l.journal?.text,t].filter(Boolean).join('\n')};for(const c in r.data.cond||{}){l.cond=l.cond||{};l.cond[c]={...l.cond[c],t:[l.cond[c]?.t,r.data.cond[c].t].filter(Boolean).join('; ')}}if(r.data.own)l.own=r.data.own;for(const key in r.data.sets)(l.replaced=l.replaced||[]).push({key,rx:r.data.rx?.[key]||null,sets:r.data.sets[key],at:Date.now()});return l});
     else{real.note({of:r.of,why:'What was here before you put a copy back',data:real.docs[r.of]});real.save(r.of,r.data)}real.forget(r.key);toast('Put back.');render(true);
   },
   dropCopy(b){const k=b.dataset.key;dialog('Delete this copy?',`<p>It cannot be brought back.</p><div class="row"><button class="go" data-a="dropSure" data-key="${esc(k)}">Delete copy</button><button data-a="close">Keep it</button></div>`)},
@@ -894,12 +894,13 @@ const MOVED='Something changed on another device, so this page was updated first
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a],[data-go]');if(!b)return;
   if(b.dataset.go){go(b.dataset.go);return}
+  st().refresh(); // another tab may have written, and its event may still be on the way
   // A correction from another device may have arrived while this page was open.
   if(!FREE.has(b.dataset.a)&&(isStale()||outdated())){$('#dlg').close();keepTyped();render(true);toast(MOVED);return}
   if(Object.hasOwn(A,b.dataset.a))Promise.resolve().then(()=>A[b.dataset.a](b)).catch(err=>{console.error(err);toast('That did not work. Nothing was lost.');render()});
 });
 document.addEventListener('input',e=>{
-  const t=e.target,d=t.dataset;
+  const t=e.target,d=t.dataset;st().refresh();
   if((d.p||d.c||t.id==='jt'||t.id==='mins'||t.name==='mood'||t.name==='rpe')&&outdated()){
     if(t.id==='jt'&&samePage()){const v=t.value;typed=()=>writeText(curK(),W(),'jt',v)}
     if(t.id==='mins'&&samePage()){const n=minutes(t);if(n!==null)typed=()=>writeMins(curK(),W(),n)}
