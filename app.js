@@ -763,12 +763,12 @@ function ruledOut(id){
   const pain=W()?painOf(W()):[],m=M.find(q=>MOVES.DRILL[q.id].includes(id)),out=m?!drillsNow().includes(m):!!X[id]&&E.banned(id,pain);
   return pain.length&&out?pain.map(a=>E.AREA_N[a]).join(' and '):'';
 }
-// The latest session with this exercise and its best set there.
+// The latest session with this exercise and its best set there. With w and k: the latest before that session.
 function lastSet(id,w,k){
-  for(const x of logged()){ // by the day it was done, not by its place in the plan
-    if(x.w.n===w?.n&&x.k===k)continue;
+  const list=logged(),own=w?list.findIndex(x=>x.w.n===w.n&&x.k===k):-1,far=X[id].unit==='m';
+  for(const x of list.slice(own+1)){ // by the day it was done, not by its place in the plan
     const l=x.l,z=setsBy(x).filter(q=>q.id===id).flatMap(q=>q.sets);
-    if(z.length)return {l,q:z.reduce((a,c)=>E.e1(+c.w||1,+c.r)>E.e1(+a.w||1,+a.r)?c:a,z[0])};
+    if(z.length)return {l,q:z.reduce((a,c)=>(far?+c.r>+a.r:E.e1(+c.w||1,+c.r)>E.e1(+a.w||1,+a.r))?c:a,z[0])};
   }
   return null;
 }
