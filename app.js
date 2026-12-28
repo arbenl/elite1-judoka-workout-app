@@ -171,7 +171,7 @@ function commit(r,sv,adj,rules){
   for(const id of r.got){const d=`std-${id}-${Date.now()}`;ids.push(d);save(d,{kind:'std',id,raw:E.shown(id,r.raw),one:r.raw.v[id],date:today(),src:'training'})}
   const undo={before:marksOf(before),after:marksOf(r.raw),std:ids};
   if(sv.skipTests)save('week-'+pad(W().n),{...W(),skipped:true});
-  save('profile',r.raw);
+  save('profile',{...r.raw,unit:before.unit}); // the unit may have been switched while an answer was pending
   if(r.c){save('cycle-'+r.c.n,r.c);undo.cycle=r.c.n}
   const why=[...adj.why];
   if(r.w.test)why.unshift('This is a max-out week. Test sessions keep a full rest day between them. Log every result.');
@@ -515,7 +515,7 @@ const outdated=()=>/^session-\d$/.test(route())&&!!W()&&(!samePage()||lastPlan!=
 function refreshView(){ // something arrived or was saved: redraw only if it changes the page and nobody is typing
   const lab=$('#saved');if(lab)lab.textContent=sand?'Practice':real.label();
   if(!real.ready)return;
-  if(!selfEdit&&outdated()){keepTyped();render(true);toast('Something changed on another device, so this page was updated.');return}
+  if(!selfEdit&&outdated()){$('#dlg').close();keepTyped();render(true);toast('Something changed on another device, so this page was updated.');return}
   const f=printOf();
   if(f===lastPrint||typed||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')||$('#dlg').open)return;
   if(selfEdit){lastPrint=f;return}
@@ -617,6 +617,15 @@ function keepSet(k,w,bi,ii,j,p,v){
 }
 // The same weight in the other unit. Anything that is not a load, or not a number, stays as typed.
 function inUnit(el,f){const n=E.parseNum(el.value);return 'load' in el.dataset&&!Number.isNaN(n)?trim(n*f):el.value}
+// A number still waiting to be saved belongs to the exercise it was typed for. If the plan or the
+// logged sets at that place are now another exercise's, it is kept apart and never written there.
+function stillFor(w,k,bi,ii,rx){
+  const now=W(),b=now?.sessions[k]?.blocks[bi],have=L(w,k)?.rx?.[bi+'.'+ii];
+  return now?.n===w.n&&now.born===w.born&&!!b?.items?.[ii]&&E.rxSame(E.rxOf(b,ii),rx)&&(!have||E.rxSame(have,rx));
+}
+function setApart(w,k,key,rx,q){
+  st().note({of:lid(w.n,k),part:true,why:'Typed here just as this exercise was changed on another device',data:{kind:'log',n:w.n,k,rx:{[key]:rx},sets:{[key]:[{...q,d:1}]}}});
+}
 const swapDraft=()=>{ui={open:{},edit:{}}};
 const A={
   set(b){
@@ -813,8 +822,8 @@ document.addEventListener('input',e=>{
     const w=W(),k=curK(),[bi,ii]=d.s.split('.').map(Number),n=E.parseNum(t.value),ok=t.value.trim()===''||(n<=(d.p==='w'?(kg()?550:1200):3600)&&n>=0);
     t.setAttribute('aria-invalid',!ok);if(!ok)return;
     const v=Number.isNaN(n)?'':d.p==='w'?toLb(n):n;
-    const mark=p=>`${d.s}-${d.j}-${p}`;
-    typing(()=>quietly(()=>{keepSet(k,w,bi,ii,+d.j,d.p,v);edit(k,l=>putSet(l,w.sessions[k].blocks[bi],bi,ii,+d.j,q=>{q[d.p]=v;seen[mark(d.p)]=v;const other=d.p==='w'?'r':'w',o=$(`#s-${bi}-${ii}-${d.j}-${other}`);if(o&&q[other]===undefined){const m=E.parseNum(o.value);if(!Number.isNaN(m))seen[mark(other)]=q[other]=other==='w'?toLb(m):m}}),w)}));
+    const mark=p=>`${d.s}-${d.j}-${p}`,rx=E.rxOf(w.sessions[k].blocks[bi],ii);
+    typing(()=>quietly(()=>{if(!stillFor(w,k,bi,ii,rx)){setApart(w,k,d.s,rx,{[d.p]:v});return}keepSet(k,w,bi,ii,+d.j,d.p,v);edit(k,l=>putSet(l,w.sessions[k].blocks[bi],bi,ii,+d.j,q=>{q[d.p]=v;seen[mark(d.p)]=v;const other=d.p==='w'?'r':'w',o=$(`#s-${bi}-${ii}-${d.j}-${other}`);if(o&&q[other]===undefined){const m=E.parseNum(o.value);if(!Number.isNaN(m))seen[mark(other)]=q[other]=other==='w'?toLb(m):m}}),w)}));
   }
   else if(d.c){const w=W(),k=curK(),v=t.value;typing(()=>quietly(()=>writeText(k,w,d.c,v)))}
   else if(t.id==='jt'){const w=W(),k=curK(),v=t.value;typing(()=>quietly(()=>writeText(k,w,'jt',v)))}

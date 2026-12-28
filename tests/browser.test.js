@@ -356,6 +356,22 @@ T('a set editor never writes into an exercise that was swapped elsewhere',async(
   await p.evaluate(s=>{const e=document.querySelector(s);if(e){e.value='300';e.dispatchEvent(new Event('input',{bubbles:true}))}},`#s-${i}-0-0-w`);await settle(1500);A.equal((await main())['log-001-0'].sets[i+'.0'][0].w,200);A.match(await p.textContent('#b'+i),/Front squat/);A.deepEqual(errors,[]);await c.close();
 });
 
+for(const order of ['log first','plan first'])T(`a number waiting to be saved never lands on another exercise, ${order}`,async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:{...PROFILE,est:{}}}});await go('session-0');const i=(await main())['week-001'].sessions[0].blocks.findIndex(b=>b.items.some(x=>x.main));await p.click(`#b${i} .tick >> nth=0`);await settle(1500);await p.click(`#b${i} .tgt >> nth=0`);
+  await p.evaluate(async([i,order])=>{
+    const e=document.querySelector(`#s-${i}-0-0-w`);e.value='300';e.dispatchEvent(new Event('input',{bubbles:true}));
+    const m=window.mainDocs(),wk=JSON.parse(JSON.stringify(m['week-001'])),l=JSON.parse(JSON.stringify(m['log-001-0'])),b=wk.sessions[0].blocks[i];b.items[0]={id:'fs',reps:5,load:175,pct:.55,main:1};l.rx={[i+'.0']:ENG.rxOf(b,0)};l.sets={[i+'.0']:[{w:175,r:5,d:1}]};
+    const steps=[()=>{m['log-001-0']=l},()=>{m['week-001']=wk}];if(order==='plan first')steps.reverse();for(const f of steps){f();window.db.emit();await new Promise(r=>setTimeout(r,60))}
+  },[i,order]);await settle(1800);
+  const l=(await main())['log-001-0'];A.equal(l.rx[i+'.0'].id,'fs');A.equal(l.sets[i+'.0'][0].w,175);await go('profile');A.match(await p.textContent('main'),/Typed here just as this exercise was changed/);A.deepEqual(errors,[]);await c.close();
+});
+
+T('a remote plan change closes the swap dialog; a unit switched during a pending answer stays',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:{...PROFILE,est:{}}},coach:true});await go('session-0');const i=(await main())['week-001'].sessions[0].blocks.findIndex(b=>b.items.some(x=>x.main));await p.click(`[data-a=swap][data-b="${i}"][data-i="0"]`);
+  await p.evaluate(i=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));w.sessions[0].blocks[i].items[0]={id:'fs',reps:5,load:175,pct:.55,main:1};m['week-001']=w;window.db.emit()},i);await p.waitForTimeout(200);A.equal(await p.evaluate(()=>document.querySelector('#dlg').open),false);
+  await go('check-in');await checkIn(p);await p.waitForSelector('text=Writing your week');await p.click('.unit:visible');await p.evaluate(()=>window.reply({code:'rate_limited'}));await settle(1800);const m=await main();A.ok(m['week-002']);A.equal(m.profile.unit,'kg');A.deepEqual(errors,[]);await c.close();
+});
+
 T('Today shows no maximum attempts on a required rest day',async()=>{
   const {c,p,errors,go}=await open('account',{seed:{profile:{...PROFILE,est:{}}}});
   await p.evaluate(()=>{const f=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,d=new Date(),wd=(d.getDay()+6)%7,mon=new Date(d);mon.setDate(d.getDate()-wd);const y=new Date(d);y.setDate(d.getDate()-1);const m=window.mainDocs(),w=ENG.makeWeek({p:ENG.view(m.profile),cycle:m['cycle-1'],n:13,b:1,wk:6,ph:0,test:true,days:[0,2,4]});w.start=f(mon);w.why=[];w.days=[wd,wd,wd];m['week-013']=w;m['log-013-0']={kind:'log',n:13,k:0,date:f(y),tdate:f(y),done:true,sets:{},tests:{vj:66,bj:220,bs:310,pu:8}};window.db.emit()});await p.waitForTimeout(200);
