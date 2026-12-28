@@ -769,7 +769,7 @@ function lastSet(id,w,k){
   const all=logged(),own=w?all.findIndex(x=>x.w.n===w.n&&x.k===k):-1,list=own<0?all:all[own].l.done?all.slice(own+1):all.filter((_,i)=>i!==own),top=r=>Math.min(12,+r),far=X[id].unit==='m';
   for(const x of list){ // by the day it was done, not by its place in the plan
     const l=x.l,z=setsBy(x).filter(q=>q.id===id).flatMap(q=>q.sets);
-    if(z.length)return {l,q:z.reduce((a,c)=>(far?+c.r>+a.r:c.w||a.w?E.e1(+c.w||1,top(c.r))>E.e1(+a.w||1,top(a.r)):+c.r>+a.r)?c:a,z[0])};
+    if(z.length)return {l,q:z.reduce((a,c)=>(far?c.r-a.r:E.e1(+c.w||1,top(c.r))-E.e1(+a.w||1,top(a.r))||c.r-a.r)>0?c:a,z[0])};
   }
   return null;
 }
@@ -1027,7 +1027,9 @@ const curK=()=>{const m=/^session-(\d)$/.exec(route());if(m)lastK=+m[1];return l
 function edit(k,fn,w=W()){
   const there=D()[lid(w.n,k)];
   if(there?.kind==='log'&&!ofWeek(there,w))moveLog(lid(w.n,k),there);
-  st().update(lid(w.n,k),d=>{const l=d?.kind==='log'?d:{kind:'log',n:w.n,k,date:today(),t0:Date.now(),sets:{},...(w.born?{born:w.born}:{})};l.sets=l.sets||{};fn(l);return l})}
+  st().update(lid(w.n,k),d=>{const l=d?.kind==='log'?d:{kind:'log',n:w.n,k,date:today(),t0:Date.now(),sets:{},...(w.born?{born:w.born}:{})};l.sets=l.sets||{};const was=begun(l);fn(l);
+    if(!was&&!l.done&&l.date!==today()&&begun(l)){l.date=today();l.t0=Date.now()} // prepared on another day, for example by a swap: trained today
+    return l})}
 // Numbers without a tick that belong to another prescription than the one planned now.
 const leftover=(l,b,bi,ii)=>{const key=bi+'.'+ii,a=l.sets?.[key];return !!a?.length&&!a.some(q=>q?.d)&&!E.rxSame(l.rx?.[key],E.rxOf(b,ii))};
 // Writes one set, and with the first one the prescription it was done under.

@@ -1058,6 +1058,12 @@ T('last time in an older session is what came before it, never a later one',asyn
   // begun early by a swap, not trained yet: what was done since counts
   await p.evaluate(()=>{const m=window.mainDocs(),l=JSON.parse(JSON.stringify(m['log-003-1']));l.date=m['week-003'].start;l.t0=1;l.sets={};l.rx={};delete l.done;m['log-003-1']=l;const q=JSON.parse(JSON.stringify(m['log-003-0']));q.t1=5;m['log-003-0']=q;window.db.emit()});await p.waitForTimeout(400);await go('today');await go('session-1');await p.click(`#b${i} .fig`);A.match(await p.textContent('#dlg .last'),/222 lb/);A.deepEqual(errors,[]);await c.close();
 });
+T('a session prepared by a swap is dated by its first set, and more repetitions win at the same weight',async()=>{
+  const seed=JSON.parse(JSON.stringify(await seedOf())),old=seed['log-002-0'],w=seed['week-003'],key=Object.keys(old.sets)[0],bi=key.split('.')[0],y=new Date();y.setDate(y.getDate()-(process.env.SHIFT?-process.env.SHIFT:0)-3);
+  const date=y.toISOString().slice(0,10);old.sets[key]=[{w:100,r:12,d:1},{w:100,r:20,d:1}];seed['log-003-0']={kind:'log',n:3,k:0,born:w.born,date,t0:1,sets:{},replaced:[{bi:0,key:'9.0',rx:null,sets:[],at:1}]};
+  const {c,p,errors,go,main,settle}=await open('account',{seed,start:false});await p.waitForSelector('.hero');await go('session-0');A.match(await p.textContent(`#b${bi} .ex p`),/Last time 100 × 20/);
+  await p.click('[data-a=warm]');await settle(900);A.equal((await main())['log-003-0'].date,date);await p.locator(`#b${bi} .tick`).first().click();await settle(900);const l=(await main())['log-003-0'];A.equal(l.date,await p.evaluate(()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}));A.ok(l.t0>1);A.deepEqual(errors,[]);await c.close();
+});
 T('a competition does not hide sets from before a swap',async()=>{
   const {c,p,errors,go,main}=await open('account',{seed:{profile:PROFILE}});const i=(await main())['week-001'].sessions[0].blocks.findIndex(b=>b.items.some(x=>x.main));await go('session-0');await p.locator(`#b${i} .tick`).first().click();await p.click(`#b${i} [data-a=swap]`);await p.click('#dlg [data-id=boxsq]');
   await go('today');await event(p,7);await go('log');await p.click('#q');await p.click('#found [data-id=bs]');A.match(await p.textContent('#dlg'),/Last time/);A.deepEqual(errors,[]);await c.close();
