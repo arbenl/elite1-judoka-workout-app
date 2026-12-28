@@ -40,6 +40,7 @@ const implausible=(id,p)=>HEAVY.includes(id)&&p.v?.[id]>PLAUSIBLE[id]*p.bw&&p.ok
 function view(p,stds=[]){
   const q=clone(p);q.un={};
   for(const id of HEAVY){
+    if(p.v[id]!=null&&!inRange(id,p.v[id])){q.un[id]=1;q.v[id]=GUESS[id]*p.bw;continue} // no number a person could have lifted
     const tested=p.v[id]!=null&&!p.est?.[id]&&(p.v0?.[id]===p.v[id]||p.tested?.[id]||stds.some(s=>s.id===id&&(s.src==='test'||s.src==='manual')));
     if(!tested||implausible(id,p))q.un[id]=1;
     // Untested: the bodyweight estimate, unless logged training sets have shown more.
@@ -230,7 +231,7 @@ function applyPain(s,pain,p,lift){
 }
 // Every rule a finished week must meet, whoever wrote it. Returns what is wrong.
 // The barbell warm-up is for people who can clean; everyone else gets the light one.
-const CLEANS='5 tall cleans with the bar',LIGHT='5 light kettlebell deadlifts',tooHard=(b,p)=>!!p.un?.pc&&typeof b.how==='string'&&b.how.includes(CLEANS);
+const CLEANS='5 tall cleans with the bar',LIGHT='5 light kettlebell deadlifts';
 const isExercise=id=>typeof id==='string'&&Object.hasOwn(X,id);
 function validate(w,p,pain=w.pain||[]){
   const bad=[];
@@ -542,21 +543,81 @@ function safeTest(s,p,pain,known){
   t.min=sessionMin(t);
   return {s:t,changed:true,left:validate({sessions:[t]},p,pain)};
 }
+// A session read from storage or a file is not trusted to have the shape the rules expect. Only known
+// kinds, exercises, amounts and tests go on; everything after this may rely on it.
+const LIFTS=new Set(['complex','superset','giant','straight']),amount=(v,hi)=>typeof v==='number'&&Number.isFinite(v)&&v>0&&v<=hi;
+const OLY_TEXT={pc:/\b(tall|power|hang|squat|muscle|bar|barbell)\s+cleans?\b|\bcleans\b/i,sn:/\bsnatch(es)?\b/i};
+function soundText(how,p){
+  if(typeof how!=='string')return undefined;
+  const t=p.un?.pc?how.replace(CLEANS,LIGHT):how;
+  return Object.keys(OLY_TEXT).some(k=>p.un?.[k]&&OLY_TEXT[k].test(t))?'2 min easy bike, 10 hip hinges, '+LIGHT+', 5 pogo jumps.':t;
+}
+const whole=(v,lo,hi)=>Number.isInteger(v)&&v>=lo&&v<=hi,span=(v,hi)=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=hi,words=(v,n)=>typeof v==='string'&&v.length<=n;
+function soundItem(i){
+  if(!i||typeof i!=='object'||!isExercise(i.id))return null;
+  const q={...i};
+  for(const [k,hi] of [['reps',500],['sec',3600],['load',1200],['pct',10]])if(q[k]!==undefined&&!amount(q[k],hi))delete q[k];
+  if(X[q.id].t==='load'){delete q.sec;if(!q.load)return null}else delete q.load;
+  return q.reps||q.sec?q:null;
+}
+function soundBlock(b,p){
+  if(!b||typeof b!=='object'||!words(b.kind,20)||!words(b.label,200))return null;
+  const q={...b},lift=LIFTS.has(b.kind);
+  if(!whole(q.rounds,1,60))q.rounds=lift?3:1;
+  if(q.min!==undefined&&!amount(q.min,120))delete q.min;
+  if(q.how!==undefined&&!words(q.how,2000))delete q.how;
+  if(b.kind==='test'){
+    if(typeof b.std!=='string'||!Object.hasOwn(std,b.std))return null;
+    if(q.min===undefined)q.min=10;q.items=[];return q;
+  }
+  delete q.std;
+  if(!lift){
+    if(b.kind==='cond'&&!((b.mode===undefined||['run','bike','hill'].includes(b.mode))&&span(b.work,3600)&&span(b.off,3600)))return null;
+    if(!['warm','cond'].includes(b.kind))return null;
+    if(b.kind==='warm'&&q.min===undefined)q.min=5;
+    q.items=[];if(q.how!==undefined)q.how=soundText(q.how,p);
+    q.drills=(Array.isArray(q.drills)?q.drills:[]).filter(d=>M.some(m=>m.id===d?.track)&&whole(d.level,0,20));
+    return q;
+  }
+  if(!span(q.rest,900))q.rest=60;
+  if(q.ramp!==undefined&&!span(q.ramp,60))delete q.ramp;
+  const all=Array.isArray(b.items)?b.items:[];q.items=all.map(soundItem).filter(Boolean);
+  if(!q.items.length)return null;
+  if(q.items.length<all.length){q.label=X[q.items[0].id].n;q.kind=q.items.length>1?'superset':'straight'}
+  return q;
+}
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function sound(s,p){
+  const old=Array.isArray(s.blocks)?s.blocks:[],blocks=old.map(b=>{
+    const q=soundBlock(b,p);if(!q)return null;
+    for(const k of ['items','drills'])if(q[k]&&!q[k].length&&b[k]===undefined)delete q[k];
+    return same(q,b)?b:q;
+  }).filter(Boolean),t={...s};
+  if(!words(t.name,200))t.name='Session';if(!span(t.min,300))t.min=0;
+  for(const k of ['test','rest'])if(t[k]!==undefined&&t[k]!==true)delete t[k];
+  return Array.isArray(s.blocks)&&blocks.length===old.length&&blocks.every((b,i)=>b===old[i])&&same(t,s)?s:clone({...t,blocks:blocks.map(b=>({...b,items:b.items||[]}))});
+}
+// Nothing is left to train, or it cannot be made safe: a day of rest, never a long cool-down.
+const restDay=(s,how)=>({s:{...clone(s),rest:true,min:1,blocks:[{label:'Rest',kind:'warm',min:1,rounds:1,items:[],drills:[],how}]},changed:true,left:[]});
+const trains=s=>s.blocks.some(b=>b.kind!=='warm');
+function safeSession(s,p,pain=[],known={}){
+  const q=sound(s,p);
+  if(!q.rest&&!trains(q))return restDay(q,'There is nothing to train in this session.');
+  const r=judge(q,p,pain,known);
+  if(r.left?.length)return restDay(q,'This session does not fit your numbers or the safety rules, so rest today. The next week is written afresh.');
+  return q===s?r:{...r,changed:true,left:[]};
+}
 // A stored session, brought inside today's rules: earlier versions, backups and corrected
 // numbers can leave loads or exercises behind that would not be written now.
-function safeSession(s,p,pain=[],known={}){
+function judge(s,p,pain,known){
   if(s.test)return safeTest(s,p,pain,known);
   // Only a test session, with its rest days and its own checks, may ask for a maximum lift.
   const maximum=b=>b.kind==='test'&&std[b.std]?.kind==='load',odd=s.blocks.some(maximum);
-  if(!odd&&!s.blocks.some(b=>tooHard(b,p))&&!validate({sessions:[s]},p,pain).length)return {s,changed:false};
+  if(!odd&&!validate({sessions:[s]},p,pain).length)return {s,changed:false};
   const t=clone(s);
-  for(const b of t.blocks)if(tooHard(b,p))b.how=b.how.replace(CLEANS,LIGHT);
   if(odd){
     t.blocks=t.blocks.filter(b=>!maximum(b));
-    if(!t.blocks.some(b=>b.kind!=='warm')){ // nothing is left to train: a day of rest, not a long cool-down
-      t.rest=true;t.min=1;t.blocks=[{label:'Rest',kind:'warm',min:1,rounds:1,items:[],drills:[],how:'A maximum lift belongs in a test session, so there is nothing to do here.'}];
-      return {s:t,changed:true,left:[]};
-    }
+    if(!trains(t))return restDay(t,'A maximum lift belongs in a test session, so there is nothing to do here.');
   }
   if(pain.length)applyPain(t,pain,p,{});
   for(const b of t.blocks){
@@ -575,6 +636,7 @@ function safeSession(s,p,pain=[],known={}){
     });
   }
   t.blocks=t.blocks.filter(b=>['warm','cond','test'].includes(b.kind)||b.items.length);
+  if(!t.rest&&!trains(t))return restDay(t,'Nothing in this session fits your numbers, so rest today.');
   finalize(t,p);fit(t,pain);
   return {s:t,changed:true,left:validate({sessions:[t]},p,pain)};
 }

@@ -46,7 +46,8 @@ async function checkIn(p,{feel='Challenging',sore='A little',pain,...o}={}){
   await p.click('text=Write next week');
 }
 // What the account holds in the end, however long the sending takes on a busy machine.
-const arrives=(p,f,arg)=>p.waitForFunction(f,arg,{timeout:12000});
+const arrives=(p,f,arg)=>p.waitForFunction(f,arg,{timeout:12000}).catch(async e=>{ // say what the page held instead
+  const now=await p.evaluate(()=>JSON.stringify({toasts:window.toasts,at:location.hash,log:window.mainDocs()['log-001-0'],here:JSON.parse(localStorage['judo:tester']||'{}').docs?.['log-001-0'],copies:(localStorage['judo2:tester:rec']||'').slice(0,600),text:document.querySelector('main').innerText.slice(0,300)}));throw new Error(e.message+' '+now)});
 const opt={concurrency:true,timeout:55000};
 
 test('browser',{concurrency:6,timeout:170000},async t=>{
@@ -609,6 +610,17 @@ T('an answer from Claude is not used when another tab changed the check-in meanw
   const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE},coach:true});await go('profile');if(!await p.isChecked('#p-coach')){await p.click('label:has(#p-coach)');await p.click('#fp .go')}
   await go('check-in');await checkIn(p);await p.waitForSelector('text=Writing your week');await p.evaluate(()=>{const k='judo2:draft:tester:1',d=JSON.parse(localStorage[k]);localStorage[k]=JSON.stringify({...d,note:'my knee since this morning'})});
   await p.evaluate(()=>window.reply({why:['fine']}));await settle(900);A.ok(!(await main())['week-002']);A.match(await p.evaluate(()=>localStorage['judo2:draft:tester:1']),/my knee since this morning/);A.deepEqual(errors,[]);await c.close();
+});
+
+T('a session that cannot be done is a day of rest on every page, and a damaged one breaks none',async()=>{
+  const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE}}),day=(new Date().getDay()+6)%7,days=[day,...[0,1,2,3,4,5,6].filter(d=>d!==day)].slice(0,4);
+  const put=f=>p.evaluate(([f,days])=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));w.days=days;w.sessions[0]=(0,eval)('('+f+')')(w.sessions[0]);m['week-001']=w;window.db.emit()},[f.toString(),days]);
+  for(const f of [s=>({...s,blocks:[{label:'Snatch',kind:'test',rounds:1,items:[],std:'sn',min:10,how:'max'}]}),s=>({...s,blocks:[{label:'S',kind:'straight',rounds:3,rest:60,items:[{id:['powerclean'],reps:2,load:45}]}]})]){
+    await put(f);await p.waitForTimeout(500);await go('plan');A.match(await p.locator('main details summary .sum').first().textContent(),/Rest/);
+    await go('today');A.doesNotMatch(await p.textContent('.hero'),/Snatch|Today, session/);A.match(await p.textContent('#board .b'),/0\/3/);A.doesNotMatch(await p.textContent('main'),/could not be shown/);
+    await go('session-0');A.doesNotMatch(await p.textContent('main'),/could not be shown|45 lb|Snatch/);
+  }
+  A.deepEqual(errors,[]);await c.close();
 });
 
 T('a wrong number in an untouched session writes nothing, and names in a backup are text',async()=>{

@@ -69,7 +69,9 @@ const weeks=()=>all('week').sort((a,b)=>a.n-b.n),W=()=>weeks().pop(),cyc=n=>{con
 const lid=(n,k)=>`log-${pad(n)}-${k}`,ofWeek=(l,w)=>l?.kind==='log'&&(l.born==null||w.born==null||l.born===w.born),L=(w,k)=>{const l=D()[lid(w.n,k)];return ofWeek(l,w)?l:undefined},logsOf=w=>w.sessions.map((_,k)=>L(w,k)),pairs=()=>weeks().map(w=>[w,logsOf(w)]);
 const mob=()=>D().mob?.lv?D().mob:{kind:'mob',lv:{},days:{}};
 const fin=(w,k)=>w.sessions[k].test?E.isDone(w.sessions[k],L(w,k)):!!L(w,k)?.done;
-const doneN=w=>w.sessions.filter((_,k)=>fin(w,k)).length,due=w=>doneN(w)===w.sessions.filter(s=>!s.rest).length||today()>=plus(w.start,6);
+// A day of rest, as planned or because nothing safe is left of the session.
+const resting=(w,k)=>!!w.sessions[k].rest||(w===W()&&!!safe(w,k).s.rest),training=w=>w.sessions.map((_,k)=>k).filter(k=>!resting(w,k));
+const doneN=w=>w.sessions.filter((_,k)=>fin(w,k)).length,due=w=>doneN(w)===training(w).length||today()>=plus(w.start,6);
 const agreed=p=>!!p&&(p.coach===true||(p.coach===undefined&&!p.made));
 // Practice works with a copy of real answers, so the real consent has to hold as well.
 const coachOn=()=>!!sample&&agreed(prof())&&(!sand||agreed(real.docs.profile));
@@ -78,7 +80,7 @@ const testDates=(not)=>weeks().flatMap(w=>w.sessions.map((s,k)=>{const l=L(w,k);
 const safeNow=(w,k)=>E.safeSession(w.sessions[k],P(),w.pain||[],w.sessions[k].test?E.liftWeeks(pairs()):{});
 // For lists: a finished session is history and stays as it was done.
 const safe=(w,k)=>fin(w,k)?{s:w.sessions[k],changed:false}:safeNow(w,k);
-const realDone=w=>w.sessions.filter((s,k)=>!s.rest&&E.isDone(s,L(w,k))).length;
+const realDone=w=>w.sessions.filter((s,k)=>!resting(w,k)&&E.isDone(s,L(w,k))).length;
 const testWait=(w,k)=>w.sessions[k].test?E.testWait(today(),testDates(lid(w.n,k))):null;
 
 /* ---------- units: everything is stored in pounds ---------- */
@@ -346,7 +348,7 @@ function board(){
   if(!w||!cyc(w.cycle)){el.innerHTML='';return}
   const c=cyc(w.cycle),len=E.cycleLen(c)+(c.test?1:0),before=c.blocks.slice(0,w.b).reduce((t,b)=>t+b.len,0),at=Math.min(len,before+w.wk+1),slim=!['today',''].includes(r);
   const ends=[];c.blocks.reduce((t,b)=>(ends.push(t+b.len),t+b.len),0);
-  const n=w.sessions.filter(s=>!s.rest).length;
+  const n=training(w).length;
   el.className=slim?'slim':'slim home';
   el.innerHTML=`<div class="w"><small>Week</small><span class="big">${at}/${len}</span></div><div class="b"><span class="big">${realDone(w)}/${n}</span><small>done</small>${unitBtn()}<a class="set1" href="#profile" aria-label="Settings">${gear}<em>Settings</em></a></div>`
   +`<div class="belt" role="img" aria-label="Week ${at} of ${len} in this cycle">${Array.from({length:len},(_,i)=>`<i class="${i+1<at?'d':i+1===at?'n':i+1>E.cycleLen(c)?'t':''} ${ends.includes(i+1)?'e':''}"></i>`).join('')}</div>`;
@@ -358,13 +360,13 @@ start(){
   <form id="fs"><fieldset class="chips"><legend>Which days will you train? Pick 2 to 4.</legend>${DAY.map((d,i)=>check('d',i,d,[0,1,3,5].includes(i))).join('')}</fieldset><button class="go">Write week 1</button></form>
   <p style="margin-top:18px"><button class="link" data-a="sandOn">Try it in practice mode first</button></p><p class="s">${NOTE}</p>`},
 today(){
-  const w=W(),inWeek=today()>=w.start&&today()<=plus(w.start,6),open=w.sessions.map((s,k)=>k).filter(k=>!w.sessions[k].rest&&!fin(w,k));
+  const w=W(),inWeek=today()>=w.start&&today()<=plus(w.start,6),open=training(w).filter(k=>!fin(w,k));
   let k=inWeek?open.find(k=>w.days[k]===dow()):undefined;const started=open.find(k=>L(w,k));if(started!=null)k=started;
   const rest=k!=null&&testWait(w,k);if(rest)k=undefined; // a max-out waits: today is a mobility day
   const next=[...open].sort((a,b)=>w.days[a]-w.days[b])[0],hold=next!=null?testWait(w,next):null;
   let h=weekStrip(w)+notices(w);
   if(due(w))h+=`<div class="call"><h2 style="margin:0 0 6px">Weekly check-in</h2><p>Two minutes on how last week went, and the next one gets written.</p><button data-go="check-in">Start check-in</button></div>`;
-  const real=w.sessions.map((_,i)=>i).filter(i=>!w.sessions[i].rest),ease=eased(w),why=whyBox(w,ease),above=ease?why:'',below=ease?'':why;
+  const real=training(w),ease=eased(w),why=whyBox(w,ease),above=ease?why:'',below=ease?'':why;
   if(k!=null)h+=trainCard(w,k,real,inWeek)+above+others(w,k)+mobRow()+below+`<details class="full"><summary>Everything in this session</summary>${preview(safe(w,k).s)}</details>`;
   else h+=restCard(w,{open,next,hold,rest,real})+above+others(w)+`<h2>Mobility</h2><div id="flow">${flow()}</div>`+below;
   return h},
@@ -401,7 +403,7 @@ session(k){
   <label class="f">Anything else to plan around?<textarea id="cn" name="note" maxlength="2000" placeholder="Travel, a tournament, a busy week…">${esc(d.note)}</textarea></label>
   <p id="ce" class="err" role="alert"></p><button class="go">Write next week</button><p style="margin-top:10px"><small>${coachOn()?'Claude reads this check-in, your log and your journal, and can make the week easier.':'The built-in rules write the week from this check-in and your log.'}</small></p></form>`},
 plan(){
-  const w=W(),c=cyc(w.cycle),free=clean(w),order=w.sessions.map((s,k)=>k).sort((a,b)=>w.days[a]-w.days[b]),next=order.find(k=>!w.sessions[k].rest&&!fin(w,k));
+  const w=W(),c=cyc(w.cycle),free=clean(w),order=w.sessions.map((s,k)=>k).sort((a,b)=>w.days[a]-w.days[b]),next=order.find(k=>!resting(w,k)&&!fin(w,k));
   return `${notices(w)}${due(w)?'<div class="call row sp"><h2 style="margin:0">Ready for the next week</h2><button data-go="check-in">Start check-in</button></div>':''}<h1 tabindex="-1">${w.test?'Max-out week':'Week '+w.n}</h1>
   <div class="note"><b>${w.source==='coach'?'What Claude eased this week':'Why this week looks like this'}</b><ul>${(w.why||[]).map(t=>`<li>${esc(t)}</li>`).join('')}</ul>${w.rules&&w.undo?.after&&free?'<button class="link" data-a="rules">Use the standard rules instead</button>':''}</div>
   ${order.map(k=>{const s=safe(w,k).s,done=fin(w,k);return `<details><summary><span class="day"><span>${DAY[w.days[k]]}</span><span class="sum">${esc(s.name)}<small>${s.rest?'Rest':s.min+' minutes'}</small></span>${done?'<span class="pill d">Done</span>':L(w,k)?.done?'<span class="pill q">Partly</span>':k===next?'<span class="pill">Next</span>':''}</span></summary>${preview(s)}<div class="row" style="padding:10px 0"><label class="row">Day <select id="day${k}" data-day="${k}">${DAYL.map((d,i)=>`<option value="${i}" ${w.days[k]===i?'selected':''}>${d}</option>`).join('')}</select></label>${s.rest?'':`<button class="go" data-go="session-${k}">Open</button>`}</div></details>`}).join('')}
@@ -509,7 +511,7 @@ const doneSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 // Seven days: what is planned, what is done. A session done on another day shows on the day it was done.
 function weekStrip(w){
   const now=today(),end=plus(w.start,6),plan={},hit={};
-  w.sessions.forEach((s,k)=>{if(s.rest)return;const l=L(w,k);if(E.isDone(s,l))hit[l.date>=w.start&&l.date<=end?l.date:plus(w.start,w.days[k])]=k;else plan[plus(w.start,w.days[k])]=k});
+  w.sessions.forEach((s,k)=>{if(resting(w,k))return;const l=L(w,k);if(E.isDone(s,l))hit[l.date>=w.start&&l.date<=end?l.date:plus(w.start,w.days[k])]=k;else plan[plus(w.start,w.days[k])]=k});
   const cell=(_,i)=>{
     const d=plus(w.start,i),h=hit[d],q=plan[d],k=q??h,shut=q!==undefined&&!fin(w,q)&&testWait(w,q),name=n=>esc(w.sessions[n].name),cls=[h!==undefined&&q===undefined?'on':q!==undefined?'plan':'',d===now?'now':''].filter(Boolean).join(' '),in1=`<small>${DAY[i][0]}</small><b>${local(d).getDate()}</b>${h!==undefined?doneSvg:''}`;
     const what=[h!==undefined?name(h)+', done':'',q!==undefined?name(q)+(shut?', after a rest day':fin(w,q)?', closed with too few sets':', planned'):''].filter(Boolean).join('; ')||'no session';
@@ -520,7 +522,7 @@ function weekStrip(w){
 }
 // Whole weeks with every session done. The running week counts once it is full and never breaks the row.
 function weeksInRow(){
-  const list=weeks(),full=w=>{const n=w.sessions.filter(s=>!s.rest).length;return n>0&&realDone(w)===n};
+  const list=weeks(),full=w=>{const n=training(w).length;return n>0&&realDone(w)===n};
   let n=0;
   for(let i=list.length-1;i>=0;i--){
     if(i<list.length-1&&plus(list[i].start,7)<list[i+1].start)break;
@@ -535,7 +537,7 @@ function setCount(s,l){
   return {did,want};
 }
 function others(w,k){
-  const list=w.sessions.map((s,i)=>i).filter(i=>i!==k&&!w.sessions[i].rest).sort((a,b)=>w.days[a]-w.days[b]);
+  const list=w.sessions.map((s,i)=>i).filter(i=>i!==k&&!resting(w,i)).sort((a,b)=>w.days[a]-w.days[b]);
   if(!list.length)return '';
   return `<h2>${k==null?'This week’s sessions':'Also this week'}</h2><div class="rail" tabindex="0" role="group" aria-label="Sessions of this week">${list.map(i=>{const s=safe(w,i).s,l=L(w,i),hit=E.isDone(w.sessions[i],l),shut=!fin(w,i)&&testWait(w,i),tag=shut?'div':'button';return `<${tag} ${shut?'':`data-go="session-${i}"`}><span class="tile">${MOVES.svg(mainMove(s),'',true)}</span><span><small>${DAYL[w.days[i]]}</small><b>${esc(s.name)}</b><small>${hit?`<i class="ok">${doneSvg}</i>Done`:shut?'After a rest day':fin(w,i)?'Closed, too few sets':l?'In progress':s.min+' min'}</small></span></${tag}>`}).join('')}</div>`;
 }

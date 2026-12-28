@@ -202,6 +202,37 @@ test('a corrected number changes the warm-up too, and a name is text',()=>{
  const p=P(),s=wk().sessions.find(s=>s.blocks[0].how?.includes('tall cleans'));A.ok(s);const un={...p,un:{...p.un,pc:1}},r=E.safeSession(s,un);
  A.equal(r.changed,true);A.ok(!JSON.stringify(r.s).includes('tall cleans'));A.match(r.s.blocks[0].how,/kettlebell deadlifts/);A.equal(E.safeSession(r.s,un).changed,false);
  const own=wk().sessions[0],bad=JSON.parse(JSON.stringify(own)),b=bad.blocks.find(b=>b.items?.length);b.items[0].id=['powerclean'];A.ok(E.validate({sessions:[bad]},un,[]).includes('unknown exercise'));A.ok(!JSON.stringify(E.safeSession(bad,un).s).includes('powerclean'))});
+// Every session the app may ever read, however it was damaged or forged, comes out safe or as a day of rest.
+test('no damaged or forged session gets past the safety rules',()=>{
+ let seed=20261228;const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/2**32},pick=a=>a[Math.floor(rnd()*a.length)],copy=x=>JSON.parse(JSON.stringify(x));
+ const strange=[null,0,-1,1e9,'','powerclean',['powerclean'],['pc'],'pc','sn',{},[],true,'<img src=x>','5 tall cleans with an empty bar','3 snatches','warm','test','straight','rest'],OLY=LIB.OLYMPIC;
+ const full={...P(),un:{}},none={...full,un:{pc:1,sn:1}},people=[full,none,{...none,un:Object.fromEntries(['bs','bn','fs','dl','pc','sn'].map(k=>[k,1]))}];
+ const sessions=[...wk().sessions,...E.testWeek(full)];
+ const spots=o=>{const out=[];const walk=v=>{if(v&&typeof v==='object')for(const k of Object.keys(v)){out.push([v,k]);walk(v[k])}};walk(o.blocks);return out};
+ const damage=s=>{const c=copy(s);for(let n=1+Math.floor(rnd()*4);n--;){const kind=rnd();
+   if(kind<.6){const q=spots(c);if(q.length){const [o,k]=pick(q);if(rnd()<.2)delete o[k];else o[k]=copy(pick(strange))}}
+   else if(kind<.8)c.blocks.splice(Math.floor(rnd()*c.blocks.length),0,copy(pick([{kind:'warm',label:'W',rounds:1,items:[{id:'powerclean',reps:2,load:45}],how:'5 hang cleans'},{kind:'test',label:'T',std:'pc',rounds:1,items:[]},{kind:'test',label:'T',std:['pc'],rounds:1,items:[]},{kind:'straight',label:'S',rounds:3,rest:60,items:[{id:['powersnatch'],reps:2,load:45}]}])));
+   else if(kind<.9)c.blocks.splice(Math.floor(rnd()*c.blocks.length),1);else c.blocks=c.blocks.filter(b=>b?.kind==='warm')}return c};
+ let rests=0;const N=6000;
+ for(let i=0;i<N;i++){const p=pick(people),pain=pick([[],[],['legs'],['back','grip']]),raw=damage(pick(sessions)),before=JSON.stringify(raw);let r;
+  try{r=E.safeSession(raw,p,pain)}catch(e){A.fail(`${e.message} for ${before.slice(0,600)}`)}
+  const out=JSON.stringify(r.s),say=before.slice(0,900)+' => '+out.slice(0,500);
+  A.equal(JSON.stringify(raw),before,'the stored session itself is not touched');A.ok(r.s.blocks.length,say);if(r.s.rest)rests++;
+  A.deepEqual(E.validate({sessions:[r.s]},p,pain),[],say);
+  for(const b of r.s.blocks){A.equal(typeof b.kind,'string');for(const q of b.items||[]){A.equal(typeof q.id,'string',say);A.ok(!(p.un.pc&&OLY.includes(q.id)),say)}if(b.kind==='test'){A.equal(typeof b.std,'string');A.ok(!(p.un.pc&&['pc','sn'].includes(b.std)),say)}}
+  if(p.un.pc)A.doesNotMatch(r.s.blocks.filter(b=>b.kind==='warm').map(b=>b.how).join(' '),/tall clean|cleans|snatch/i,say);
+  const again=E.safeSession(r.s,p,pain);A.equal(JSON.stringify(again.s),out,'a second look changes nothing: '+say);
+ }
+ A.ok(rests>10&&rests<N*.6,rests+' days of rest')});
+test('ordinary sessions of version 1 keep all they hold',()=>{
+ const V=require('node:vm'),fs=require('node:fs'),box=V.createContext({});for(const f of['library.js','engine.js'])V.runInContext(fs.readFileSync(__dirname+'/v1/'+f,'utf8'),box);
+ const raw={...P(),est:{}};raw.v0={...raw.v};const p=E.view(raw);let n=0,conds=0;
+ for(const type of['build','peak','engine'])for(const ph of[0,2,5]){const w=JSON.parse(V.runInContext(`JSON.stringify(ENG.makeWeek(${JSON.stringify({p:raw,cycle:cyc({blocks:[{type,len:6}]}),n:1,b:0,wk:0,ph,count:4})}))`,box));
+  for(const s of w.sessions){const was=E.validate({sessions:[s]},p),r=E.safeSession(s,p);n++;if(!was.length)A.equal(r.changed,false,s.name);const c=x=>x.blocks.filter(b=>b.kind==='cond').length;conds+=c(s);A.equal(c(r.s),c(s),s.name);A.equal(r.s.rest,s.rest)}}
+ A.ok(n>30&&conds>5)});
+test('sessions the app writes itself pass untouched, and an impossible number is no tested number',()=>{
+ for(const pain of [[],['legs'],['grip']])for(const un of [{},{pc:1,sn:1}]){const p={...P(),un:{...P().un,...un}},cy=E.writeCycle({p,past:[],n:1,len:6});for(let b=0;b<cy.blocks.length;b++)for(let k=0;k<6;k++)for(const s of E.makeWeek({p,cycle:cy,n:1,b,wk:k,ph:k,pain,lv:{},count:4}).sessions)A.equal(E.safeSession(s,p,pain).changed,false,s.name)}
+ const p=P(),raw={bw:p.bw,v:{...p.v,pc:0,sn:5},v0:{...p.v,pc:0,sn:5},est:{}},v=E.view(raw);A.ok(v.un.pc&&v.un.sn);A.ok(v.v.pc>0);A.equal(E.mayTest('pc',v,{pc:9}),false)});
 test('a maximum lift is offered in a test session only',()=>{
  const p=P(),s=wk().sessions[0],own=E.safeSession(s,p).s,odd={...own,blocks:[own.blocks[0],{label:'Snatch',kind:'test',rounds:1,items:[],std:'sn',min:10,how:''},...own.blocks.slice(1)]};
  const r=E.safeSession(odd,p);A.equal(r.changed,true);A.ok(!r.s.blocks.some(b=>b.std==='sn'));A.ok(r.s.blocks.length);
