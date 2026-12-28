@@ -30,7 +30,8 @@ const real=STORE.createStore({ls,device,onChange:()=>{if(!sand)refreshView()},on
 const memory=()=>{const m={};return {getItem:k=>k in m?m[k]:null,setItem(k,v){m[k]=String(v)},removeItem(k){delete m[k]}}};
 const st=()=>sand||real,D=()=>st().docs;
 const save=(id,d)=>st().save(id,d);
-let cloud=null;
+let cloud=null,unkept=null;
+const localLog=()=>unkept?.docs||real.peek('local');
 async function connect(){
   const use=n=>Promise.resolve(self.claude?.use(n)).catch(()=>null);
   void use('sample').then(v=>{sample=v});
@@ -41,6 +42,8 @@ async function connect(){
   if(!db||!uid){if(phase!=='local')goLocal();return}
   const was=phase;
   flushTyping();
+  // What did not fit on the device lives only here: it must not go with the change to the account.
+  if(real.id==='local'&&!real.localOk&&real.docs.profile)unkept=cp({docs:real.docs,copies:real.recovered});
   cloud=uid;phase='account';
   real.identity(uid);
   real.connect(db.collection('data/users/'+uid),db.collection('data/users/'+uid+'/lists/rev'));
@@ -265,7 +268,13 @@ function undoWeek(){
 const clean=w=>!logsOf(w).some(Boolean);
 // Store the up-to-date session. Logged sets whose exercise or prescription changed are set aside.
 // The log from before signing in is let go only when its recovered copies have come along.
-function leaveLocal(){if(real.bringCopies('local')&&real.localOk)real.clearLocal('local');else toast('There is no room for everything on this device, so the earlier log stays where it is.')}
+// Answers of an open check-in go to the account with the log, or stay readable as a copy.
+function leaveLocal(docs,mine){
+  const keys=Object.keys(docs).filter(i=>/^week-\d+$/.test(i)).map(i=>+i.slice(5)),from=n=>`judo2:draft:local:${n}`;
+  for(const n of keys){const v=lget(from(n));if(!v)continue;const to=`judo2:draft:${cloud}:${n}`;if(mine&&!lget(to))lset(to,v);else real.note({of:'check-in',raw:true,why:`Check-in answers for the week after week ${n}, not sent`,data:v})}
+  if(real.bringCopies('local',unkept?.copies)&&real.localOk){real.clearLocal('local');for(const n of keys)lset(from(n),null);unkept=null}
+  else toast('There is no room for everything on this device, so the earlier log stays where it is.');
+}
 function makeSafe(k){
   const w=cp(W()),n=safeNow(w,k);if(!n.changed)return;
   const old=w.sessions[k];w.sessions[k]=n.s;
@@ -275,7 +284,7 @@ function makeSafe(k){
     for(const key of Object.keys(l.sets)){
       const [bi,ii]=key.split('.').map(Number),b=n.s.blocks[bi],same=b?.items?.[ii]&&old.blocks[bi]?.label===b.label&&E.rxSame(l.rx?.[key],E.rxOf(b,ii));
       if(same)continue;
-      if(l.sets[key].some(q=>q?.d||q?.w||q?.r))(l.replaced=l.replaced||[]).push({key,rx:l.rx?.[key]||null,sets:l.sets[key],at:Date.now()});
+      if(l.sets[key].some(held))(l.replaced=l.replaced||[]).push({key,rx:l.rx?.[key]||null,sets:l.sets[key],at:Date.now()});
       delete l.sets[key];if(l.rx)delete l.rx[key];
     }
   });
@@ -287,6 +296,22 @@ function draft(v,store=st(),n=W()?.n){ // one draft per account and week; practi
   const k=`judo2:draft:${store.id}:${n}`;
   if(v===undefined)return lget(k);
   lset(k,v);return null;
+}
+
+// What the check-in on this page was drawn from. Each answer is written alone, so that another tab's
+// answers stay; if there are any, the page is drawn again before it can be sent.
+let formWas=null,draftWas='null';
+const draftNow=()=>JSON.stringify(draft()??null);
+function formDrawn(){formWas=$('#fc')?survey(true):null;draftWas=draftNow()}
+function keepAnswers(){
+  const mine=survey(true),was=formWas||mine,now=draft()||{},alone=draftNow()===draftWas,all=alone?mine:{...now};
+  if(!alone){
+    for(const k in mine)if(canon(mine[k]??null)!==canon(was[k]??null)){
+      if(k==='note'&&now.note&&now.note!==was.note&&now.note!==mine.note)st().note({of:'check-in',raw:true,why:'Note written in another tab while you were writing here',data:{note:now.note}});
+      all[k]=mine[k];
+    }
+  }
+  const current=printOf()===lastPrint;draft(all);formWas=mine;if(alone){draftWas=draftNow();if(current)lastPrint=printOf()}
 }
 
 /* ---------- small pieces ---------- */
@@ -303,7 +328,9 @@ const isFocus=b=>/, this cycle’s focus$/.test(b.label),title=b=>esc(b.label.re
 const preview=s=>`<ul class="plan">${s.blocks.map(b=>`<li><div><b>${title(b)}</b><br><small>${b.items?.length?b.items.map(i=>itemTxt(b,i)).join('<br>'):esc(b.how||'')}</small></div><small>${s.rest?'':Math.round(E.blockMin(b))+' min'}</small></li>`).join('')}</ul>`;
 const drill=(t,l)=>{const m=M.find(q=>q.id===t);return m.lv[Math.min(l,m.lv.length-1)]};
 const NOTE='These plans are written by rules and, if you allow it, eased by Claude. No qualified coach has reviewed them, and they are not medical advice. Stop if something hurts sharply.';
-const setTxt=(q,x)=>(q.w?show(q.w)+' × ':'')+(q.r||'?')+(x?.t==='sec'?' s':'');
+// Something was written for this set, ticked or not; zero is a number too.
+const filled=v=>v!=null&&v!=='',held=q=>!!q&&(!!q.d||filled(q.w)||filled(q.r));
+const setTxt=(q,x)=>(q.w?show(q.w)+' × ':'')+(filled(q.r)?q.r:'?')+(x?.t==='sec'?' s':'');
 
 /* ---------- views ---------- */
 function board(){
@@ -402,10 +429,10 @@ profile(){
   <label class="f">Bodyweight, kg<input id="p-bw" inputmode="decimal" autocomplete="off" value="${p.bw?trim(p.bw/KG):''}"></label>${S.map(s=>`<label class="f"><span>${s.n}${s.kind==='load'?', 1RM in <span class="un">'+(have?U():'kg')+'</span>':', '+HINT(s).toLowerCase()}</span><input id="p-${s.id}" ${s.kind==='load'?'data-load':''} autocomplete="off" inputmode="${s.kind==='sec'?'text':'decimal'}" placeholder="Not tested" value="${edit(s)}"></label>`).join('')}
   <label class="c full"><input type="checkbox" id="p-coach" ${p.coach===true||(have&&p.coach===undefined&&!p.made)?'checked':''}><span>Let Claude read my check-ins, log and journal, including what I write about pain or health, to ease the plan. Without this the built-in rules do everything.</span></label><div class="full"><p id="pe" class="err" role="alert"></p><button class="go">Save</button></div></form><p class="s" style="margin-top:16px">${NOTE}</p>
   ${have&&!sand?`<h2>Backup</h2><p>${phase==='account'?'Your log is in your private account. A backup is a second copy you keep yourself.':'Your log is only on this device. Clearing the browser deletes it, so keep a backup.'}</p><div class="row"><button data-a="backup">${dl?'Download backup':'Copy backup'}</button><button data-a="pasteOpen">Restore a backup</button></div>
-  ${rec.length?`<h2>Recovered copies</h2><p>Versions that lost out when two devices changed the same thing, and copies made before a restore.</p>${[...rec].reverse().map(r=>`<details><summary><span>${esc(whatIs(r))} <small>${new Date(r.at).toLocaleString()}</small></span></summary><p class="s">${esc(r.why)}</p>${r.of==='*'?`<p>${Object.keys(r.data).length} records</p>`:`<pre>${esc(JSON.stringify(r.data,null,1).slice(0,6000))}</pre>`}<div class="row"><button data-a="putBack" data-key="${r.key}">Put back</button><button data-a="dropCopy" data-key="${r.key}">Delete copy</button></div></details>`).join('')}`:''}
+  ${rec.length?`<h2>Recovered copies</h2><p>Versions that lost out when two devices changed the same thing, and copies made before a restore.</p>${[...rec].reverse().map(r=>`<details><summary><span>${esc(whatIs(r))} <small>${new Date(r.at).toLocaleString()}</small></span></summary><p class="s">${esc(r.why)}</p>${r.of==='*'?`<p>${Object.keys(r.data).length} records</p>`:`<pre>${esc(JSON.stringify(r.data??null,null,1).slice(0,6000))}</pre>`}<div class="row">${r.raw?'':`<button data-a="putBack" data-key="${r.key}">Put back</button>`}<button data-a="dropCopy" data-key="${r.key}">Delete copy</button></div></details>`).join('')}`:''}
   <h2>Practice mode</h2><p>A throwaway copy with your numbers. Fill whole weeks with one tap and see how the plan reacts. Your real log is not touched.</p><button data-a="sandOn">Open practice mode</button>`:''}`}
 };
-const whatIs=r=>{if(r.of==='*')return 'Whole log';const d=r.data||{};return d.kind==='log'?`Session, week ${d.n}`:d.kind==='week'?`Plan of week ${d.n}`:d.kind==='cycle'?`Cycle ${d.n}`:r.of==='mob'?'Mobility log':r.of==='profile'?'Your numbers':'Result'};
+const whatIs=r=>{if(r.of==='*')return 'Whole log';if(r.of==='check-in')return 'Check-in answers';const d=r.data||{};return d.kind==='log'?`Session, week ${d.n}`:d.kind==='week'?`Plan of week ${d.n}`:d.kind==='cycle'?`Cycle ${d.n}`:r.of==='mob'?'Mobility log':r.of==='profile'?'Your numbers':'Result'};
 // Things that need a decision after an earlier version or another device was used.
 // Version 1 starts a new cycle after any max-out week, also when tests were still open.
 function lostTests(w){
@@ -518,7 +545,7 @@ function mobRow(){
 }
 function notices(w){
   let h='';
-  if(!sand&&cloud&&!laterAdopt){const here=real.peek('local');if(here?.profile&&real.status==='ok')h+=`<div class="note"><b>There is a log on this device from before you signed in.</b><div class="row" style="margin-top:8px"><button data-a="keepLocal">Keep it as a separate copy</button><button data-a="notNow">Not now</button></div></div>`}
+  if(!sand&&cloud&&!laterAdopt){const here=localLog();if(here?.profile&&real.status==='ok')h+=`<div class="note"><b>There is a log on this device from before you signed in.</b><div class="row" style="margin-top:8px"><button data-a="keepLocal">Keep it as a separate copy</button><button data-a="notNow">Not now</button></div></div>`}
   if(!sand&&real.halted)h+='<div class="note"><b>A restore has not finished.</b><p>There was no room on this device. Free some space and reload. Nothing can be changed until then.</p><button data-a="reload">Reload</button></div>';
   const x=lostTests(w);
   if(x)h+=`<div class="note"><b>${x.left.length} test ${x.left.length===1?'session is':'sessions are'} still open from week ${x.n}.</b><p>Your present cycle goes on where it is afterwards.</p><div class="row" style="margin-top:8px"><button data-a="testsNext" data-n="${x.n}">Do them after this week</button><button data-a="testsSkip" data-n="${x.n}">Skip them</button></div></div>`;
@@ -570,13 +597,13 @@ function doneSets(q){
 // Logged sessions whose plan is gone, for example undone on another device meanwhile.
 const orphans=()=>Object.entries(D()).filter(([id,l])=>{if(l?.kind!=='log'||!hasWork(l))return false;const w=D()['week-'+pad(l.n)];return !(id===lid(l.n,l.k)&&w?.kind==='week'&&w.sessions[l.k]&&ofWeek(l,w))}).map(([,l])=>l);
 function looseLines(l){
-  const some=z=>!!(z?.d||z?.w||z?.r),show1=(z,x)=>esc(setTxt(z,x))+(z.d?'':' (not ticked)');
+  const some=held,show1=(z,x)=>esc(setTxt(z,x))+(z.d?'':' (not ticked)');
   const one=(rx,sets)=>(rx?esc(X[rx.id].n):'Exercise not known')+': '+sets.filter(some).map(z=>show1(z,rx&&X[rx.id])).join(', ');
   return [...Object.keys(l.sets||{}).filter(k=>l.sets[k].some(some)).map(k=>one(l.rx?.[k],l.sets[k])),...(l.replaced||[]).filter(q=>q.sets?.some(some)).map(q=>one(q.rx,q.sets)),...Object.keys(l.tests||{}).map(i=>`${esc(std[i].n)}: ${esc(fmt(i,l.tests[i]))}`),...(Object.keys(l.warm||{}).length?['Warm-up done']:[]),...Object.values(l.cond||{}).filter(q=>q.t||q.d).map(q=>`Conditioning: ${esc(q.t||'done')}`),...(l.journal?.rpe||l.journal?.mood?[`Felt ${esc(l.journal.mood||'')} ${l.journal.rpe?'effort '+esc(l.journal.rpe):''}`]:[])].join('<br>');
 }
 function lines(q){
   const a=doneSets(q).map(z=>`${esc(X[z.id].n)}: ${z.sets.map(y=>esc(setTxt(y,X[z.id]))).join(', ')}${z.sure?'':' (not confirmed)'}`);
-  for(const r of q.l.replaced||[]){const z=(r.sets||[]).filter(y=>y&&(y.d||y.w||y.r));if(z.length)a.push(`${r.rx?esc(X[r.rx.id].n):'Exercise not known'}, set aside: ${z.map(y=>esc(setTxt(y,r.rx&&X[r.rx.id]))).join(', ')}`)}
+  for(const r of q.l.replaced||[]){const z=(r.sets||[]).filter(held);if(z.length)a.push(`${r.rx?esc(X[r.rx.id].n):'Exercise not known'}, set aside: ${z.map(y=>esc(setTxt(y,r.rx&&X[r.rx.id]))).join(', ')}`)}
   q.s.blocks.forEach((b,bi)=>{if(b.std&&q.l.tests?.[b.std]!=null)a.push(`${esc(std[b.std].n)}: ${esc(fmt(b.std,q.l.tests[b.std]))}`);if(b.kind==='cond'&&q.l.cond?.[bi])a.push(`${title(b)}: ${esc(q.l.cond[bi].t||(q.l.cond[bi].d?'done':''))}`)});
   return a.join('<br>');
 }
@@ -623,7 +650,7 @@ function block(w,k,bi){
   const swapped=(l.replaced||[]).some(r=>r.bi===bi&&r.block);
   const un=doneSets({s:{blocks:s.blocks.map((x,i)=>i===bi?x:{...x,items:[]})},l}).filter(z=>!z.sure);
   const row=(j,ii)=>{
-    const it=b.items[ii],x=X[it.id],q=setOf(l,bi,ii,j),key=bi+'.'+ii,a=`data-s="${key}" data-j="${j}"`,wt=x.t==='load',u=unitOf(x),w0=q.w??(wt?+toLb(+target(it.load)):undefined),r0=q.r??(it.sec||it.reps),name=`${esc(x.n)}, round ${j+1}`;
+    const it=b.items[ii],x=X[it.id],q=setOf(l,bi,ii,j),key=bi+'.'+ii,a=`data-s="${key}" data-j="${j}"`,wt=x.t==='load',u=unitOf(x),plan0=wt?+toLb(+target(it.load)):undefined,w0=filled(q.w)?q.w:plan0,r0=filled(q.r)?q.r:it.sec||it.reps,name=`${esc(x.n)}, round ${j+1}`;
     const tick=`<button class="tick" aria-label="${name} done" aria-pressed="${!!q.d}" data-a="set" ${a}>${tickSvg}</button>`;
     if(ui.edit[key+'-'+j]){seen[`${key}-${j}-w`]=q.w;seen[`${key}-${j}-r`]=q.r}
     if(ui.edit[key+'-'+j])return `<div class="set ed"><span>${tag(ii)}</span><div>${wt?`<label>${U()}<input inputmode="decimal" autocomplete="off" id="s-${bi}-${ii}-${j}-w" data-p="w" ${a} value="${esc(w0===''?'':show(w0))}" aria-label="${name}, weight in ${U()}"></label>`:''}<label>${u}<input inputmode="decimal" autocomplete="off" id="s-${bi}-${ii}-${j}-r" data-p="r" ${a} value="${esc(r0)}" aria-label="${name}, ${u}"></label></div>${tick}</div>`;
@@ -661,7 +688,7 @@ function nextStep(w,k){
 const left=(l,b,bi,j)=>b.items.map((_,ii)=>ii).filter(ii=>leftover(l,b,bi,ii)||!setOf(l,bi,ii,j).d);
 function roundText(l,b,bi,j){
   return left(l,b,bi,j).map(ii=>{
-    const it=b.items[ii],q=leftover(l,b,bi,ii)?{}:setOf(l,bi,ii,j),typed=v=>v!=null&&v!=='',r=typed(q.r)?q.r:it.sec||it.reps,x=X[it.id],plan=x.t==='load'?toLb(+target(it.load)):0,load=typed(q.w)?q.w:plan,u=unitOf(x);
+    const it=b.items[ii],q=leftover(l,b,bi,ii)?{}:setOf(l,bi,ii,j),r=filled(q.r)?q.r:it.sec||it.reps,x=X[it.id],plan=x.t==='load'?toLb(+target(it.load)):0,load=filled(q.w)?q.w:plan,u=unitOf(x);
     return (load?show(load)+' '+U()+' × ':'')+r+(load&&u==='reps'?'':' '+u);
   }).join(' + ');
 }
@@ -705,7 +732,7 @@ let shownRoute='',lastPrint='',page='';
 let lastData='';
 const dataPrint=()=>canon([mode,D()]),isStale=()=>dataPrint()!==lastData;
 const pageNow=()=>canon([mode,W()?.n,W()?.born]),samePage=()=>page===pageNow();
-const printOf=()=>canon([D(),st().status,phase,real.recovered.length,real.localOk,real.halted]);
+const printOf=()=>canon([D(),route()==='check-in'?draft()??null:null,st().status,phase,real.recovered.length,real.localOk,real.halted]);
 // The page on screen may no longer be used as it is: another week, or a safety correction arrived.
 let lastPlan='';
 const planPrint=()=>/^session-\d$/.test(route())?canon(W()?.sessions[curK()]):'';
@@ -746,7 +773,13 @@ function beat(id){
   if(marks.length)MOVES.listen(g,u=>{let from=0;list.forEach((q,i)=>{const done=Math.min(1,Math.max(0,(u-from)/q.part));marks[i].style.setProperty('--done',done.toFixed(3));marks[i].classList.toggle('on',u>=from&&u<from+q.part);from+=q.part})});
 }
 calm.addEventListener?.('change',()=>figures(document));
+// Version 1 writes into a session that was deleted without taking its mark away: it is work again.
+function revive(){
+  if(!real.ready||real.halted||sand)return;
+  for(const id in real.docs){const l=real.docs[id],m=/^log-(\d+)-(\d)$/.exec(id);if(m&&l?.kind==='gone'&&hasWork(l))real.save(id,{...l,kind:'log',n:+m[1],k:+m[2],sets:l.sets||{}})}
+}
 function draw(keep){
+  selfEdit=true;try{revive()}finally{selfEdit=false}
   pageKg=prof()?.unit==='kg';
   if(shownRoute===route()&&lastPlan!==planPrint())swapDraft(); // another exercise now: no editor stays open
   page=pageNow();lastData=dataPrint();lastPlan=planPrint();
@@ -769,12 +802,12 @@ function draw(keep){
   board();
   view.innerHTML=(real.status==='fail'&&!sand&&!lostSight?'<p class="note">Your account is not reachable right now. Entries stay on this device and sync when it returns.</p>':'')+h;
   $('#tabs').innerHTML=TABS.map(([k,n])=>`<a href="#${k}" class="${k===r||(k==='today'&&lift)||(k==='plan'&&r==='check-in')?'on':''}" ${k===r?'aria-current="page"':''}>${icon(ICON[k])}<span>${n}</span></a>`).join('');$('#tabs').hidden=!prof();
-  cockpit();onScreen?.disconnect();figures(view);if($('#hx'))drawHist();
+  formDrawn();cockpit();onScreen?.disconnect();figures(view);if($('#hx'))drawHist();
   if(shownRoute!==r){ui.last=null;ui.skip={};nowBar();if(shownRoute&&!keep){scrollTo(0,0);view.querySelector('h1')?.focus({preventScroll:true})}shownRoute=r}
   lastPrint=printOf();
 }
 function adoptCard(){
-  if(sand||!cloud||real.status!=='ok'||!real.peek('local')?.profile)return '';
+  if(sand||!cloud||real.status!=='ok'||!localLog()?.profile)return '';
   return '<div class="note"><b>There is a log on this device from before you signed in.</b><p>Your account is empty. Is this log yours?</p><button class="go" data-a="adopt">Add it to my account</button></div>';
 }
 let tt;const toast=t=>{$('#toast').textContent=t;clearTimeout(tt);tt=setTimeout(()=>{$('#toast').textContent=''},5500)};
@@ -823,7 +856,7 @@ function lastOne(w,k,bi,j,todo){
 function putSet(l,b,bi,ii,j,change){
   const key=bi+'.'+ii;
   if(leftover(l,b,bi,ii)){
-    if(l.sets[key].some(q=>q?.w||q?.r))(l.replaced=l.replaced||[]).push({key,rx:l.rx?.[key]||null,sets:l.sets[key],at:Date.now()});
+    if(l.sets[key].some(held))(l.replaced=l.replaced||[]).push({key,rx:l.rx?.[key]||null,sets:l.sets[key],at:Date.now()});
     delete l.sets[key];if(l.rx)delete l.rx[key];
   }
   const a=l.sets[key]=l.sets[key]||[];
@@ -858,6 +891,20 @@ function keepSet(k,w,bi,ii,j,p,v){
   st().refresh();
   const l=L(w,k),cur=l&&setOf(l,bi,ii,j)[p];
   if(cur!==undefined&&cur!==''&&cur!==v&&cur!==seen[`${bi}.${ii}-${j}-${p}`])st().note({of:lid(w.n,k),why:'Set corrected on another device while you were changing it here',data:cp(l)});
+}
+// Something typed into a page that was already behind: it belongs to the week and the exercise the
+// page still showed. Words and minutes go there if that week lives; numbers are kept as a copy.
+function keepLate(t){
+  const d=t.dataset,k=curK(),[,n,born]=JSON.parse(page),w=samePage()?W():{n,born:born??undefined},v=t.value;
+  if(t.id==='jt'){typed=()=>writeText(k,w,'jt',v);return}
+  if(t.id==='mins'){const m=minutes(t);if(m!==null)typed=()=>writeMins(k,w,m);return}
+  if(!v.trim())return;
+  let old=null;try{old=JSON.parse(lastPlan)}catch{}
+  if(d.c){const same=samePage()&&W().sessions[k]?.blocks[d.c]?.kind==='cond';if(same)typed=()=>writeText(k,w,d.c,v);else st().note({of:lid(n,k),part:true,why:'Typed here just as this session was changed on another device',data:{kind:'log',n,k,...(born?{born}:{}),sets:{},cond:{[d.c]:{t:v}}}});return}
+  if(!d.p)return;
+  const [bi,ii]=d.s.split('.').map(Number),x=E.parseNum(v),b=old?.blocks?.[bi];
+  if(Number.isNaN(x)||x<0||x>(d.p==='w'?(kg()?550:1200):3600)||!b?.items?.[ii])return;
+  setApart(w,k,d.s,+d.j,E.rxOf(b,ii),{[d.p]:d.p==='w'?toLb(x):x});
 }
 // The same weight in the other unit. Anything that is not a load, or not a number, stays as typed.
 function inUnit(el,f){const n=E.parseNum(el.value);return 'load' in el.dataset&&!Number.isNaN(n)?trim(n*f):el.value}
@@ -948,7 +995,7 @@ const A={
     quietly(()=>edit(k,l=>{
       const at=l.replaced.map(r=>r.bi===bi&&!!r.block).lastIndexOf(true),r=l.replaced[at],now=l.sets[r.key];
       l.replaced.splice(at,1);
-      if(now?.some(q=>q?.d||q?.w||q?.r))l.replaced.push({key:r.key,rx:l.rx?.[r.key]||null,sets:now,at:Date.now()}); // also numbers without a tick
+      if(now?.some(held))l.replaced.push({key:r.key,rx:l.rx?.[r.key]||null,sets:now,at:Date.now()}); // also numbers without a tick
       w.sessions[k].blocks[bi]=r.block;
       delete l.sets[r.key];if(l.rx)delete l.rx[r.key];
       if(r.sets.length){l.sets[r.key]=r.sets;if(r.rx)(l.rx=l.rx||{})[r.key]=r.rx}
@@ -958,8 +1005,8 @@ const A={
   },
   confirm(b){const {n,k,s}=b.dataset,w=weeks().find(x=>x.n===+n),[bi,ii]=s.split('.').map(Number);edit(+k,l=>{
     // Only the ticked sets were shown and confirmed. Numbers without a tick are set aside.
-    const open=l.sets[s].map(q=>q&&!q.d&&(q.w||q.r)?q:{});
-    if(open.some(q=>q.w||q.r))(l.replaced=l.replaced||[]).push({key:s,rx:l.rx?.[s]||null,sets:open,at:Date.now()});
+    const open=l.sets[s].map(q=>held(q)&&!q.d?q:{});
+    if(open.some(held))(l.replaced=l.replaced||[]).push({key:s,rx:l.rx?.[s]||null,sets:open,at:Date.now()});
     l.sets[s]=l.sets[s].map(q=>q?.d?q:{});
     (l.rx=l.rx||{})[s]=E.rxOf(w.sessions[k].blocks[bi],ii);
   },w);render(true)},
@@ -1003,8 +1050,8 @@ const A={
   t30(){end=Math.max(end,Date.now())+30000;$('#timer').classList.remove('up');tick()},tx:stopT,tback(){go('session-'+lastK)},
   reload(){location.reload()},
   noAccount(){goLocal()},
-  adopt(){const d=real.peek('local');for(const i in d)if(d[i]?.kind!=='gone')real.save(i,d[i]);leaveLocal();render()},
-  keepLocal(){real.note({of:'*',why:'Log kept on this device before you signed in',data:real.peek('local')});leaveLocal();render(true)},
+  adopt(){const d=localLog();for(const i in d)if(d[i]?.kind!=='gone')real.save(i,d[i]);leaveLocal(d,true);render()},
+  keepLocal(){const d=localLog();real.note({of:'*',why:'Log kept on this device before you signed in',data:d});leaveLocal(d);render(true)},
   notNow(){laterAdopt=true;render(true)},
   async backup(){
     flushTyping();const x=await real.exportAll(),t=JSON.stringify(x),name=`judo-log-backup-${today()}.json`;
@@ -1018,12 +1065,12 @@ const A={
   async checkRestore(){
     const f=$('#rf').files[0],r=BACKUP.checkBackup(f?await f.text():$('#rt').value);
     if(r.error){$('#rerr').textContent=`This backup cannot be used: ${r.error}. Nothing was changed.`;return}
-    const n=k=>Object.values(r.docs).filter(d=>d.kind===k).length;pendingRestore={docs:r.docs,store:real,gen:real.gen};
+    const n=k=>Object.values(r.docs).filter(d=>d.kind===k).length;pendingRestore={docs:r.docs,copies:r.copies,store:real,gen:real.gen};
     dialog('Replace your log?',`<p>The backup has ${n('week')} weeks, ${n('log')} sessions and ${n('std')} results. It replaces what is here now. A copy of the present log stays under Recovered copies.</p><div class="row"><button class="go" data-a="doRestore">Replace my log</button><button data-a="close">Cancel</button></div>`);
   },
   async doRestore(b){b.disabled=true;await restoreNow(pendingRestore)},
   async putBack(b){
-    const r=real.recovered.find(q=>q.key===b.dataset.key);if(!r)return;
+    const r=real.recovered.find(q=>q.key===b.dataset.key);if(!r||r.raw)return;
     if(r.of==='*'){await restoreNow({docs:r.data,gen:real.gen});return}
     real.refresh();const now0=real.docs[r.of];
     // A part joins the present session only when their marks prove that both are of one week. Anything
@@ -1031,7 +1078,7 @@ const A={
     if(r.part&&!sameWeek(r.data,now0)){real.save(asidePlace(r.data),{date:iso(new Date(r.at)),...r.data});real.forget(r.key);toast('Put back under History, Sessions without a plan.');render(true);return}
     const has=now0?.own;if(r.part&&r.data.own&&has&&has!==r.data.own)real.note({of:r.of,why:'What was here before you put a copy back',data:real.docs[r.of]});
     if(r.part)real.update(r.of,x=>{const l=x?.kind==='log'?x:{kind:'log',n:r.data.n,k:r.data.k,...(r.data.born?{born:r.data.born}:{}),sets:{}},t=r.data.journal?.text;if(t)l.journal={...l.journal,text:[l.journal?.text,t].filter(Boolean).join('\n')};for(const c in r.data.cond||{}){l.cond=l.cond||{};l.cond[c]={...l.cond[c],t:[l.cond[c]?.t,r.data.cond[c].t].filter(Boolean).join('; ')}}if(r.data.own)l.own=r.data.own;for(const key in r.data.sets)(l.replaced=l.replaced||[]).push({key,rx:r.data.rx?.[key]||null,sets:r.data.sets[key],at:Date.now()});return l});
-    else{real.note({of:r.of,why:'What was here before you put a copy back',data:real.docs[r.of]});real.save(r.of,r.data)}real.forget(r.key);toast('Put back.');render(true);
+    else{if(now0)real.note({of:r.of,why:'What was here before you put a copy back',data:now0});real.save(r.of,r.data)}real.forget(r.key);toast('Put back.');render(true);
   },
   dropCopy(b){const k=b.dataset.key;dialog('Delete this copy?',`<p>It cannot be brought back.</p><div class="row"><button class="go" data-a="dropSure" data-key="${esc(k)}">Delete copy</button><button data-a="close">Keep it</button></div>`)},
   dropSure(b){real.forget(b.dataset.key);$('#dlg').close();render(true)},
@@ -1052,7 +1099,7 @@ let pendingRestore=null;
 async function restoreNow(r){
   if(!r||r.gen!==real.gen){toast('Something changed in the meantime. Try again.');$('#dlg').close();return}
   const say={incomplete:'Your account could not be read completely, so nothing was replaced. Try again with a better connection.',full:'There is no room for a safety copy, so nothing was replaced.',moved:'The account changed, so nothing was replaced.'};
-  try{await real.restore(r.docs);toast('Restored. The earlier log is under Recovered copies.')}catch(e){toast(say[e?.code]||'Nothing was replaced. Try again.')}
+  try{await real.restore(r.docs,r.copies);toast('Restored. The earlier log is under Recovered copies.')}catch(e){toast(say[e?.code]||'Nothing was replaced. Try again.')}
   pendingRestore=null;$('#dlg').close();swapDraft();go('today');render();
 }
 function dialog(t,html){const d=$('#dlg');d.innerHTML=`<h2 id="dlgt" style="margin:0 0 8px">${esc(t)}</h2>${html}`;figures(d);if(!d.open)d.showModal()}
@@ -1102,13 +1149,12 @@ document.addEventListener('click',e=>{
 document.addEventListener('input',e=>{
   const t=e.target,d=t.dataset;st().refresh();
   if((d.p||d.c||t.id==='jt'||t.id==='mins'||t.name==='mood'||t.name==='rpe')&&outdated()){
-    if(t.id==='jt'&&samePage()){const v=t.value;typed=()=>writeText(curK(),W(),'jt',v)}
-    if(t.id==='mins'&&samePage()){const n=minutes(t);if(n!==null)typed=()=>writeMins(curK(),W(),n)}
-    keepTyped();render(true);toast('Something changed on another device, so this page was updated first.');return;
+    keepLate(t);keepTyped();render(true);toast('Something changed on another device, so this page was updated first.');return;
   }
   if(d.p){
     const w=W(),k=curK(),[bi,ii]=d.s.split('.').map(Number),n=E.parseNum(t.value),ok=t.value.trim()===''||(n<=(d.p==='w'?(kg()?550:1200):3600)&&n>=0);
-    t.setAttribute('aria-invalid',!ok);if(!ok)return;
+    t.setAttribute('aria-invalid',!ok);
+    if(!ok){if(numAtFocus?.at===t.id&&stillFor(w,k,bi,ii,E.rxOf(w.sessions[k].blocks[bi],ii)))quietly(()=>edit(k,l=>putSet(l,w.sessions[k].blocks[bi],bi,ii,+d.j,q=>{seen[`${d.s}-${d.j}-${d.p}`]=numAtFocus.v;if(numAtFocus.v===undefined)delete q[d.p];else q[d.p]=numAtFocus.v}),w));nowBar();return}
     const v=Number.isNaN(n)?'':d.p==='w'?toLb(n):n;
     const mark=p=>`${d.s}-${d.j}-${p}`,b=w.sessions[k].blocks[bi],other=d.p==='w'?'r':'w',o=$(`#s-${bi}-${ii}-${d.j}-${other}`),m=o&&o.getAttribute('aria-invalid')!=='true'?E.parseNum(o.value):NaN,ov=other==='w'?toLb(m):m;
     if(!stillFor(w,k,bi,ii,E.rxOf(b,ii))){
@@ -1128,7 +1174,7 @@ document.addEventListener('input',e=>{
   }
   else if(t.name==='mood'||t.name==='rpe'){flushTyping();const v=t.name==='rpe'?+t.value:t.value;quietly(()=>edit(curK(),l=>{l.journal={...l.journal,[t.name]:v}}))}
   else if(t.closest('#fc')&&!samePage()){render(true);toast(MOVED)}
-  else if(t.closest('#fc')){$('#painf').hidden=!$('#hurt-yes').checked;draft(survey(true))}
+  else if(t.closest('#fc')){$('#painf').hidden=!$('#hurt-yes').checked;keepAnswers()}
   else if(t.name==='unit'){
     if(!prof()){ // first set-up: numbers already typed keep their weight, not their digits
       const f=t.value==='kg'?1/KG:KG;
@@ -1137,7 +1183,10 @@ document.addEventListener('input',e=>{
     }else if((t.value==='kg')!==kg())A.unit()}
   else if(t.id==='q'){const q=t.value.toLowerCase();document.querySelectorAll('#ll details').forEach(x=>{x.hidden=!x.dataset.t.includes(q)});document.querySelectorAll('#ll .wk').forEach(x=>{x.hidden=q?!x.querySelector('details:not([hidden])'):'late' in x.dataset})}
 });
-let minsAtFocus='';document.addEventListener('focusin',e=>{if(e.target.id==='mins')minsAtFocus=L(W(),curK())?.own||''});
+let minsAtFocus='',numAtFocus=null;document.addEventListener('focusin',e=>{
+  const t=e.target;if(t.id==='mins')minsAtFocus=L(W(),curK())?.own||'';
+  if(t.dataset?.p){const [bi,ii]=t.dataset.s.split('.').map(Number);numAtFocus={at:t.id,v:setOf(L(W(),curK())||{},bi,ii,+t.dataset.j)[t.dataset.p]}}
+});
 document.addEventListener('focusout',()=>{if(typed)flushTyping();setTimeout(lateDraw,300)}); // what arrived while typing is drawn now
 // Never between a press and its release: the button would be replaced under the finger.
 let pressed=false;
@@ -1157,6 +1206,7 @@ function survey(raw){
 const FORMS={
   fs(f){const d=[...f.querySelectorAll(':checked')].map(i=>+i.value);if(d.length<2||d.length>4){toast('Pick 2 to 4 days.');return}firstWeek(d);go('today');render()},
   fc(){
+    if(draftNow()!==draftWas){render(true);toast('Your answers were changed in another tab, so this page was updated. Check them and send again.');return}
     const s=survey(),er=!s.feel?'Pick how last week was.':!s.sore?'Pick how sore you are.':!s.hurt?'Say whether anything hurts sharply.':s.hurt==='yes'&&!s.pain.length?'Pick where the pain is.':s.days.length<2||s.days.length>4?'Pick 2 to 4 training days.':Number.isNaN(s.bw)?'Enter your bodyweight in kg, for example 82,5.':'';
     if(er){$('#ce').textContent=er;return}
     submit(s).catch(e=>{console.error(e);op=null;toast('That did not save. Your answers are kept, try again.');render()});

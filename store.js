@@ -486,14 +486,15 @@ function createStore(o){
       if(col&&live)try{const r=await readAll(col);complete=r.complete&&!Object.keys(seenCps).some(i=>!r.docs[i]&&S.docs[i]?.kind!=='gone'&&known(Object.values(seenCps[i])).kind?.now!=='"gone"'&&!hasOpen(i));out={...r.docs,...Object.fromEntries(Object.entries(S.docs).filter(([i])=>hasOpen(i)||!r.docs[i]))}}catch{}
     }
     for(const i in out)if(out[i]?.kind==='gone')delete out[i];
-    return {app:'judo-strength-log',format:1,made:new Date(now()).toISOString(),complete,docs:clone(out)};
+    return {app:'judo-strength-log',format:1,made:new Date(now()).toISOString(),complete,docs:clone(out),recovered:clone(S.recovered)};
   }
   // Replace everything with the backup. What is here now is kept first as one recovered copy.
-  async function restore(newDocs){
+  async function restore(newDocs,copies=[]){
     const gen=S.gen,present=await exportAll();
     if(gen!==S.gen)throw fault('moved');
     if(!present.complete)throw fault('incomplete');
-    const added=note({of:'*',why:'Everything as it was before a restore',data:present.docs}),undoCopy=()=>{if(added)S.recovered=S.recovered.filter(x=>x.key!==added)};
+    const added=note({of:'*',why:'Everything as it was before a restore',data:present.docs}),had=S.recovered.length-(added?1:0),undoCopy=()=>{S.recovered.length=had};
+    S.recovered.push(...fresh(copies)); // the copies the backup brings along
     if(!write(K().rec,S.recovered)){undoCopy();throw fault('full')}
     const st={docs:clone(newDocs),gone:Object.keys(present.docs).filter(i=>!newDocs[i])},was=clone([S.docs,open]);
     if(!write(K().stage,st)){undoCopy();persist();throw fault('full')}
@@ -502,6 +503,8 @@ function createStore(o){
     dropStage();undoCopy();persist();changed();
     throw fault('full');
   }
+  // Copies from elsewhere, with their dates, that are not here yet.
+  const fresh=list=>{const have=new Set(S.recovered.map(r=>r.key));return clone(list||[]).map(r=>({...r,key:hash(canon([r.of,r.why,r.data]))})).filter(r=>!have.has(r.key)&&have.add(r.key))};
   const dropStage=()=>{try{o.ls.removeItem(K().stage)}catch{}delete raw[K().stage]};
   // Safe to repeat: a crash in between starts it again on the next load. Returns whether it is stored.
   function applyStage(st){
@@ -519,9 +522,9 @@ function createStore(o){
     pending:()=>Object.keys(open).filter(hasOpen).length,
     peek:id=>{try{return JSON.parse(o.ls.getItem('judo:'+id))?.docs||null}catch{return null}},
     // Recovered copies of another log on this device, with their dates. False when they do not fit.
-    bringCopies(id){
-      let list;try{list=JSON.parse(o.ls.getItem(`judo2:${id}:rec`))||[]}catch{return false}
-      const more=list.filter(r=>r?.key&&!S.recovered.some(q=>q.key===r.key));if(!more.length)return true;
+    bringCopies(id,list){
+      if(!list)try{list=JSON.parse(o.ls.getItem(`judo2:${id}:rec`))||[]}catch{return false}
+      const more=fresh(list);if(!more.length)return true;
       const all=[...S.recovered,...more];if(!write(K().rec,all))return false;
       S.recovered=all;changed();return true;
     },

@@ -69,6 +69,16 @@ const CHECK={
   std(d,id){need(Object.hasOwn(std,d.id)&&num(d.raw,0,6000)&&num(d.one,0,6000)&&date(d.date),id+' is not valid')}
 };
 const ID={profile:/^profile$/,mob:/^mob$/,cycle:/^cycle-\d+$/,week:/^week-\d{3,}$/,log:/^log-(\d{3,}-\d|old-[\w-]+)$/,std:/^std-[\w-]+$/};
+// Recovered copies in a backup. One that cannot be checked completely is kept for reading only.
+function checkCopies(f){
+  need(f.recovered===undefined||(Array.isArray(f.recovered)&&f.recovered.length<=5000),'its recovered copies are damaged');
+  return (f.recovered||[]).map(r=>{
+    need(obj(r)&&text(r.of,80)&&text(r.why,300)&&num(r.at,0,1e14)&&obj(r.data),'a recovered copy is damaged');
+    const good=(id,d,all)=>{const kind=['profile','mob'].includes(id)?id:d?.kind;if(!obj(d)||!Object.hasOwn(CHECK,kind)||!ID[kind].test(id))return false;try{CHECK[kind](d,id,all);return true}catch{return false}};
+    const fine=r.of==='*'?obj(r.data.profile)&&Object.entries(r.data).every(([id,d])=>d?.kind==='gone'||good(id,d,r.data)):good(r.of,r.data,r.data.kind==='log'?{}:f.docs);
+    return {of:r.of,why:r.why,at:r.at,data:r.data,...(r.part===true?{part:true}:{}),...(fine&&r.raw!==true?{}:{raw:true})};
+  });
+}
 function checkBackup(raw){
   try{
     need(raw.length<30e6,'the file is too large');
@@ -81,7 +91,7 @@ function checkBackup(raw){
       need(obj(d)&&Object.hasOwn(CHECK,kind)&&ID[kind].test(id),`“${id.slice(0,40)}” is not part of this app`);
       CHECK[kind](d,id,f.docs);
     }
-    return {docs:f.docs};
+    return {docs:f.docs,copies:checkCopies(f)};
   }catch(e){return {error:e.message}}
 }
 globalThis.BACKUP={checkBackup};

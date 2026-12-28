@@ -566,6 +566,65 @@ T('the large figure names the parts of a repetition and follows them',async()=>{
   const seen=new Set;for(let i=0;i<24;i++){seen.add(await on());await p.waitForTimeout(200)}A.ok([0,1,2].every(i=>seen.has(i)),[...seen].join());A.ok((await p.locator('.ex .fig svg').first().boundingBox()).height>110);A.deepEqual(errors,[]);await c.close();
 });
 
+const openAll=p=>p.evaluate(()=>{for(const d of document.querySelectorAll('details'))d.open=true});
+T('a backup brings recovered copies along; one that cannot be checked is for reading only',async()=>{
+  const {c,p,errors,go,settle}=await open('account',{seed:{profile:PROFILE}});
+  const out=await p.evaluate(async()=>{const docs=JSON.parse(JSON.stringify(window.mainDocs())),born=docs['week-001'].born,file={app:'judo-strength-log',format:1,complete:true,docs,recovered:[{key:'"><img src=x onerror=1>',at:7,of:'log-001-0',why:'<b>why</b>',data:{kind:'log',n:1,k:0,born,sets:{},journal:{text:'newer words'}}},{key:'k2',at:8,of:'log-001-1',why:'bad',data:{kind:'log',n:1,k:1,sets:{'1.0':[{w:'<img src=x>',r:5}]}}}]};const r=BACKUP.checkBackup(JSON.stringify(file));return {error:r.error??null,raw:r.copies?.map(q=>!!q.raw),text:JSON.stringify(file)}});
+  A.equal(out.error,null);A.deepEqual(out.raw,[false,true]);
+  await go('profile');await p.click('[data-a=pasteOpen]');await p.fill('#rt',out.text);await p.click('[data-a=checkRestore]');await p.click('[data-a=doRestore]');await settle(1500);await go('profile');await openAll(p);
+  A.match(await p.textContent('main'),/newer words/);A.equal(await p.locator('main img').count(),0);A.equal(await p.locator('details',{hasText:'"r": 5'}).locator('[data-a=putBack]').count(),0);
+  await p.click('[data-a=backup]');await p.waitForSelector('#bt');A.match(await p.inputValue('#bt'),/newer words/);A.deepEqual(errors,[]);await c.close();
+});
+
+T('signing in takes check-in answers along and leaves none behind for the next person',async()=>{
+  const {c,p,errors,settle}=await open('account',{seed:{profile:PROFILE}});
+  await p.evaluate(()=>{const m=window.mainDocs();localStorage['judo:local']=JSON.stringify({docs:JSON.parse(JSON.stringify({profile:m.profile,'cycle-1':m['cycle-1'],'week-001':m['week-001']}))});localStorage['judo2:draft:local:1']=JSON.stringify({note:'private knee note'})});
+  await p.reload();await p.waitForSelector('[data-a=keepLocal]');await p.click('[data-a=keepLocal]');await settle(600);
+  const s=await p.evaluate(()=>[localStorage['judo2:draft:local:1']??null,localStorage['judo2:tester:rec']||'']);A.equal(s[0],null);A.match(s[1],/private knee note/);A.deepEqual(errors,[]);await c.close();
+});
+
+T('two tabs on one check-in keep each other’s answers, and nothing is sent unseen',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('check-in');
+  await p.evaluate(()=>{localStorage['judo2:draft:tester:1']=JSON.stringify({note:'typed in the other tab'})});
+  await p.click('#fc >> text="A little"');const d=await p.evaluate(()=>JSON.parse(localStorage['judo2:draft:tester:1']));A.equal(d.note,'typed in the other tab');A.equal(d.sore,2);
+  await p.click('#fc >> text="Challenging"');await p.click('label:has(#hurt-no)');await p.click('text=Write next week');await settle(500);A.ok(!(await main())['week-002']);A.equal(await p.inputValue('#fc [name=note]'),'typed in the other tab');
+  await p.click('text=Write next week');await settle(1200);A.ok((await main())['week-002']);A.deepEqual(errors,[]);await c.close();
+});
+
+T('zero without a tick is kept by a swap, a partial wrong number is not, and an emptied field does not break the session',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');
+  const blk=p.locator('.blk:has(.set .tgt:has-text(" lb "))').first(),at=await blk.evaluate(e=>e.parentElement.id),b=p.locator('#'+at);
+  await b.locator('.tgt:has-text(" lb ")').first().click();const w=b.locator('.ed input[data-p=w]').first();
+  await w.fill('');await settle(700);await p.reload();await p.waitForSelector('#now .go');A.doesNotMatch(await p.textContent('main'),/could not be shown/);
+  await b.locator('.tgt:has-text(" lb ")').first().click();await w.fill('');await w.pressSequentially('225');await settle(500);await b.locator('.ed input[data-p=r]').first().focus();await w.focus();await w.fill('');await w.pressSequentially('5500');await settle(700);
+  let all=Object.values((await main())['log-001-0'].sets).flat();A.ok(all.some(q=>q?.w===225)&&!all.some(q=>q?.w===550),JSON.stringify(all));await w.fill('225');
+  await b.locator('[data-a=swap]').first().click();await p.click('#dlg [data-a=swapTo] >> nth=0');await settle(400);await b.locator('.tgt').first().click();await b.locator('.ed input[data-p=r]').first().fill('0');await settle(500);await b.locator('[data-a=unswap]').click();await settle(1000);
+  A.ok(((await main())['log-001-0'].replaced||[]).some(q=>q.sets.some(z=>z?.r===0)),'the zero is gone');A.deepEqual(errors,[]);await c.close();
+});
+
+T('a number typed into a page that is behind is kept with the exercise it was typed for',async()=>{
+  const {c,p,errors,go,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');
+  const b=p.locator('.blk:has(.set .tgt:has-text(" lb "))').first();await b.locator('.tgt:has-text(" lb ")').first().click();const i=b.locator('.ed input[data-p=w]').first();await i.focus();
+  await i.evaluate(el=>{const k='judo:tester',env=JSON.parse(localStorage[k]),[bi,ii]=el.dataset.s.split('.');env.docs['week-001'].sessions[0].blocks[bi].items[ii].load-=20;localStorage[k]=JSON.stringify(env);el.value='175';el.dispatchEvent(new Event('input',{bubbles:true}))});await settle(700);
+  A.match(await p.evaluate(()=>localStorage['judo2:tester:rec']||''),/"w":175/);A.deepEqual(errors,[]);await c.close();
+});
+
+T('work that version 1 wrote into a deleted session is work again',async()=>{
+  const {c,p,errors,go,settle}=await open('account',{seed:{profile:PROFILE}});
+  await p.evaluate(()=>{localStorage['judo:local']=JSON.stringify({docs:{...JSON.parse(JSON.stringify(window.mainDocs())),'log-001-0':{kind:'gone',sets:{'1.0':[{d:1,w:200,r:5}]},journal:{text:'after the rollback'}},'log-001-1':{kind:'gone'}}});window.claude=undefined});
+  const q=await c.newPage();await q.addInitScript(()=>{Object.defineProperty(window,'claude',{get:()=>undefined,set(){}})});await q.goto(p.url().split('#')[0]);await q.waitForSelector('.hero',{timeout:9000});await q.waitForTimeout(500);
+  const l=await q.evaluate(()=>JSON.parse(localStorage['judo:local']).docs);A.equal(l['log-001-0'].kind,'log');A.equal(l['log-001-0'].n,1);A.equal(l['log-001-1'].kind,'gone');await q.evaluate(()=>{location.hash='log'});await q.waitForTimeout(300);A.match(await q.textContent('main'),/after the rollback/);A.deepEqual(errors,[]);await c.close();
+});
+
+T('a log that did not fit on the device survives a late sign-in',async()=>{
+  const {c,p,go}=await open('account',{seed:{profile:PROFILE},start:false});await c.addInitScript(()=>{window.lateBy=9000});await p.evaluate(()=>localStorage.clear());await p.reload();
+  await p.click('text=Continue without an account',{timeout:6000});await p.waitForSelector('#fp');await p.fill('#p-bw','73');await p.click('#fp .go');await p.click('text=Write week 1');await p.waitForSelector('.hero');
+  await p.evaluate(()=>{const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='judo:local'&&v.includes('long words'))throw new DOMException('full','QuotaExceededError');return set.call(this,k,v)}});
+  await go('session-0');await p.fill('#jt','long words that do not fit');await p.waitForTimeout(600);A.doesNotMatch(await p.evaluate(()=>localStorage['judo:local']),/long words/);await p.locator('#jt').blur();
+  await p.waitForFunction(()=>window.toasts.some(t=>/Signed in/.test(t)),null,{timeout:12000});await go('today');await p.click('text=Write week 1');await p.click('[data-a=keepLocal]',{timeout:5000});await p.waitForTimeout(700);
+  A.match(await p.evaluate(()=>(localStorage['judo2:tester:rec']||'')+JSON.stringify(window.mainDocs())),/long words that do not fit/);await c.close();
+});
+
 // Apple: 44 x 44 points; Android: three to five places in the bar; WCAG 2.2: nothing focused is hidden, no dragging needed.
 for(const width of [320,390])T(`mobile standards at ${width} px: reach, size, text, no sideways scroll`,async()=>{
   const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE},size:{width,height:width===320?568:844}});
