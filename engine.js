@@ -543,8 +543,14 @@ function safeTest(s,p,pain,known){
 // numbers can leave loads or exercises behind that would not be written now.
 function safeSession(s,p,pain=[],known={}){
   if(s.test)return safeTest(s,p,pain,known);
-  if(!validate({sessions:[s]},p,pain).length)return {s,changed:false};
+  // Only a test session, with its rest days and its own checks, may ask for a maximum lift.
+  const maximum=b=>b.kind==='test'&&std[b.std]?.kind==='load',odd=s.blocks.some(maximum);
+  if(!odd&&!validate({sessions:[s]},p,pain).length)return {s,changed:false};
   const t=clone(s);
+  if(odd){
+    t.blocks=t.blocks.filter(b=>!maximum(b));
+    if(!t.blocks.length)t.blocks=[{label:'Rest',kind:'warm',min:1,rounds:1,items:[],drills:[],how:'A maximum lift belongs in a test session, so there is nothing to do here.'}];
+  }
   if(pain.length)applyPain(t,pain,p,{});
   for(const b of t.blocks){
     if(!strength(b))continue;

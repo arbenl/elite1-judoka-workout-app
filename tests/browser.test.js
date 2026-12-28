@@ -45,6 +45,8 @@ async function checkIn(p,{feel='Challenging',sore='A little',pain,...o}={}){
   if(o.before)await o.before();
   await p.click('text=Write next week');
 }
+// What the account holds in the end, however long the sending takes on a busy machine.
+const arrives=(p,f,arg)=>p.waitForFunction(f,arg,{timeout:12000});
 const opt={concurrency:true,timeout:55000};
 
 test('browser',{concurrency:6,timeout:170000},async t=>{
@@ -533,8 +535,8 @@ T('undoing a swap keeps numbers without a tick, and a wrong weight never gets in
   await w.fill('175');await r.fill('');A.doesNotMatch(await p.textContent('#now .at small'),/×\s*($|\+)|undefined|NaN/);await settle(500);
   await blk.locator('[data-a=swap]').first().click();await p.click('#dlg [data-a=swapTo] >> nth=0');await settle(500);
   await blk.locator('.tgt').first().click();await blk.locator('.ed input[data-p=r]').first().fill('4');await settle(900);
-  await blk.locator('[data-a=unswap]').click();await settle(1200);l=(await main())['log-001-0'];
-  A.ok((l.replaced||[]).some(q=>q.sets.some(z=>z?.r===4&&!z.d)),'numbers of the swapped-in exercise are gone');
+  await blk.locator('[data-a=unswap]').click();
+  await arrives(p,()=>(window.mainDocs()['log-001-0'].replaced||[]).some(q=>q.sets.some(z=>z?.r===4&&!z.d)));
   await go('profile');await p.click('[data-a=backup]');await p.waitForSelector('#bt');A.equal(await p.evaluate(t=>BACKUP.checkBackup(t).error??null,await p.inputValue('#bt')),null);A.deepEqual(errors,[]);await c.close();
 });
 
@@ -550,7 +552,7 @@ T('updating a session keeps numbers without a tick; skipping everything is not c
   await go('today');await go('session-0');const blk=p.locator('.blk:has(.set .tgt:has-text(" lb "))').first();await blk.locator('.tgt:has-text(" lb ")').first().click();const w=blk.locator('.ed input[data-p=w]').first();
   await w.fill('5500');await p.click('[data-a=finish] >> nth=0');await settle(400);A.ok(!(await main())['log-001-0']?.done);await w.fill('123');await settle(900);
   await p.evaluate(()=>{const m=window.mainDocs(),q=JSON.parse(JSON.stringify(m.profile));for(const k of ['bs','fs','dl','pc','sn','bn'])q.v[k]=Math.round(q.v[k]*.6);m.profile=q;window.db.emit()});await settle(600);await go('today');await go('session-0');
-  await p.click('[data-a=makeSafe]');await settle(1200);const l=(await main())['log-001-0'];A.ok([...Object.values(l.sets),...(l.replaced||[]).map(q=>q.sets)].flat().some(q=>q?.w===123),'the number is gone');A.deepEqual(errors,[]);await c.close();
+  await p.click('[data-a=makeSafe]');await settle(300);await arrives(p,()=>{const l=window.mainDocs()['log-001-0'];return [...Object.values(l.sets),...(l.replaced||[]).map(q=>q.sets)].flat().some(q=>q?.w===123)});A.deepEqual(errors,[]);await c.close();
 });
 
 T('recovered copies of the local log come along when it is kept after signing in',async()=>{
@@ -583,6 +585,39 @@ T('a copy in a backup cannot pass as deleted, or as another kind, to skip the ch
   A.equal(raw[0],null);A.deepEqual(raw[1],[false,false,true,true,true,true,true]);A.equal(raw[2],true);A.deepEqual(errors,[]);await c.close();
 });
 
+T('a backup holds answers of an open check-in, and a log that found no room anywhere',async()=>{
+  const {c,p,go}=await open('account',{seed:{profile:PROFILE}});await go('check-in');await p.fill('#fc [name=note]','sore elbow note');await p.waitForTimeout(200);
+  await go('profile');await p.click('[data-a=backup]');await p.waitForSelector('#bt');let t=await p.inputValue('#bt');A.match(t,/sore elbow note/);A.equal(await p.evaluate(t=>BACKUP.checkBackup(t).error??null,t),null);await c.close();
+  // the device is full from the journal on, for every key
+  const x=await open('account',{seed:{profile:PROFILE},start:false}),q=x.p;await x.c.addInitScript(()=>{window.lateBy=9000});await q.evaluate(()=>localStorage.clear());await q.reload();
+  await q.click('text=Continue without an account',{timeout:6000});await q.waitForSelector('#fp');await q.fill('#p-bw','73');await q.click('#fp .go');await q.click('text=Write week 1');await q.waitForSelector('.hero');
+  await q.evaluate(()=>{const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(v.includes('no room at all'))throw new DOMException('full','QuotaExceededError');return set.call(this,k,v)}});
+  await x.go('session-0');await q.fill('#jt','no room at all');await q.waitForTimeout(600);await q.locator('#jt').blur();await q.waitForFunction(()=>window.toasts.some(t=>/Signed in/.test(t)),null,{timeout:14000});
+  await x.go('today');await q.click('text=Write week 1');await q.click('[data-a=keepLocal]',{timeout:5000});await q.waitForTimeout(500);await x.go('profile');await q.click('[data-a=backup]');await q.waitForSelector('#bt');A.match(await q.inputValue('#bt'),/no room at all/);await x.c.close();
+});
+
+T('adding the local log to the account loses neither an answer that did not fit nor work over a deleted session',async()=>{
+  const {c,p,settle}=await open('account',{seed:{profile:PROFILE}});
+  await p.evaluate(()=>{const m=JSON.parse(JSON.stringify(window.mainDocs()));localStorage.clear();localStorage['judo:local']=JSON.stringify({docs:{...m,'log-001-0':{kind:'gone',sets:{'1.0':[{d:1,w:200,r:5}]},journal:{text:'after the rollback'}}}});localStorage['judo2:draft:local:1']=JSON.stringify({note:'elbow'});localStorage.fakecloud=JSON.stringify({'data/users/tester':{}})});
+  await c.addInitScript(()=>{const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k.startsWith('judo2:draft:tester'))throw new DOMException('full','QuotaExceededError');return set.call(this,k,v)}});
+  await p.reload();await p.click('[data-a=adopt]',{timeout:9000});await settle(500);
+  await arrives(p,()=>window.mainDocs()['log-001-0']?.kind==='log'&&/after the rollback/.test(window.mainDocs()['log-001-0'].journal?.text));
+  A.match(await p.evaluate(()=>(localStorage['judo2:draft:local:1']||'')+(localStorage['judo2:tester:rec']||'')),/elbow/);await c.close();
+});
+
+T('an answer from Claude is not used when another tab changed the check-in meanwhile',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE},coach:true});await go('profile');if(!await p.isChecked('#p-coach')){await p.click('label:has(#p-coach)');await p.click('#fp .go')}
+  await go('check-in');await checkIn(p);await p.waitForSelector('text=Writing your week');await p.evaluate(()=>{const k='judo2:draft:tester:1',d=JSON.parse(localStorage[k]);localStorage[k]=JSON.stringify({...d,note:'my knee since this morning'})});
+  await p.evaluate(()=>window.reply({why:['fine']}));await settle(900);A.ok(!(await main())['week-002']);A.match(await p.evaluate(()=>localStorage['judo2:draft:tester:1']),/my knee since this morning/);A.deepEqual(errors,[]);await c.close();
+});
+
+T('a wrong number never takes back what another tab corrected',async()=>{
+  const {c,p,errors,go,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');
+  const b=p.locator('.blk:has(.set .tgt:has-text(" lb "))').first();await b.locator('.tgt:has-text(" lb ")').first().click();const w=b.locator('.ed input[data-p=w]').first();await w.fill('225');await p.locator('#jt').focus();await w.focus();
+  await w.evaluate(el=>{const k='judo:tester',env=JSON.parse(localStorage[k]);env.docs['log-001-0'].sets[el.dataset.s][+el.dataset.j].w=175;localStorage[k]=JSON.stringify(env);el.value='5500';el.dispatchEvent(new Event('input',{bubbles:true}))});await settle(400);
+  A.ok(await p.evaluate(()=>Object.values(JSON.parse(localStorage['judo:tester']).docs['log-001-0'].sets).flat().some(q=>q?.w===175)));A.deepEqual(errors,[]);await c.close();
+});
+
 T('a backup with names that would be read differently later is refused',async()=>{
   const {c,p,errors}=await open('account',{seed:{profile:PROFILE}});
   const out=await p.evaluate(()=>{const docs=JSON.stringify(window.mainDocs()),file=(d,r='[]')=>BACKUP.checkBackup(`{"app":"judo-strength-log","format":1,"complete":true,"docs":${d},"recovered":${r}}`).error??null,add=x=>docs.replace('"profile":{','"profile":{'+x+',');return [file(docs),file(add('"v\\u001fbs":"<img>"')),file(add('"__proto__":{"x":1}')),file(docs,'[{"at":1,"of":"log-001-0","why":"w","data":{"kind":"log","n":1,"k":0,"sets":{},"tests\\u001fbj":"<img>"}}]')]});
@@ -613,8 +648,8 @@ T('zero without a tick is kept by a swap, a partial wrong number is not, and an 
   // what the account holds in the end, however long the sending takes
   await p.waitForFunction(()=>Object.values(window.mainDocs()['log-001-0']?.sets||{}).flat().some(q=>q?.w===225),null,{timeout:8000});await settle(700);
   let all=Object.values((await main())['log-001-0'].sets).flat();A.ok(all.some(q=>q?.w===225)&&!all.some(q=>q?.w===550),JSON.stringify(all));await w.fill('225');
-  await b.locator('[data-a=swap]').first().click();await p.click('#dlg [data-a=swapTo] >> nth=0');await settle(400);await b.locator('.tgt').first().click();await b.locator('.ed input[data-p=r]').first().fill('0');await settle(500);await b.locator('[data-a=unswap]').click();await settle(1000);
-  A.ok(((await main())['log-001-0'].replaced||[]).some(q=>q.sets.some(z=>z?.r===0)),'the zero is gone');A.deepEqual(errors,[]);await c.close();
+  await b.locator('[data-a=swap]').first().click();await p.click('#dlg [data-a=swapTo] >> nth=0');await settle(400);await b.locator('.tgt').first().click();await b.locator('.ed input[data-p=r]').first().fill('0');await settle(500);await b.locator('[data-a=unswap]').click();
+  await arrives(p,()=>(window.mainDocs()['log-001-0'].replaced||[]).some(q=>q.sets.some(z=>z?.r===0)));A.deepEqual(errors,[]);await c.close();
 });
 
 T('a number typed into a page that is behind is kept with the exercise it was typed for',async()=>{

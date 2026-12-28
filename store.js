@@ -486,7 +486,7 @@ function createStore(o){
       if(col&&live)try{const r=await readAll(col);complete=r.complete&&!Object.keys(seenCps).some(i=>!r.docs[i]&&S.docs[i]?.kind!=='gone'&&known(Object.values(seenCps[i])).kind?.now!=='"gone"'&&!hasOpen(i));out={...r.docs,...Object.fromEntries(Object.entries(S.docs).filter(([i])=>hasOpen(i)||!r.docs[i]))}}catch{}
     }
     for(const i in out)if(out[i]?.kind==='gone')delete out[i];
-    return {app:'judo-strength-log',format:1,made:new Date(now()).toISOString(),complete,docs:clone(out),recovered:clone(S.recovered)};
+    return {app:'judo-strength-log',format:1,made:new Date(now()).toISOString(),complete,docs:clone(out),recovered:clone(S.recovered.filter(r=>r.data&&typeof r.data==='object'))};
   }
   // Replace everything with the backup. What is here now is kept first as one recovered copy.
   async function restore(newDocs,copies=[]){

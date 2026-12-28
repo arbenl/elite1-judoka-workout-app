@@ -23,7 +23,7 @@ const cap=t=>t[0].toUpperCase()+t.slice(1);
 /* ---------- storage ---------- */
 let canStore=true;
 const ls=(()=>{try{localStorage.setItem('judo:t','1');localStorage.removeItem('judo:t');return localStorage}catch{canStore=false;return {getItem:()=>null,setItem(){throw new Error('blocked')},removeItem(){}}}})();
-const lget=k=>{try{return JSON.parse(ls.getItem(k))}catch{return null}},lset=(k,v)=>{try{if(v==null)ls.removeItem(k);else ls.setItem(k,JSON.stringify(v))}catch{}};
+const lget=k=>{try{return JSON.parse(ls.getItem(k))}catch{return null}},lset=(k,v)=>{try{if(v==null)ls.removeItem(k);else ls.setItem(k,JSON.stringify(v));return v==null||ls.getItem(k)===JSON.stringify(v)}catch{return false}};
 const device=lget('judo2:device')||Math.random().toString(36).slice(2,10);lset('judo2:device',device);
 let mode=0,sand=null,sample=null,dl=null,phase='wait',laterAdopt=false,sandDraft=null;
 const real=STORE.createStore({ls,device,onChange:()=>{if(!sand)refreshView()},onNote:t=>toast(t)});
@@ -31,7 +31,7 @@ const memory=()=>{const m={};return {getItem:k=>k in m?m[k]:null,setItem(k,v){m[
 const st=()=>sand||real,D=()=>st().docs;
 const save=(id,d)=>st().save(id,d);
 let cloud=null,unkept=null;
-const localLog=()=>unkept?.docs||real.peek('local');
+const localLog=()=>{const d=unkept?.docs||real.peek('local');return d&&Object.fromEntries(Object.entries(d).map(([id,l])=>[id,workAgain(id,l)||l]))};
 async function connect(){
   const use=n=>Promise.resolve(self.claude?.use(n)).catch(()=>null);
   void use('sample').then(v=>{sample=v});
@@ -226,7 +226,7 @@ async function ask(prompt){const ac=new AbortController,t=setTimeout(()=>ac.abor
 // still in front of the person when it arrives.
 let op=null;
 // Everything the answer was built on: the week, its logs, the numbers, the consent, the cycle.
-const basis=()=>{const w=W();return canon([mode,agreed(real.docs.profile),w,w&&logsOf(w),{...prof(),unit:0},w&&cyc(w.cycle),all('std')])};
+const basis=()=>{const w=W();return canon([mode,agreed(real.docs.profile),w,w&&logsOf(w),{...prof(),unit:0},w&&cyc(w.cycle),all('std'),draftNow()])};
 const opLive=o=>op===o&&st()===o.store&&o.store.gen===o.gen&&basis()===o.print;
 async function submit(sv){
   if(op&&opLive(op))return;
@@ -267,11 +267,19 @@ function undoWeek(){
 }
 const clean=w=>!logsOf(w).some(Boolean);
 // Store the up-to-date session. Logged sets whose exercise or prescription changed are set aside.
+// What lives outside the log: answers of an open check-in, and a log that found no room.
+function loose(){
+  const at=Date.now(),out=[];
+  for(const w of weeks()){const v=draft(undefined,real,w.n);if(v)out.push({at,of:'check-in',raw:true,why:`Check-in answers for the week after week ${w.n}, not sent`,data:v})}
+  if(unkept){out.push({at,of:'*',why:'Log from before you signed in',data:localLog()});out.push(...unkept.copies)}
+  return out;
+}
+addEventListener('beforeunload',e=>{if(unkept)e.preventDefault()});
 // The log from before signing in is let go only when its recovered copies have come along.
 // Answers of an open check-in go to the account with the log, or stay readable as a copy.
 function leaveLocal(docs,mine){
   const keys=Object.keys(docs).filter(i=>/^week-\d+$/.test(i)).map(i=>+i.slice(5)),from=n=>`judo2:draft:local:${n}`;
-  for(const n of keys){const v=lget(from(n));if(!v)continue;const to=`judo2:draft:${cloud}:${n}`;if(mine&&!lget(to))lset(to,v);else real.note({of:'check-in',raw:true,why:`Check-in answers for the week after week ${n}, not sent`,data:v})}
+  for(const n of keys){const v=lget(from(n));if(!v)continue;const to=`judo2:draft:${cloud}:${n}`;if(mine&&!lget(to)&&lset(to,v))continue;real.note({of:'check-in',raw:true,why:`Check-in answers for the week after week ${n}, not sent`,data:v})}
   if(real.bringCopies('local',unkept?.copies)&&real.localOk){real.clearLocal('local');for(const n of keys)lset(from(n),null);unkept=null}
   else toast('There is no room for everything on this device, so the earlier log stays where it is.');
 }
@@ -330,7 +338,7 @@ const drill=(t,l)=>{const m=M.find(q=>q.id===t);return m.lv[Math.min(l,m.lv.leng
 const NOTE='These plans are written by rules and, if you allow it, eased by Claude. No qualified coach has reviewed them, and they are not medical advice. Stop if something hurts sharply.';
 // Something was written for this set, ticked or not; zero is a number too.
 const filled=v=>v!=null&&v!=='',held=q=>!!q&&(!!q.d||filled(q.w)||filled(q.r));
-const setTxt=(q,x)=>(q.w?show(q.w)+' × ':'')+(filled(q.r)?q.r:'?')+(x?.t==='sec'?' s':'');
+const setTxt=(q,x)=>(filled(q.w)?show(q.w)+' × ':'')+(filled(q.r)?q.r:'?')+(x?.t==='sec'?' s':'');
 
 /* ---------- views ---------- */
 function board(){
@@ -429,7 +437,7 @@ profile(){
   <label class="f">Bodyweight, kg<input id="p-bw" inputmode="decimal" autocomplete="off" value="${p.bw?trim(p.bw/KG):''}"></label>${S.map(s=>`<label class="f"><span>${s.n}${s.kind==='load'?', 1RM in <span class="un">'+(have?U():'kg')+'</span>':', '+HINT(s).toLowerCase()}</span><input id="p-${s.id}" ${s.kind==='load'?'data-load':''} autocomplete="off" inputmode="${s.kind==='sec'?'text':'decimal'}" placeholder="Not tested" value="${edit(s)}"></label>`).join('')}
   <label class="c full"><input type="checkbox" id="p-coach" ${p.coach===true||(have&&p.coach===undefined&&!p.made)?'checked':''}><span>Let Claude read my check-ins, log and journal, including what I write about pain or health, to ease the plan. Without this the built-in rules do everything.</span></label><div class="full"><p id="pe" class="err" role="alert"></p><button class="go">Save</button></div></form><p class="s" style="margin-top:16px">${NOTE}</p>
   ${have&&!sand?`<h2>Backup</h2><p>${phase==='account'?'Your log is in your private account. A backup is a second copy you keep yourself.':'Your log is only on this device. Clearing the browser deletes it, so keep a backup.'}</p><div class="row"><button data-a="backup">${dl?'Download backup':'Copy backup'}</button><button data-a="pasteOpen">Restore a backup</button></div>
-  ${rec.length?`<h2>Recovered copies</h2><p>Versions that lost out when two devices changed the same thing, and copies made before a restore.</p>${[...rec].reverse().map(r=>`<details><summary><span>${esc(whatIs(r))} <small>${new Date(r.at).toLocaleString()}</small></span></summary><p class="s">${esc(r.why)}</p>${r.of==='*'?`<p>${Object.keys(r.data).length} records</p>`:`<pre>${esc(JSON.stringify(r.data??null,null,1).slice(0,6000))}</pre>`}<div class="row">${r.raw?'':`<button data-a="putBack" data-key="${r.key}">Put back</button>`}<button data-a="dropCopy" data-key="${r.key}">Delete copy</button></div></details>`).join('')}`:''}
+  ${rec.length?`<h2>Recovered copies</h2><p>Versions that lost out when two devices changed the same thing, and copies made before a restore.</p>${[...rec].reverse().map(r=>`<details><summary><span>${esc(whatIs(r))} <small>${new Date(r.at).toLocaleString()}</small></span></summary><p class="s">${esc(r.why)}</p>${r.of==='*'&&!r.raw?`<p>${Object.keys(r.data).length} records</p>`:`<pre>${esc(JSON.stringify(r.data??null,null,1).slice(0,6000))}</pre>`}<div class="row">${r.raw?'':`<button data-a="putBack" data-key="${r.key}">Put back</button>`}<button data-a="dropCopy" data-key="${r.key}">Delete copy</button></div></details>`).join('')}`:''}
   <h2>Practice mode</h2><p>A throwaway copy with your numbers. Fill whole weeks with one tap and see how the plan reacts. Your real log is not touched.</p><button data-a="sandOn">Open practice mode</button>`:''}`}
 };
 const whatIs=r=>{if(r.of==='*')return 'Whole log';if(r.of==='check-in')return 'Check-in answers';const d=r.data||{};return d.kind==='log'?`Session, week ${d.n}`:d.kind==='week'?`Plan of week ${d.n}`:d.kind==='cycle'?`Cycle ${d.n}`:r.of==='mob'?'Mobility log':r.of==='profile'?'Your numbers':'Result'};
@@ -775,9 +783,13 @@ function beat(id){
 }
 calm.addEventListener?.('change',()=>figures(document));
 // Version 1 writes into a session that was deleted without taking its mark away: it is work again.
+function workAgain(id,l){
+  const m=/^log-(\d+)-(\d)$/.exec(id);if(!m||l?.kind!=='gone'||!hasWork(l))return null;
+  const back={...l,kind:'log',n:+m[1],k:+m[2],sets:l.sets||{}};return BACKUP.checkDoc(id,back,{})?back:null;
+}
 function revive(){
   if(!real.ready||real.halted||sand)return;
-  for(const id in real.docs){const l=real.docs[id],m=/^log-(\d+)-(\d)$/.exec(id);if(!m||l?.kind!=='gone'||!hasWork(l))continue;const back={...l,kind:'log',n:+m[1],k:+m[2],sets:l.sets||{}};if(BACKUP.checkDoc(id,back,{}))real.save(id,back)}
+  for(const id in real.docs){const back=workAgain(id,real.docs[id]);if(back)real.save(id,back)}
 }
 function draw(keep){
   selfEdit=true;try{revive()}finally{selfEdit=false}
@@ -1055,7 +1067,7 @@ const A={
   keepLocal(){const d=localLog();real.note({of:'*',why:'Log kept on this device before you signed in',data:d});leaveLocal(d);render(true)},
   notNow(){laterAdopt=true;render(true)},
   async backup(){
-    flushTyping();const x=await real.exportAll(),t=JSON.stringify(x),name=`judo-log-backup-${today()}.json`;
+    flushTyping();const x=await real.exportAll();x.recovered.push(...loose());const t=JSON.stringify(x),name=`judo-log-backup-${today()}.json`;
     if(!x.complete)toast('Not everything could be read from your account, so this backup is marked incomplete.');
     if(dl)try{await dl.save({filename:name,data:t});return}catch{}
     dialog('Your backup',`<p class="s">Copy this text and keep it in a note or a file.${x.complete?'':' It is incomplete, so it cannot be used to restore.'}</p><textarea id="bt" readonly aria-label="Backup text"></textarea><div class="row" style="margin-top:10px"><button class="go" data-a="copyBackup">Copy</button><button data-a="close">Close</button></div>`);
@@ -1155,7 +1167,7 @@ document.addEventListener('input',e=>{
   if(d.p){
     const w=W(),k=curK(),[bi,ii]=d.s.split('.').map(Number),n=E.parseNum(t.value),ok=t.value.trim()===''||(n<=(d.p==='w'?(kg()?550:1200):3600)&&n>=0);
     t.setAttribute('aria-invalid',!ok);
-    if(!ok){if(numAtFocus?.at===t.id&&stillFor(w,k,bi,ii,E.rxOf(w.sessions[k].blocks[bi],ii)))quietly(()=>edit(k,l=>putSet(l,w.sessions[k].blocks[bi],bi,ii,+d.j,q=>{seen[`${d.s}-${d.j}-${d.p}`]=numAtFocus.v;if(numAtFocus.v===undefined)delete q[d.p];else q[d.p]=numAtFocus.v}),w));nowBar();return}
+    if(!ok){const now=setOf(L(w,k)||{},bi,ii,+d.j)[d.p];if(numAtFocus?.at===t.id&&canon(now??null)===canon(numAtFocus.last??null)&&stillFor(w,k,bi,ii,E.rxOf(w.sessions[k].blocks[bi],ii)))quietly(()=>edit(k,l=>putSet(l,w.sessions[k].blocks[bi],bi,ii,+d.j,q=>{seen[`${d.s}-${d.j}-${d.p}`]=numAtFocus.v;if(numAtFocus.v===undefined)delete q[d.p];else q[d.p]=numAtFocus.v;numAtFocus.last=numAtFocus.v}),w));nowBar();return}
     const v=Number.isNaN(n)?'':d.p==='w'?toLb(n):n;
     const mark=p=>`${d.s}-${d.j}-${p}`,b=w.sessions[k].blocks[bi],other=d.p==='w'?'r':'w',o=$(`#s-${bi}-${ii}-${d.j}-${other}`),m=o&&o.getAttribute('aria-invalid')!=='true'?E.parseNum(o.value):NaN,ov=other==='w'?toLb(m):m;
     if(!stillFor(w,k,bi,ii,E.rxOf(b,ii))){
@@ -1164,7 +1176,7 @@ document.addEventListener('input',e=>{
     }
     quietly(()=>{
       keepSet(k,w,bi,ii,+d.j,d.p,v);
-      edit(k,l=>putSet(l,b,bi,ii,+d.j,q=>{q[d.p]=v;seen[mark(d.p)]=v;if(q[other]===undefined&&!Number.isNaN(m))seen[mark(other)]=q[other]=ov}),w);nowBar();
+      edit(k,l=>putSet(l,b,bi,ii,+d.j,q=>{q[d.p]=v;seen[mark(d.p)]=v;if(q[other]===undefined&&!Number.isNaN(m))seen[mark(other)]=q[other]=ov}),w);if(numAtFocus?.at===t.id)numAtFocus.last=v;nowBar();
     });
   }
   else if(d.c){const w=W(),k=curK(),v=t.value;typing(()=>quietly(()=>writeText(k,w,d.c,v)))}
@@ -1186,7 +1198,7 @@ document.addEventListener('input',e=>{
 });
 let minsAtFocus='',numAtFocus=null;document.addEventListener('focusin',e=>{
   const t=e.target;if(t.id==='mins')minsAtFocus=L(W(),curK())?.own||'';
-  if(t.dataset?.p){const [bi,ii]=t.dataset.s.split('.').map(Number);numAtFocus={at:t.id,v:setOf(L(W(),curK())||{},bi,ii,+t.dataset.j)[t.dataset.p]}}
+  if(t.dataset?.p){const [bi,ii]=t.dataset.s.split('.').map(Number);const v=setOf(L(W(),curK())||{},bi,ii,+t.dataset.j)[t.dataset.p];numAtFocus={at:t.id,v,last:v}}
 });
 document.addEventListener('focusout',()=>{if(typed)flushTyping();setTimeout(lateDraw,300)}); // what arrived while typing is drawn now
 // Never between a press and its release: the button would be replaced under the finger.

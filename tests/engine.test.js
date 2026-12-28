@@ -198,6 +198,11 @@ test('support points stay put, and the bell trails the handle',()=>{
  A.ok(k[19].roll>0&&k[69].roll<0&&dist(k[19].held,k[69].held)<.01);
  A.deepEqual(MOVES.parts('plank'),[]);A.deepEqual(MOVES.parts('pushpress').map(p=>p.name),['Dip','Drive','Press','Hold','Lower']);
 });
+test('a maximum lift is offered in a test session only',()=>{
+ const p=P(),s=wk().sessions[0],own=E.safeSession(s,p).s,odd={...own,blocks:[own.blocks[0],{label:'Snatch',kind:'test',rounds:1,items:[],std:'sn',min:10,how:''},...own.blocks.slice(1)]};
+ const r=E.safeSession(odd,p);A.equal(r.changed,true);A.ok(!r.s.blocks.some(b=>b.std==='sn'));A.ok(r.s.blocks.length);
+ const alone=E.safeSession({...own,blocks:[odd.blocks[1]]},p);A.ok(alone.s.blocks.length&&!alone.s.blocks.some(b=>b.std));
+ const base={...own,blocks:[...own.blocks,{label:'Baseline: Broad jump',kind:'test',rounds:1,items:[],std:'bj',min:1,how:''}]};A.ok(E.safeSession(base,p).s.blocks.some(b=>b.std==='bj'))});
 test('the names under the figure say what it does',()=>{
  for(const id of [...Object.keys(X),'boxjump']){
   const parts=MOVES.parts(id),f=MOVES.film(id,200);if(!f[0].h||!parts.length)continue;

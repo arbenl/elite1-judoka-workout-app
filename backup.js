@@ -72,7 +72,7 @@ const ID={profile:/^profile$/,mob:/^mob$/,cycle:/^cycle-\d+$/,week:/^week-\d{3,}
 // The kind of a document follows from its name; one that says otherwise is not ours.
 function kindOf(id,d){
   const own=['profile','mob'].includes(id)?id:null,kind=own||d?.kind;
-  return obj(d)&&(!own||d.kind===undefined||d.kind===own)&&Object.hasOwn(CHECK,kind)&&ID[kind].test(id)?kind:null;
+  return obj(d)&&['string','undefined'].includes(typeof d.kind)&&(!own||d.kind===undefined||d.kind===own)&&Object.hasOwn(CHECK,kind)&&ID[kind].test(id)?kind:null;
 }
 function checkDoc(id,d,all){const kind=kindOf(id,d);if(!kind)return false;try{CHECK[kind](d,id,all);return true}catch{return false}}
 // Names that the app joins into paths, or that mean something to the language itself, never occur
@@ -85,7 +85,7 @@ function plainNames(v){
 // Recovered copies in a backup. One that cannot be checked completely is kept for reading only.
 function checkCopies(f){
   need(f.recovered===undefined||(Array.isArray(f.recovered)&&f.recovered.length<=5000),'its recovered copies are damaged');
-  return (f.recovered||[]).map(r=>{
+  return (f.recovered||[]).filter(r=>!obj(r)||r.data!==undefined).map(r=>{ // an empty copy holds nothing to bring back
     need(obj(r)&&text(r.of,80)&&text(r.why,300)&&num(r.at,0,1e14)&&obj(r.data),'a recovered copy is damaged');
     // Deleted is deleted: such an entry holds nothing else, and never stands for the numbers of the person.
     const good=(id,d,all)=>d?.kind==='gone'?!['profile','mob'].includes(id)&&Object.keys(d).length===1:checkDoc(id,d,all);
