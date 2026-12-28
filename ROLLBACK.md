@@ -25,7 +25,7 @@ What version 1 does not understand:
 
 ## Go forward again
 
-Publish the seven files of version 2. It compares what version 1 wrote with what was confirmed before, repairs what an old copy overwrote, and keeps anything unclear under Settings, Recovered copies.
+Publish the files listed in the README. It compares what version 1 wrote with what was confirmed before, repairs what an old copy overwrote, and keeps anything unclear under Settings, Recovered copies.
 
 ## Put data back
 

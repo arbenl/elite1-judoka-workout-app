@@ -65,7 +65,7 @@ function changes(a,b,at){
   return c;
 }
 const fault=code=>Object.assign(new Error(code),{code});
-const NOISE=new Set(['t0','mins','date']); // when a session was opened is not worth a conflict
+const NOISE=new Set(['t0','t1','mins','date']); // when a session was opened is not worth a conflict
 const setField=(flat,k,v)=>{if(v==null)delete flat[k];else flat[k]=v};
 const same=(flat,k,v)=>(flat[k]??null)===(v??null);
 

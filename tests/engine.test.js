@@ -136,4 +136,12 @@ test('stored max-out sessions obey the present eligibility',()=>{
 test('a max-out week written by version 1 can be picked up again, and half-done sessions stay open',()=>{
  const w={test:true,sessions:E.testWeek(P()).map(({t,...s})=>s)};A.deepEqual(E.testsLeft(w,[]),[0,1,2,3]);A.ok(!E.isDone(w.sessions[0],{done:true,tests:{vj:1}}));A.deepEqual(E.testsLeft(w,[{tests:{vj:1}},{tests:{sn:1,fs:1,ps:1}}]),[0,2,3]);
  const again=E.testWeek(P(),{},{which:[0],had:['vj']});A.deepEqual(again[0].blocks.filter(b=>b.std).map(b=>b.std),['bj','bs','pu'])});
+test('every exercise, drill, test and conditioning block has a moving figure',()=>{
+ require('../moves.js');const need=[...Object.keys(X),...Object.values(LIB.TEST_ITEM),'run','bike','hill',...LIB.M.flatMap(m=>{A.equal(MOVES.DRILL[m.id].length,m.lv.length);return MOVES.DRILL[m.id]})];
+ for(const id of need){A.ok(MOVES.has(id),id);const v=MOVES.svg(id,'a<b');A.ok(v.includes('<animate'),id+' does not move');A.doesNotMatch(v,/NaN|undefined|Infinity/);A.ok(v.includes('a&lt;b'));A.ok(v.length<30000,id+v.length);const q=MOVES.svg(id,'',true);A.ok(!q.includes('<animate')&&!/NaN|undefined/.test(q),id)}
+ A.equal(MOVES.svg('constructor'),'')});
+test('limbs keep their length through every movement',()=>{
+ const seg=(p,i)=>Math.hypot(p[i][0]-p[i+1][0],p[i][1]-p[i+1][1]);
+ for(const id of Object.keys(X)){const v=MOVES.svg(id);for(const m of v.matchAll(/class="b2?" points="[^"]*" ?><animate attributeName="points" values="([^"]*)"/g)){const f=m[1].split(';').map(q=>{const n=q.trim().split(/\s+/).map(Number);return n.reduce((a,x,i)=>(i%2?a[a.length-1].push(x):a.push([x]),a),[])});if(/viewBox/.test(v)&&['facepull','landmine','russian'].includes(id))continue;const l=f.map(p=>seg(p,0));A.ok(Math.max(...l)-Math.min(...l)<.4,id+' '+Math.min(...l)+' '+Math.max(...l))}}});
+test('a tested lift stays tested when training raised its number',()=>{const v=P().v,p={...P(),v:{...v,bs:350},v0:v,est:{}};A.ok(E.view(p).un.bs);A.ok(!E.view({...p,tested:{bs:1}}).un.bs);A.equal(E.view({...p,tested:{bs:1}}).v.bs,350)});
 if(process.argv[2]==='show'){const w=wk({base:['bj','gi','cp']});for(const s of w.sessions){console.log('\n'+s.name,s.min);for(const b of s.blocks)console.log(' ',b.label,b.rounds+'x',E.blockMin(b).toFixed(1),b.items.map(i=>X[i.id].n+' '+(i.reps||i.sec+'s')+(i.load?'@'+i.load:'')).join(' + ')||b.how)}}

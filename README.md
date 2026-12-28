@@ -10,13 +10,14 @@ A phone-first strength and conditioning log for judo. It writes 45 to 60 minute 
 |---|---|
 | `index.html`, `style.css` | Page and styling |
 | `library.js` | Standards, exercises, mobility levels, safety tables |
+| `moves.js` | The moving figures: key poses of every exercise and drill, drawn as SVG |
 | `engine.js` | Writes weeks and cycles, limits loads, reads logs. No page or storage code |
 | `store.js` | Saves on the device first, then in the person's private account documents |
 | `backup.js` | Checks a backup file completely before anything is replaced |
 | `app.js` | Screens and actions |
 | `tests/` | Tests, a stand-in database, and the untouched version 1 files in `tests/v1` |
 
-There is no build step. The published app is exactly `index.html`, `style.css`, `library.js`, `engine.js`, `store.js`, `backup.js` and `app.js`.
+There is no build step. The published app is exactly `index.html`, `style.css`, `library.js`, `moves.js`, `engine.js`, `store.js`, `backup.js` and `app.js`.
 
 ## Run and test
 
@@ -48,6 +49,12 @@ npm install && npx playwright install chromium && npm run test:browser
 - Without an account: only in that browser. Clearing the browser deletes it, so keep a backup.
 - If two devices change the same thing, one version stays and the other is kept under Settings, Recovered copies.
 - Claude reads the check-in, log and journal only if the person switched that on. It is off for new profiles.
+
+## History
+
+- The calendar shows training days, streaks and mobility days; a tap opens that day.
+- Minutes run from the first set to Finish, on the same day only, and can be corrected in the session.
+- Calories are a rough estimate: 6 MET (vigorous strength training) x bodyweight x minutes.
 
 ## Known limits
 

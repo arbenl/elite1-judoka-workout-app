@@ -14,6 +14,10 @@ const backSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 // The red bar in the middle appears once the day's session is done.
 const mat=done=>`<svg class="mat" viewBox="0 0 48 48" aria-hidden="true"><rect x="3" y="3" width="42" height="42" fill="none" stroke="var(--red)" stroke-width="4"/><path d="M5 19h24M19 29h24M29 5v24M19 19v24" stroke="var(--edge)" fill="none"/><rect x="13" y="18" width="4" height="12" fill="#fff" stroke="var(--ink)"/><rect x="31" y="18" width="4" height="12" fill="var(--mark)"/>${done?'<rect x="22" y="11" width="4" height="26" fill="var(--red)"/>':''}</svg>`;
 const unitBtn=()=>`<button class="unit" data-a="unit" aria-label="Weights in ${kg()?'kilos':'pounds'}. Switch to ${kg()?'pounds':'kilos'}"><span class="${kg()?'on':''}">kg</span><span class="${kg()?'':'on'}">lb</span></button>`;
+// A small moving figure; a tap shows it large with the main cue.
+const fig=(id,name)=>MOVES.has(id)?`<button class="fig" data-a="how" data-id="${id}" data-name="${esc(name)}" aria-label="Show how: ${esc(name)}">${MOVES.svg(id)}</button>`:'';
+const drillFig=(track,lv,name)=>fig(MOVES.DRILL[track]?.[lv],name);
+const COND={bike:'bike',run:'run',hill:'hill'};
 const cap=t=>t[0].toUpperCase()+t.slice(1);
 
 /* ---------- storage ---------- */
@@ -271,7 +275,7 @@ function draft(v,store=st(),n=W()?.n){ // one draft per account and week; practi
 }
 
 /* ---------- small pieces ---------- */
-const TABS=[['today','Today'],['plan','Plan'],['log','Logbook'],['standards','Standards'],['mobility','Mobility']];
+const TABS=[['today','Today'],['plan','Plan'],['log','History'],['standards','Standards'],['mobility','Mobility']];
 const route=()=>location.hash.slice(1)||'today',go=h=>{flushTyping();if(route()===h)render();else location.hash=h};
 const names=c=>c.focus.map(f=>std[f].n).join(' and ');
 const radio=(n,v,t,on)=>`<label><input type="radio" name="${n}" id="${n}-${v}" value="${v}" ${on?'checked':''}><span>${t}</span></label>`,check=(n,v,t,on)=>`<label><input type="checkbox" name="${n}" id="${n}-${v}" value="${v}" ${on?'checked':''}><span>${t}</span></label>`;
@@ -332,6 +336,7 @@ session(k){
   <fieldset class="chips"><legend>How did it feel?</legend>${['Drained','Flat','Solid','Strong'].map((m,i)=>radio('mood',m,m,l.journal?.mood===m)).join('')}</fieldset>
   <fieldset class="chips effort"><legend>Effort, 1 to 10 (optional)</legend>${Array.from({length:10},(_,i)=>radio('rpe',i+1,i+1,l.journal?.rpe===i+1)).join('')}</fieldset>
   <textarea id="jt" maxlength="20000" aria-label="Journal" placeholder="Squats moved fast, grip gave out on the last set of pull-ups…">${esc(l.journal?.text)}</textarea>
+  <label class="f" style="margin-top:14px">Minutes trained (optional)<input id="mins" inputmode="numeric" autocomplete="off" placeholder="${minsOf(l)&&!l.own?minsOf(l)+', timed':'Timed from your first set'}" value="${l.own?esc(minsOf(l)??''):''}"></label>
   <div class="row" style="margin-top:14px"><button class="go" data-a="finish">${l.done?'Save changes':'Finish session'}</button>${l.done?`<button data-a="reopen">Mark as not done</button>`:''}</div></section>`},
 'check-in'(){
   const w=W();
@@ -364,10 +369,13 @@ plan(){
 log(){
   const list=weeks().flatMap(w=>w.sessions.map((s,k)=>({w,s,k,l:L(w,k)}))).filter(q=>q.l).sort((a,b)=>(b.l.date||'').localeCompare(a.l.date||'')||b.w.n-a.w.n||b.k-a.k),ex=[...new Set(list.flatMap(q=>doneSets(q).filter(z=>z.sure).map(z=>z.id)))];
   const loose=orphans(),looseHtml=loose.length?`<h2>Sessions without a plan</h2><p class="s">Logged for a week that was undone, for example on another device. They are kept but do not count.</p>${loose.map(l=>`<details><summary><span class="sum">Week ${l.n}, session ${l.k+1}<small>${l.date?nice(l.date):''}</small></span></summary>${l.journal?.text?`<p>${esc(l.journal.text)}</p>`:''}<p class="s">${looseLines(l)||'No sets logged.'}</p></details>`).join('')}`:'';
-  if(!list.length&&loose.length)return `<h1 tabindex="-1">Logbook</h1>${looseHtml}`;
-  if(!list.length)return '<h1 tabindex="-1">Logbook</h1><p>Your finished sessions, sets and journal entries collect here. Start with today’s session.</p><button class="go" data-go="today">Go to today</button>';
-  return `<div class="row sp"><h1 tabindex="-1">Logbook</h1>${dl?'<button data-a="csv">Export CSV</button>':''}</div>${ex.length?`<label class="f" style="margin-top:14px">Exercise history<select id="hx">${ex.map(i=>`<option value="${i}">${esc(X[i].n)}</option>`).join('')}</select></label><div id="hist"></div>`:''}
-  <label class="f" style="margin-top:14px">Search journal and exercises<input id="q" type="search"></label><div id="ll">${list.map(q=>{const t=lines(q),un=doneSets(q).filter(z=>!z.sure);return `<details data-t="${esc((q.s.name+' '+t+' '+(q.l.journal?.text||'')).toLowerCase())}" ${un.length?'open':''}><summary><span class="sum">${esc(q.s.name)}<small>${q.l.date?nice(q.l.date)+', ':''}week ${q.w.n}${q.l.done?'':', in progress'}${q.l.journal?.rpe?`, effort ${q.l.journal.rpe}`:''}</small></span></summary>${q.l.journal?.text?`<p>${esc(q.l.journal.text)}</p>`:''}<p class="s">${t||'No sets logged.'}</p>${un.map(z=>unsure(q,z)).join('')}</details>`}).join('')}</div>${looseHtml}`},
+  if(!list.length&&loose.length)return `<h1 tabindex="-1">History</h1>${calendar(list)}${looseHtml}`;
+  if(!list.length)return `<h1 tabindex="-1">History</h1>${calendar(list)}<p>Your finished sessions, sets and journal entries collect here. Start with today’s session.</p><button class="go" data-go="today">Go to today</button>`;
+  const groups=[];
+  for(const q of list){const a=weekOf(q.l.date||q.w.start),g=groups.at(-1);if(g?.a===a)g.q.push(q);else groups.push({a,q:[q]})}
+  return `<div class="row sp"><h1 tabindex="-1">History</h1>${dl?'<button data-a="csv">Export CSV</button>':''}</div><div id="calbox">${calendar(list)}</div>
+  <h2>Weekly summary</h2><div id="ll">${groups.map((g,i)=>weekGroup(g,i>=8)).join('')}</div>${groups.length>8?'<p><button data-a="moreWeeks">Show all weeks</button></p>':''}<p class="s">Calories are a rough estimate from your bodyweight and the minutes trained.</p>
+  <h2>Find and compare</h2><label class="f">Search journal and exercises<input id="q" type="search"></label>${ex.length?`<label class="f">Exercise history<select id="hx">${ex.map(i=>`<option value="${i}">${esc(X[i].n)}</option>`).join('')}</select></label><div id="hist"></div>`:''}${looseHtml}`},
 standards(){
   const p=P(),raw=prof(),c=W()&&cyc(W().cycle),hist=all('std'),foc=c?c.focus:[];
   const last=id=>hist.filter(q=>q.id===id).sort((a,b)=>a.date<b.date?1:-1)[0],now=s=>E.shown(s.id,raw),odd=S.filter(s=>E.implausible(s.id,raw));
@@ -412,6 +420,35 @@ function notices(w){
   return h;
 }
 /* logged sets with the exercise they really belong to */
+/* history: calendar, weeks, time and calories */
+const weekOf=d=>plus(d,-local(d).getDay()); // weeks run from Sunday, like the calendar
+const short=d=>local(d).toLocaleDateString('en-US',{month:'short',day:'numeric'});
+const minsOf=l=>{const n=Math.round(+l?.mins);return n>0&&n<=300?n:null};
+// Vigorous strength training is about 6 times the energy used at rest (Compendium of Physical Activities).
+const kcal=m=>Math.round(m*6*3.5*(prof().bw/KG)/200/5)*5;
+const effort=m=>m?`<span class="st"><span>${m} min</span><span>about ${kcal(m)} kcal</span></span>`:'';
+let calMonth=null;
+function calendar(list){
+  const now=today(),ym=calMonth||now.slice(0,7),first=ym+'-01',[y,mo]=ym.split('-').map(Number),days=new Date(y,mo,0).getDate(),lead=local(first).getDay();
+  const on=new Set(list.filter(q=>q.l.done&&q.l.date).map(q=>q.l.date)),drills=mob().days,iso2=n=>`${ym}-${String(n).padStart(2,'0')}`;
+  const cell=n=>{
+    const d=iso2(n),hit=on.has(d),col=(lead+n-1)%7,prev=hit&&col>0&&n>1&&on.has(iso2(n-1)),next=hit&&col<6&&n<days&&on.has(iso2(n+1)),move=!hit&&Object.keys(drills[d]||{}).length>0;
+    const cls=[hit?'on':'',prev?'jl':'',next?'jr':'',d===now?'now':'',d>now?'later':'',move?'mo':''].filter(Boolean).join(' '),what=hit?', trained':move?', mobility':'';
+    return hit?`<button class="${cls}" data-a="calDay" data-d="${d}" aria-label="${short(d)}${what}"><b>${n}</b></button>`:`<span class="${cls}" ${d===now||move?`role="img" aria-label="${short(d)}${d===now?', today':''}${what}"`:''}><b>${n}</b></span>`;
+  };
+  return `<section class="cal" aria-label="Training calendar"><div class="row sp"><button data-a="calMove" data-d="-1" aria-label="Month before">${backSvg}</button><h2>${local(first).toLocaleDateString('en-US',{month:'long',year:'numeric'})}</h2><button data-a="calMove" data-d="1" aria-label="Month after" ${ym>=now.slice(0,7)?'disabled':''}>${backSvg}</button></div>
+  <div class="grid" aria-hidden="true">${['S','M','T','W','T','F','S'].map(d=>`<span class="wd">${d}</span>`).join('')}</div><div class="grid">${'<i></i>'.repeat(lead)}${Array.from({length:days},(_,n)=>cell(n+1)).join('')}</div>
+  <p class="key s"><span class="on"></span>Training <span class="mo"></span>Mobility <span class="now"></span>Today</p></section>`;
+}
+const mainMove=s=>{const b=s.blocks.find(x=>x.items?.some(i=>i.main))||s.blocks.find(x=>x.items?.length),t=s.blocks.find(x=>x.std);return b?(b.items.find(i=>i.main)||b.items[0]).id:t?LIB.TEST_ITEM[t.std]||'run':'run'};
+function weekGroup(g,late){
+  const done=g.q.filter(q=>q.l.done),t=done.reduce((n,q)=>n+(minsOf(q.l)||0),0);
+  return `<section class="wk" ${late?'data-late hidden':''}><header><div><h3>${short(g.a)} – ${short(plus(g.a,6))}</h3><small>${done.length} ${done.length===1?'workout':'workouts'}</small></div>${effort(t)}</header>${g.q.map(entry).join('')}</section>`;
+}
+function entry(q){
+  const t=lines(q),un=doneSets(q).filter(z=>!z.sure),l=q.l,at=l.t1&&iso(new Date(+l.t1))===l.date?', '+new Date(+l.t1).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):'';
+  return `<details id="d-${esc(l.date||'')}-${q.k}" data-date="${esc(l.date||'')}" data-t="${esc((q.s.name+' '+t+' '+(l.journal?.text||'')).toLowerCase())}" ${un.length?'open':''}><summary><span class="tile">${MOVES.svg(mainMove(q.s),'',true)}</span><span class="sum"><small>${l.date?short(l.date)+at:''}</small>${esc(q.s.name)}<small>Week ${q.w.n}${l.done?'':', in progress'}${l.journal?.rpe?`, effort ${+l.journal.rpe}`:''}</small>${effort(minsOf(l))}</span></summary>${l.journal?.text?`<p>${esc(l.journal.text)}</p>`:''}<p class="s">${t||'No sets logged.'}</p>${un.map(z=>unsure(q,z)).join('')}</details>`;
+}
 function doneSets(q){
   const out=[];
   q.s.blocks.forEach((b,bi)=>(b.items||[]).forEach((it,ii)=>{const key=bi+'.'+ii,sets=(q.l.sets?.[key]||[]).filter(z=>z?.d);if(sets.length){const rx=q.l.rx?.[key];out.push({key,bi,ii,sets,sure:E.rxSame(rx,E.rxOf(b,ii)),id:rx?.id||it.id,rx,plan:it.id})}}));
@@ -434,7 +471,7 @@ function flow(full){
   const m=mob(),t=today(),pain=W()?.pain||[],list=M.filter(k=>pain.every(a=>PAIN_TRACK[a].includes(k.id)));
   return (list.length<M.length?`<div class="note"><b>Some drills are out while your ${esc(pain.map(a=>E.AREA_N[a]).join(' and '))} hurts.</b><p>${list.length?'Skip anything that pinches.':'Rest today. Have it checked before you load it.'}</p></div>`:'')+list.map(k=>{
     const lv=Math.min(m.lv[k.id]||0,k.lv.length-1),d=k.lv[lv],days=Object.values(m.days).filter(x=>x[k.id]===lv).length,on=m.days[t]?.[k.id]!=null;
-    return `<section class="track"><div class="row sp" style="flex-wrap:nowrap"><div><h2 style="margin:0;font-size:1.4rem">${d.n}</h2><small>${k.n}, level ${lv+1} of ${k.lv.length}</small></div><button class="tick" aria-pressed="${on}" aria-label="Done today: ${d.n}" data-a="mob" data-id="${k.id}">${tickSvg}</button></div><div class="steps" aria-hidden="true">${k.lv.map((_,i)=>`<i class="${i<lv?'d':i===lv?'n':''}"></i>`).join('')}</div><p><b>${d.d}.</b> ${d.c}</p>${full?`<p class="s">${k.why}</p><p class="s">Move up when: ${d.p}, on three different days. Practised on ${days} ${days===1?'day':'days'} at this level.</p><div class="row">${lv<k.lv.length-1?`<button class="${days>=3?'go':''}" data-a="lv" data-id="${k.id}" data-d="1">${days>=3?'I meet this, move up':'Already easy? Move up'}</button>`:''}${lv?`<button data-a="lv" data-id="${k.id}" data-d="-1">Go back a level</button>`:''}</div>${lv<k.lv.length-1?`<p class="s" style="margin-top:8px">Next: ${k.lv.slice(lv+1).map(x=>x.n).join(', ')}</p>`:''}`:''}</section>`}).join('');
+    return `<section class="track"><div class="row sp" style="flex-wrap:nowrap">${drillFig(k.id,lv,d.n)}<div style="flex:1"><h2 style="margin:0;font-size:1.4rem">${d.n}</h2><small>${k.n}, level ${lv+1} of ${k.lv.length}</small></div><button class="tick" aria-pressed="${on}" aria-label="Done today: ${d.n}" data-a="mob" data-id="${k.id}">${tickSvg}</button></div><div class="steps" aria-hidden="true">${k.lv.map((_,i)=>`<i class="${i<lv?'d':i===lv?'n':''}"></i>`).join('')}</div><p><b>${d.d}.</b> ${d.c}</p>${full?`<p class="s">${k.why}</p><p class="s">Move up when: ${d.p}, on three different days. Practised on ${days} ${days===1?'day':'days'} at this level.</p><div class="row">${lv<k.lv.length-1?`<button class="${days>=3?'go':''}" data-a="lv" data-id="${k.id}" data-d="1">${days>=3?'I meet this, move up':'Already easy? Move up'}</button>`:''}${lv?`<button data-a="lv" data-id="${k.id}" data-d="-1">Go back a level</button>`:''}</div>${lv<k.lv.length-1?`<p class="s" style="margin-top:8px">Next: ${k.lv.slice(lv+1).map(x=>x.n).join(', ')}</p>`:''}`:''}</section>`}).join('');
 }
 
 /* ---------- session blocks, logged round by round ---------- */
@@ -455,15 +492,15 @@ function block(w,k,bi){
   const s=w.sessions[k],b=s.blocks[bi],min=`<small>${Math.round(E.blockMin(b))} min</small>`;
   if(b.kind==='warm'){
     const on=!!l.warm?.[bi];
-    return `<details class="card" ${on||bi?'':'open'}><summary>${title(b)} <small>${b.min} min</small>${on?' <span class="pill d">Done</span>':''}</summary><p>${esc(b.how)}</p>${(b.drills||[]).map(q=>{const d=drill(q.track,q.level);return `<p><b>${d.n}</b>, 45 s each side or 90 s in all. <span class="s">${d.c}</span></p>`}).join('')}<button data-a="warm" data-b="${bi}">${on?'Not done yet':'Done'}</button></details>`;
+    return `<details class="card" ${on||bi?'':'open'}><summary>${title(b)} <small>${b.min} min</small>${on?' <span class="pill d">Done</span>':''}</summary><p>${esc(b.how)}</p>${(b.drills||[]).map(q=>{const d=drill(q.track,q.level);return `<div class="dr">${drillFig(q.track,Math.min(q.level,M.find(m=>m.id===q.track).lv.length-1),d.n)}<p><b>${d.n}</b>, 45 s each side or 90 s in all. <span class="s">${d.c}</span></p></div>`}).join('')}<button data-a="warm" data-b="${bi}">${on?'Not done yet':'Done'}</button></details>`;
   }
   if(b.kind==='test'){
     const q=std[b.std],v=l.tests?.[b.std];
-    return `<section class="blk"><header><h2 style="margin:0">${title(b)}</h2>${min}</header><p>${esc(b.how)}</p><div class="row" style="align-items:end"><label class="f" style="margin:0">${HINT(q)}<input id="t-${b.std}" ${q.kind==='load'?'data-load':''} autocomplete="off" inputmode="${q.kind==='sec'?'text':'decimal'}" value="${v==null?'':q.kind==='sec'?mmss(v):q.kind==='load'?show(v):v}"></label><button data-a="test" data-b="${bi}" data-id="${b.std}">${v==null?'Save result':'Saved, change it'}</button></div><p class="err" id="te-${b.std}" role="alert"></p></section>`;
+    return `<section class="blk"><header><h2 style="margin:0">${title(b)}</h2>${min}</header><div class="dr">${fig(LIB.TEST_ITEM[b.std]||'run',q.n)}<p>${esc(b.how)}</p></div><div class="row" style="align-items:end"><label class="f" style="margin:0">${HINT(q)}<input id="t-${b.std}" ${q.kind==='load'?'data-load':''} autocomplete="off" inputmode="${q.kind==='sec'?'text':'decimal'}" value="${v==null?'':q.kind==='sec'?mmss(v):q.kind==='load'?show(v):v}"></label><button data-a="test" data-b="${bi}" data-id="${b.std}">${v==null?'Save result':'Saved, change it'}</button></div><p class="err" id="te-${b.std}" role="alert"></p></section>`;
   }
   if(b.kind==='cond'){
     const q=l.cond?.[bi];
-    return `<section class="blk"><header><h2 style="margin:0">${title(b)}</h2>${min}</header><p><b>${b.rounds} ${b.rounds===1?'round':'rounds'}.</b> ${esc(b.how)}</p><div class="set" style="grid-template-columns:minmax(0,1fr) 56px"><input id="c-${bi}" data-c="${bi}" autocomplete="off" maxlength="200" placeholder="Distance, calories, pace" aria-label="Conditioning result" value="${esc(q?.t)}"><button class="tick" aria-label="Conditioning done" aria-pressed="${!!q?.d}" data-a="cond" data-b="${bi}">${tickSvg}</button></div></section>`;
+    return `<section class="blk"><header><h2 style="margin:0">${title(b)}</h2>${min}</header><div class="dr">${fig(COND[b.mode]||(/bike/i.test(b.label)?'bike':/hill/i.test(b.label)?'hill':'run'),b.label)}<p><b>${b.rounds} ${b.rounds===1?'round':'rounds'}.</b> ${esc(b.how)}</p></div><div class="set" style="grid-template-columns:minmax(0,1fr) 56px"><input id="c-${bi}" data-c="${bi}" autocomplete="off" maxlength="200" placeholder="Distance, calories, pace" aria-label="Conditioning result" value="${esc(q?.t)}"><button class="tick" aria-label="Conditioning done" aria-pressed="${!!q?.d}" data-a="cond" data-b="${bi}">${tickSvg}</button></div></section>`;
   }
   b.items.forEach((_,ii)=>{if(leftover(l,b,bi,ii))l={...l,sets:{...l.sets,[bi+'.'+ii]:[]}}});
   const n=rounds(b,l,bi),many=b.items.length>1,tag=ii=>many?'ABCDE'[0]+(ii+1):'';
@@ -484,7 +521,7 @@ function block(w,k,bi){
     return `<div class="rnd"><h4>Round ${j+1} of ${n}</h4>${b.items.map((_,ii)=>row(j,ii)).join('')}</div>`;
   }).join('');
   return `<section class="blk ${isFocus(b)?'main':''}">${isFocus(b)?'<span class="pill">Focus</span>':''}<header><h2 style="margin:0;${isFocus(b)?'font-size:1.75rem':''}">${title(b)}</h2>${min}</header><small>${kind}, rest ${mmss(b.rest)}${b.ramp?', after 3 lighter ramp-up sets':''}${b.eased?', eased for soreness':''}</small>
-  ${b.items.map((it,ii)=>{const x=X[it.id];return `<div class="ex"><span>${tag(ii)}</span><div><b>${esc(x.n)}</b><br><small>${amount(it)}${x.t!=='sec'&&x.unit!=='m'?' reps':''}${x.side?' each side':''}${it.load?`, ${shownLoad(it)}${x.per?' '+x.per:''}`:''}${it.main?` (${Math.round(100*toLb(+target(it.load))/(P().v[x.ref]*x.k))}% of 1RM)`:''}</small></div><button data-a="swap" data-b="${bi}" data-i="${ii}" aria-label="Swap ${esc(x.n)}">Swap</button><p>${it.find?'Not tested yet: find a comfortable weight. ':''}${x.c} ${esc(lastDone(it.id,w,k))}</p></div>`}).join('')}
+  ${b.items.map((it,ii)=>{const x=X[it.id];return `<div class="ex">${fig(it.id,x.n)}<div><b>${tag(ii)?`<i>${tag(ii)}</i> `:''}${esc(x.n)}</b><br><small>${amount(it)}${x.t!=='sec'&&x.unit!=='m'?' reps':''}${x.side?' each side':''}${it.load?`, ${shownLoad(it)}${x.per?' '+x.per:''}`:''}${it.main?` (${Math.round(100*toLb(+target(it.load))/(P().v[x.ref]*x.k))}% of 1RM)`:''}</small></div><button data-a="swap" data-b="${bi}" data-i="${ii}" aria-label="Swap ${esc(x.n)}">Swap</button><p>${it.find?'Not tested yet: find a comfortable weight. ':''}${x.c} ${esc(lastDone(it.id,w,k))}</p></div>`}).join('')}
   ${un.length?un.map(z=>unsure({w,k},z)).join(''):`${roundsHtml}<div class="row"><button class="link" data-a="add" data-b="${bi}">Add a round</button>${swapped?`<button class="link" data-a="unswap" data-b="${bi}">Undo swap</button>`:''}</div>`}</section>`;
 }
 function cockpit(){
@@ -500,7 +537,7 @@ function cockpit(){
 }
 function redraw(bi,focusSel){
   if(safeNow(W(),curK()).changed){render(true);return} // a correction arrived meanwhile
-  const el=$('#b'+bi);if(!el)return;el.innerHTML=block(W(),curK(),bi);cockpit();if(focusSel)el.querySelector(focusSel)?.focus({preventScroll:false})}
+  const el=$('#b'+bi);if(!el)return;el.innerHTML=block(W(),curK(),bi);cockpit();figures(el);if(focusSel)el.querySelector(focusSel)?.focus({preventScroll:false})}
 
 /* ---------- drawing the page ---------- */
 let shownRoute='',lastPrint='',page='';
@@ -537,6 +574,11 @@ function render(keep){
     view.innerHTML='<h1 tabindex="-1">This page could not be shown</h1><p>Your log is not deleted. Save a backup, then reload the page. If it happens again, restore the backup or go back to an earlier copy in Settings.</p><div class="row"><button class="go" data-a="backup">Save a backup</button><button data-a="reload">Reload</button></div>';
   }
 }
+// Figures move only while they are on screen, and not at all for people who prefer less motion.
+const calm=matchMedia('(prefers-reduced-motion: reduce)'),onScreen='IntersectionObserver' in self?new IntersectionObserver(a=>a.forEach(e=>{if(e.isIntersecting&&!calm.matches)e.target.unpauseAnimations();else e.target.pauseAnimations()})):null;
+function figures(root){
+  for(const g of root.querySelectorAll('svg.mv')){if(!g.querySelector('animate'))continue;if(calm.matches){g.pauseAnimations();g.setCurrentTime(1)}else onScreen?.observe(g)}
+}
 function draw(keep){
   pageKg=prof()?.unit==='kg';
   if(shownRoute===route()&&lastPlan!==planPrint())swapDraft(); // another exercise now: no editor stays open
@@ -560,7 +602,7 @@ function draw(keep){
   board();
   view.innerHTML=(real.status==='fail'&&!sand&&!lostSight?'<p class="note">Your account is not reachable right now. Entries stay on this device and sync when it returns.</p>':'')+h;
   $('#tabs').innerHTML=TABS.map(([k,n])=>`<a href="#${k}" class="${k===r||(k==='today'&&lift)||(k==='plan'&&r==='check-in')?'on':''}" ${k===r?'aria-current="page"':''}>${n}</a>`).join('');$('#tabs').hidden=!prof();
-  cockpit();if($('#hx'))drawHist();
+  cockpit();onScreen?.disconnect();figures(view);if($('#hx'))drawHist();
   if(shownRoute!==r){if(shownRoute&&!keep){scrollTo(0,0);view.querySelector('h1')?.focus({preventScroll:true})}shownRoute=r}
   lastPrint=printOf();
 }
@@ -671,7 +713,7 @@ const A={
     flushTyping();
     const k=curK(),w=W(),was=L(w,k)?.done;
     if(testWait(w,k)){render();return}
-    edit(k,l=>{l.done=true;if(!was){l.date=today();l.mins=Math.min(180,Math.round((Date.now()-(l.t0||Date.now()))/60000))}l.journal={...l.journal}});
+    edit(k,l=>{l.done=true;if(!was){const began=l.t0||Date.now(),m=Math.round((Date.now()-began)/60000);l.date=today();l.t1=Date.now();if(!l.own)l.mins=m>0&&m<=180&&iso(new Date(began))===l.date?m:null}l.journal={...l.journal}});
     if($('#jt').value!==(seen.jt||''))writeText(k,w,'jt',$('#jt').value);
     stopT();toast(E.isDone(w.sessions[k],L(w,k))||w.sessions[k].rest?'Session saved.':w.sessions[k].test?'Saved. Tests without a result stay open.':'Saved. Less than half of the sets are logged, so it will not count as a full session.');go('today');
   },
@@ -679,7 +721,7 @@ const A={
   reopen(){edit(curK(),l=>{l.done=false});render()},
   swap(b){
     const {b:bi,i}=b.dataset,w=W(),it=w.sessions[curK()].blocks[bi].items[i],opts=E.swapOptions(it.id,P(),w.pain);
-    dialog(`Swap ${X[it.id].n.toLowerCase()}`,`<p class="s">${opts.length?'Loads are worked out again. Sets you already logged are set aside, and you can undo this.':'There is no safe swap for this right now. Skip it if you need to.'}</p><div class="stack">${opts.map(a=>`<button data-a="swapTo" data-b="${bi}" data-i="${i}" data-id="${a}">${esc(X[a].n)}</button>`).join('')}<button class="link" data-a="close">Keep it</button></div>`);
+    dialog(`Swap ${X[it.id].n.toLowerCase()}`,`<p class="s">${opts.length?'Loads are worked out again. Sets you already logged are set aside, and you can undo this.':'There is no safe swap for this right now. Skip it if you need to.'}</p><div class="stack">${opts.map(a=>`<button data-a="swapTo" data-b="${bi}" data-i="${i}" data-id="${a}" class="pick">${MOVES.svg(a)}<span>${esc(X[a].n)}</span></button>`).join('')}<button class="link" data-a="close">Keep it</button></div>`);
   },
   swapTo(b){
     const {b:bi,i,id}=b.dataset,k=curK(),w=cp(W()),before=cp(w.sessions[k].blocks[bi]),key=bi+'.'+i;
@@ -740,6 +782,10 @@ const A={
     for(const [id,k,v] of open){const el=document.getElementById(id);if(el)el[k]=v}
     view.parentNode.querySelector('.unit')?.focus({preventScroll:true});
   },
+  how(b){const id=b.dataset.id,x=X[id];dialog(b.dataset.name,`<div class="big">${MOVES.svg(id,b.dataset.name)}</div>${x?`<p>${x.c}</p>${x.side?'<p class="s">One side, then the other.</p>':''}`:''}<p class="s">The figure shows the path of the movement, not every detail.</p><button data-a="close">Close</button>`)},
+  calMove(b){const now=today().slice(0,7),[y,m]=(calMonth||now).split('-').map(Number),d=new Date(y,m-1+ +b.dataset.d,1),v=iso(d).slice(0,7);calMonth=v>=now?null:v;const box=b.closest('.cal'),dir=b.dataset.d,list=weeks().flatMap(w=>w.sessions.map((s,k)=>({l:L(w,k)}))).filter(q=>q.l);box.outerHTML=calendar(list);$(`.cal [data-d="${dir}"]:not(:disabled)`)?.focus()},
+  calDay(b){const all=[...view.querySelectorAll(`#ll details[data-date="${b.dataset.d}"]`)];if(!all.length)return;all.forEach(d=>{d.open=true;d.closest('.wk').hidden=false});all[0].scrollIntoView({block:'start',behavior:'smooth'});all[0].querySelector('summary').focus({preventScroll:true})},
+  moreWeeks(b){view.querySelectorAll('.wk').forEach(x=>{x.hidden=false;delete x.dataset.late});b.remove()},
   t30(){end=Math.max(end,Date.now())+30000;$('#timer').classList.remove('up');tick()},tx:stopT,tback(){go('session-'+lastK)},
   reload(){location.reload()},
   noAccount(){goLocal()},
@@ -799,7 +845,7 @@ function fill(f){
   w.sessions.forEach((s,k)=>{
     if(s.rest)return;
     edit(k,l=>{
-      l.done=true;l.date=plus(w.start,w.days[k]);l.journal={mood:{easy:'Strong',ok:'Solid',hard:'Drained'}[f],rpe:{easy:6,ok:7,hard:10}[f],text:{easy:'Practice entry: everything moved fast and I had more in the tank.',ok:'Practice entry: hard but every set was clean.',hard:'Practice entry: legs were heavy from randori and I missed reps on the last sets.'}[f]};
+      l.done=true;l.date=plus(w.start,w.days[k]);l.mins=s.min;l.own=1;l.journal={mood:{easy:'Strong',ok:'Solid',hard:'Drained'}[f],rpe:{easy:6,ok:7,hard:10}[f],text:{easy:'Practice entry: everything moved fast and I had more in the tank.',ok:'Practice entry: hard but every set was clean.',hard:'Practice entry: legs were heavy from randori and I missed reps on the last sets.'}[f]};
       s.blocks.forEach((b,bi)=>{
         if(b.std){const v=Math.round(E.shown(b.std,prof())*(w.test?GAIN[std[b.std].kind]:1));l.tests=l.tests||{};l.tests[b.std]=v;l.tdate=l.date;record(b.std,v,'test',`std-${b.std}-w${w.n}`)}
         else if(b.kind==='cond')l.cond={...l.cond,[bi]:{d:1}};
@@ -824,7 +870,7 @@ function practice(f){
 
 /* ---------- events ---------- */
 // Everything else writes, or offers something to do, and needs a page that is up to date.
-const FREE=new Set(['unit','close','reload','t30','tx','tback','noAccount','backup','copyBackup','pasteOpen','checkRestore','doRestore','csv','sandOn','sandOff','mobStart','notNow']);
+const FREE=new Set(['unit','how','calMove','calDay','moreWeeks','close','reload','t30','tx','tback','noAccount','backup','copyBackup','pasteOpen','checkRestore','doRestore','csv','sandOn','sandOff','mobStart','notNow']);
 const MOVED='Something changed on another device, so this page was updated first. Nothing was written.';
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a],[data-go]');if(!b)return;
@@ -835,7 +881,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('input',e=>{
   const t=e.target,d=t.dataset;
-  if((d.p||d.c||t.id==='jt'||t.name==='mood'||t.name==='rpe')&&outdated()){
+  if((d.p||d.c||t.id==='jt'||t.id==='mins'||t.name==='mood'||t.name==='rpe')&&outdated()){
     if(t.id==='jt'&&samePage()){const v=t.value;typed=()=>writeText(curK(),W(),'jt',v)}
     keepTyped();render(true);toast('Something changed on another device, so this page was updated first.');return;
   }
@@ -855,6 +901,7 @@ document.addEventListener('input',e=>{
   }
   else if(d.c){const w=W(),k=curK(),v=t.value;typing(()=>quietly(()=>writeText(k,w,d.c,v)))}
   else if(t.id==='jt'){const w=W(),k=curK(),v=t.value;typing(()=>quietly(()=>writeText(k,w,'jt',v)))}
+  else if(t.id==='mins'){const n=E.parseNum(t.value),ok=t.value.trim()===''||(Number.isInteger(n)&&n>0&&n<=300);t.setAttribute('aria-invalid',!ok);if(ok)quietly(()=>edit(curK(),l=>{if(t.value.trim()){l.mins=n;l.own=1}else if(l.own){l.mins=null;delete l.own}}))}
   else if(t.name==='mood'||t.name==='rpe'){flushTyping();const v=t.name==='rpe'?+t.value:t.value;quietly(()=>edit(curK(),l=>{l.journal={...l.journal,[t.name]:v}}))}
   else if(t.closest('#fc')&&!samePage()){render(true);toast(MOVED)}
   else if(t.closest('#fc')){$('#painf').hidden=!$('#hurt-yes').checked;draft(survey(true))}
@@ -864,7 +911,7 @@ document.addEventListener('input',e=>{
       if(document.querySelector('.un')?.textContent!==t.value)for(const el of view.querySelectorAll('#fp input[data-load]'))el.value=inUnit(el,f);
       document.querySelectorAll('.un').forEach(x=>{x.textContent=t.value});
     }else if((t.value==='kg')!==kg())A.unit()}
-  else if(t.id==='q'){const q=t.value.toLowerCase();document.querySelectorAll('#ll details').forEach(x=>{x.hidden=!x.dataset.t.includes(q)})}
+  else if(t.id==='q'){const q=t.value.toLowerCase();document.querySelectorAll('#ll details').forEach(x=>{x.hidden=!x.dataset.t.includes(q)});document.querySelectorAll('#ll .wk').forEach(x=>{x.hidden=q?!x.querySelector('details:not([hidden])'):'late' in x.dataset})}
 });
 document.addEventListener('focusout',()=>{if(typed)flushTyping();setTimeout(lateDraw,300)}); // what arrived while typing is drawn now
 // Never between a press and its release: the button would be replaced under the finger.

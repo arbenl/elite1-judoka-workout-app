@@ -397,6 +397,30 @@ T('Today shows no maximum attempts on a required rest day',async()=>{
   await go('today');const t=await p.textContent('main');A.match(t,/Rest first/);A.match(t,/opens in 1 day/);A.doesNotMatch(t,/attempts|Two misses/);A.equal(await p.locator('[data-go^=session]').count(),0);A.deepEqual(errors,[]);await c.close();
 });
 
+T('history: calendar, streaks, weeks, minutes and calories',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');await tickAll(p);await p.fill('#mins','48');await p.fill('#jt','calendar day');await p.click('[data-a=finish]');await settle(1200);let l=(await main())['log-001-0'];A.equal(l.mins,48);A.ok(l.t1>0);
+  await p.evaluate(()=>{const m=window.mainDocs(),l=JSON.parse(JSON.stringify(m['log-001-0'])),put=(k,d,mins)=>{m['log-001-'+k]={...JSON.parse(JSON.stringify(l)),k,date:d,mins,t1:undefined,sets:{},rx:{},journal:{text:'day '+d,rpe:6}}};put(1,'2026-03-03',30);put(2,'2026-03-04',null);put(3,'2026-03-20',0);m.mob={kind:'mob',lv:{},days:{'2026-03-10':{hip:0}}};window.db.emit()});await p.waitForTimeout(200);
+  await go('log');const t=await p.textContent('#ll');A.match(t,/48 min/);A.match(t,/about 455 kcal/);A.match(t,/Mar 1 – Mar 7[\s\S]*2 workouts[\s\S]*30 min/);A.doesNotMatch(t,/ 0 min|null|NaN|undefined/);A.equal(await p.locator('.grid .now').count(),1);A.equal(await p.locator('[data-a=calMove][data-d="1"]').isDisabled(),true);
+  for(let i=0;i<40&&!/March 2026/.test(await p.textContent('.cal h2'));i++)await p.click('[data-a=calMove][data-d="-1"]');
+  A.deepEqual(await p.locator('.grid button').evaluateAll(b=>b.map(x=>[x.textContent,x.className])),[['3','on jr'],['4','on jl'],['20','on']]);A.equal(await p.locator('.grid .mo').textContent(),'10');A.equal(await p.locator('.grid i').count(),0);
+  await p.click('.grid button >> nth=2');await p.waitForTimeout(100);A.equal(await p.locator('details[data-date="2026-03-20"]').getAttribute('open'),'');await p.fill('#q','calendar day');A.equal(await p.locator('#ll details:visible').count(),1);A.equal(await p.locator('.wk:visible').count(),1);await p.fill('#q','');
+  await go('session-0');await p.fill('#mins','');await p.click('[data-a=finish]');await settle(1200);A.equal((await main())['log-001-0'].mins,null);await go('session-0');await p.fill('#mins','abc');A.equal(await p.getAttribute('#mins','aria-invalid'),'true');A.deepEqual(errors,[]);await c.close();
+});
+
+T('a training best raises the number and keeps the lift tested',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:{...PROFILE,est:{}}}});for(let k=0;k<4;k++){await go('session-'+k);await tickAll(p);await p.click('[data-a=finish]');await p.waitForTimeout(40)}await settle(900);
+  await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));w.b=1;w.wk=5;m['week-001']=w;m['cycle-1']={...m['cycle-1'],test:false};const l=JSON.parse(JSON.stringify(m['log-001-0'])),k=Object.keys(l.rx).find(x=>l.rx[x].id==='bs');l.sets[k][0]={w:320,r:5,d:1};m['log-001-0']=l;window.db.emit()});await p.waitForTimeout(200);
+  await go('check-in');await checkIn(p);await p.waitForSelector('h1:has-text("Week 2")');await settle(1500);const q=(await main()).profile;A.ok(q.v.bs>370,q.v.bs);A.equal(q.tested.bs,1);A.equal(await p.evaluate(q=>!!ENG.view(q).un.bs,q),false);A.deepEqual(errors,[]);await c.close();
+});
+
+T('figures move in the session, open large with a tap, and rest off screen',async()=>{
+  const {c,p,errors,go}=await open('plain',{start:false});await p.fill('#p-bw','80');for(const [k,v] of Object.entries({bs:120,bn:90,dl:150,fs:100,pc:80,sn:55}))await p.fill('#p-'+k,String(v));await p.click('#fp .go');await p.click('text=Write week 1');await p.waitForSelector('.hero');
+  for(let k=0;k<4;k++){await go('session-'+k);const n=await p.evaluate(()=>[document.querySelectorAll('.ex').length,document.querySelectorAll('.ex .fig svg').length]);A.ok(n[0]>0);A.equal(n[0],n[1])}
+  await go('session-0');await p.waitForTimeout(250);const st=await p.evaluate(()=>[...document.querySelectorAll('svg.mv')].map(s=>[s.getBoundingClientRect().top<innerHeight&&s.getBoundingClientRect().bottom>0,s.animationsPaused()]));A.ok(st.some(x=>x[0]&&!x[1]));A.ok(st.filter(x=>!x[0]).every(x=>x[1]));
+  await p.click('.ex .fig >> nth=0');A.equal(await p.locator('#dlg .big svg[role=img]').count(),1);await p.click('#dlg [data-a=close]');A.equal(await p.evaluate(()=>Object.keys(JSON.parse(localStorage.getItem('judo:local')).docs).some(k=>k.startsWith('log'))),false);
+  await go('mobility');A.equal(await p.locator('.track .fig').count(),4);await p.emulateMedia({reducedMotion:'reduce'});await p.reload();await p.waitForSelector('.track');A.ok((await p.evaluate(()=>[...document.querySelectorAll('svg.mv')].every(s=>s.animationsPaused()))));A.deepEqual(errors,[]);await c.close();
+});
+
 for(const [name,size,scheme] of [['320 px light',{width:320,height:640},'light'],['390 px dark',{width:390,height:844},'dark'],['430 px light',{width:430,height:932},'light'],['desktop dark',{width:1200,height:800},'dark']])T(`layout, ${name}`,async()=>{
   const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE},size,scheme}),bad=[];
   for(const big of [false,true]){

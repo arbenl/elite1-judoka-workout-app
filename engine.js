@@ -366,7 +366,7 @@ function autoAdjust(sv,week,logs){
   if(sv.mat>=4){cond=-1;why.push(`${sv.mat} mat sessions already cover a lot of conditioning, so the finishers are shorter.`)}
   for(const k in L.lifts){if(L.lifts[k]<0){lift[k]=-.05;why.push(`${std[k].n}: missed reps, so it drops 5%.`)}else if(L.lifts[k]>0&&step>0&&!pain.length){lift[k]=.025;why.push(`${std[k].n}: you beat the target, so it gets an extra 2.5%.`)}}
   if(pain.length){if(step>0&&why.length)why.shift();step=0;vol=Math.min(vol,0);why.unshift(`Sharp pain in: ${pain.map(a=>AREA_N[a]).join(', ')}. Everything that loads it is out this week. Have it checked before you load it again.`)}
-  if(L.unsure)why.push('Some sets have no confirmed exercise, so they were not counted. You can confirm them in the logbook.');
+  if(L.unsure)why.push('Some sets have no confirmed exercise, so they were not counted. You can confirm them under History.');
   return {source:'rules',step,vol,count,cond,ease,lift,hold,pain,swaps:[],why};
 }
 const AREA_N={legs:'legs',back:'back',push:'chest and shoulders',core:'core',grip:'grip and forearms'};

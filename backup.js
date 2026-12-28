@@ -60,6 +60,7 @@ const CHECK={
     for(const k in d.rx||{})need(goodRx(d.rx[k]),id+' has a damaged prescription');
     need(d.replaced===undefined||(Array.isArray(d.replaced)&&d.replaced.every(q=>obj(q)&&goodSets(q.sets||[])&&(!q.rx||goodRx(q.rx)))),id+' is damaged');
     for(const k in d.tests||{})need(Object.hasOwn(std,k)&&num(d.tests[k],0,6000),id+' has a test result that is not valid');
+    need(d.mins==null||num(d.mins,0,1440),id+' has a duration that is not valid');need(d.t1==null||num(d.t1,0,1e14),id+' has a time that is not valid');
     const j=d.journal;need(j===undefined||(obj(j)&&(j.text===undefined||text(j.text,50000))&&(j.rpe==null||num(j.rpe,1,10))),id+' has a damaged journal');
   },
   std(d,id){need(Object.hasOwn(std,d.id)&&num(d.raw,0,6000)&&num(d.one,0,6000)&&date(d.date),id+' is not valid')}
