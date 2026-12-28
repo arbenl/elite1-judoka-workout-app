@@ -25,6 +25,26 @@ test('a save reaches the account and is only then called saved',async()=>{
   s.save('log-1',log({journal:{text:'hi'}}));A.equal(s.label(),'Saving…');
   await settle(120);A.equal(s.label(),'Saved');A.equal(main(db)['log-1'].journal.text,'hi');
 });
+test('the echo of our own write is no change, not even for empty groups',async()=>{
+  const db=new Fake,{s}=device(db);await settle();
+  s.save('log-1',log({rx:{},sets:{'2.0':[]},replaced:[]}));const mine=STORE.canon(s.docs['log-1']);
+  await settle(150);A.equal(s.label(),'Saved');A.equal(STORE.canon(s.docs['log-1']),mine);
+});
+test('a listener slower than our sending never takes the page back to an older version',async()=>{
+  const db=new Fake,{s}=device(db),seen=[];await settle();
+  db.slowWrite=5;db.slowEcho=150;s.save('log-1',log({rx:{'2.0':rx('bs')}}));
+  for(let i=1;i<=4;i++){s.update('log-1',d=>{d.sets['2.0']=[...(d.sets['2.0']||[]),{w:200,r:5,d:1}]});for(let j=0;j<20;j++){await settle(3);seen.push((s.docs['log-1'].sets['2.0']||[]).length-i)}}
+  for(let j=0;j<80;j++){await settle(5);seen.push((s.docs['log-1'].sets['2.0']||[]).length-4)}
+  A.ok(seen.every(d=>d===0),seen.join());A.equal(s.label(),'Saved');A.equal(s.recovered.length,0);A.equal(main(db)['log-1'].sets['2.0'].length,4);
+});
+test('another device that takes a tick back is still heard, also when its checkpoint is late',async()=>{
+  const db=new Fake,a=device(db),b=device(db);await settle();
+  a.s.save('log-1',log({rx:{'2.0':rx('bs')},sets:{'2.0':[{w:200,r:5}]}}));await settle(150);
+  a.s.update('log-1',d=>{d.sets['2.0'][0].d=1});await settle(150);A.equal(b.s.docs['log-1'].sets['2.0'][0].d,1);
+  db.slowEcho=60;b.s.update('log-1',d=>{delete d.sets['2.0'][0].d});await settle(500);
+  for(const x of [a,b]){A.equal(x.s.docs['log-1'].sets['2.0'][0].d,undefined);A.equal(x.s.recovered.length,0)}
+  A.equal(main(db)['log-1'].sets['2.0'][0].d,undefined);
+});
 test('two devices editing different parts of one session both survive',async()=>{
   const db=new Fake;main(db)['log-1']=log();
   const a=device(db),b=device(db);await settle();

@@ -541,6 +541,26 @@ T('undoing a swap keeps numbers without a tick, and a wrong weight never gets in
   await go('profile');await p.click('[data-a=backup]');await p.waitForSelector('#bt');A.equal(await p.evaluate(t=>BACKUP.checkBackup(t).error??null,await p.inputValue('#bt')),null);A.deepEqual(errors,[]);await c.close();
 });
 
+// Slow sending, and the news of our own write reaches the page just while a field is open.
+for(const [write,echo] of [[0,0],[250,250],[100,1500]])T(`our own changes never count as another device: writes ${write} ms, echo ${echo} ms`,async()=>{
+  const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE}});await go('session-0');await p.evaluate(([w,e])=>{window.db.slowWrite=w;window.db.slowEcho=e},[write,echo]);
+  const id=await p.locator('.blk:has(.set .tgt:has-text(" lb "))').first().evaluate(e=>e.closest('[id^=b]').id),blk=p.locator('#'+id);
+  await blk.locator('.tgt').first().click();await blk.locator('.ed input[data-p=w]').first().fill('175');
+  await blk.locator('[data-a=swap]').first().click();await p.click('#dlg [data-a=swapTo] >> nth=0');
+  await blk.locator('.tgt').first().click();await arrives(p,()=>(window.mainDocs()['log-001-0']?.replaced||[]).length===1);await p.waitForTimeout(echo+500); // the field stays open all the while
+  await blk.locator('.ed input[data-p=r]').first().fill('4');await p.waitForTimeout(900+write*4);
+  await blk.locator('[data-a=unswap]').click();
+  await arrives(p,()=>(window.mainDocs()['log-001-0'].replaced||[]).some(q=>q.sets.some(z=>z?.r===4&&!z.d)));
+  A.deepEqual((await p.evaluate(()=>window.toasts)).filter(t=>/another device/.test(t)),[]);A.deepEqual(errors,[]);await c.close();
+});
+T('a page that is really behind another device still writes nothing',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');
+  await p.locator('.set .tgt').first().click();await p.locator('.ed input[data-p=r]').first().fill('4');await settle(1200);
+  await p.evaluate(()=>{const m=window.mainDocs(),l=m['log-001-0'];m['log-001-0']={...l,journal:{text:'from the other phone'}};window.db.emit()});await p.waitForTimeout(150);
+  const before=JSON.stringify((await main())['log-001-0'].warm||null);await p.evaluate(()=>document.querySelector('[data-a=warm]').click());await settle();
+  A.match((await p.evaluate(()=>window.toasts)).join(),/Nothing was written/);const l=(await main())['log-001-0'];A.equal(JSON.stringify(l.warm||null),before);A.equal(l.journal.text,'from the other phone');A.deepEqual(errors,[]);await c.close();
+});
+
 T('figures share one clock, however often they start and stop',async()=>{
   const {c,p}=await open('account',{seed:{profile:PROFILE}});
   const n=await p.evaluate(async()=>{const g=document.querySelector('.hero svg[data-mv]');let asked=0;const raf=requestAnimationFrame;window.requestAnimationFrame=f=>{asked++;return raf(f)};for(let i=0;i<20;i++){MOVES.stop(g);MOVES.play(g)}asked=0;await new Promise(r=>setTimeout(r,500));window.requestAnimationFrame=raf;return asked});
