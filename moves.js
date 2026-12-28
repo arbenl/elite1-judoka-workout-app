@@ -17,7 +17,7 @@ const shoulder=p=>add(p.h,[TORSO*Math.sin(p.t*rad),-TORSO*Math.cos(p.t*rad)]);
 function line(fx,fy,sy){const dy=fy-sy,dx=Math.sqrt(58*58-dy*dy),u=34/58,h=[fx+dx*u,fy-dy*u];return {h,t:Math.atan2(fx+dx-h[0],h[1]-sy)/rad,ln:[fx,fy,sy]}}
 const st=(o={})=>({h:[50,54],t:0,f:[50,88],...o});
 const sq=(o={})=>({h:[42,74],t:38,f:[50,88],...o});
-const hinge={h:[38,65],t:62,a:[54,82],f:[50,88]},tall={h:[52,51],t:-4,a:[54,51],f:[51,86]},catchLow={h:[46,60],t:8,r:[4.8,-2.8],f:[50,88]};
+const hinge={h:[38,65],t:62,a:[54,82],f:[50,88]},tall={h:[52,51],t:-4,a:[54,51],f:[51,86]},catchLow={h:[47,60],t:2,r:[3.5,-5.2],f:[50,88]};
 const hang=(o={})=>({h:[50,57],t:0,a:[50,10],f:[45,89],...o});
 const push=(sy,o={})=>{const l=line(10,86,sy);return {...l,f:[10,86],a:[63.5,88],...o}};
 const back=(o={})=>({h:[55,84],t:-90,f:[89,85],...o});
@@ -27,9 +27,9 @@ const bench=box(20,66,42,4)+box(26,70,3,20)+box(54,70,3,20);
 const SIDE={
   bs:{p:[st({t:4,r:[-5,3]}),sq({r:[-5,5]})],w:'bar',on:'s',e:1},
   boxsq:{p:[st({t:4,r:[-5,3]}),sq({h:[37,71],t:36,r:[-5,5]})],w:'bar',on:'s',g:box(20,73,22,17),e:1},
-  fs:{p:[st({r:[4.5,-2.5]}),sq({h:[44,75],t:16,r:[4.8,-3]})],w:'bar',e:-1},
+  fs:{p:[st({r:[3.4,-5.2]}),sq({h:[45,75],t:8,r:[4.2,-5.2]})],w:'bar',e:-1},
   goblet:{p:[st({r:[9,8]}),sq({h:[44,75],t:18,r:[8,8]})],w:'kb',e:-1},
-  ohs:{p:[st({r:[1,-23]}),sq({h:[43,75],t:22,r:[-7,-22]})],w:'bar'},
+  ohs:{p:[st({r:[1,-23.97]}),sq({h:[43,75],t:22,r:[-5,-23.47]})],w:'bar'},
   dl:{p:[hinge,st({a:[53,56]})],w:'bar'},
   trap:{p:[{h:[42,67],t:42,a:[53,80],f:[50,88]},st({a:[51,56]})],w:'bar'},
   rdl:{p:[st({a:[53,56]}),{h:[40,57],t:72,a:[55,72],f:[50,88]}],w:'bar'},
@@ -44,10 +44,10 @@ const SIDE={
   powerclean:{p:[hinge,tall,catchLow],w:'bar',d:2.6,e:-1},
   hangclean:{p:[{h:[41,57],t:46,a:[54,68],f:[50,88]},tall,catchLow],w:'bar',d:2.4,e:-1},
   cleanpull:{p:[hinge,tall],w:'bar'},
-  powersnatch:{p:[hinge,tall,{h:[50,53],t:2,a:[62,26],f:[50,88]},{h:[46,60],t:10,r:[-2,-23],f:[50,88]}],w:'bar',d:2.6},
-  hangsnatch:{p:[{h:[41,57],t:46,a:[54,68],f:[50,88]},tall,{h:[50,53],t:2,a:[62,26],f:[50,88]},{h:[46,60],t:10,r:[-2,-23],f:[50,88]}],w:'bar',d:2.4},
-  pushpress:{p:[st({r:[4.5,-2.5]}),{h:[47,59],t:2,r:[4.5,-2.5],f:[50,88]},st({r:[1,-23]})],w:'bar',d:2.6,e:-1},
-  dbpress:{p:[{h:[45,71],t:0,f:[27,87],f2:[60,88],r:[4.5,-2],r2:[3,20]},{h:[45,71],t:0,f:[27,87],f2:[60,88],r:[1,-23],r2:[3,20]}],w:'db',e:-1,k2:1},
+  powersnatch:{p:[hinge,tall,{h:[50,53],t:2,a:[62,26],f:[50,88]},{h:[46,57],t:6,a:[60.5,14],f:[50,88]},{h:[46,60],t:10,r:[-1,-23.97],f:[50,88]}],w:'bar',d:2.6},
+  hangsnatch:{p:[{h:[41,57],t:46,a:[54,68],f:[50,88]},tall,{h:[50,53],t:2,a:[62,26],f:[50,88]},{h:[46,57],t:6,a:[60.5,14],f:[50,88]},{h:[46,60],t:10,r:[-1,-23.97],f:[50,88]}],w:'bar',d:2.4},
+  pushpress:{p:[st({r:[3.5,-5.2]}),{h:[48.5,58.5],t:0,r:[3.5,-5.2],f:[50,88]},st({r:[8,-11.5]}),st({r:[1,-23.97]})],w:'bar',d:2.6,e:-1},
+  dbpress:{p:[{h:[45,71],t:0,f:[27,87],f2:[60,88],r:[4,-4.6],r2:[3,20]},{h:[45,71],t:0,f:[27,87],f2:[60,88],r:[8,-11.5],r2:[3,20]},{h:[45,71],t:0,f:[27,87],f2:[60,88],r:[1,-23.97],r2:[3,20]}],w:'db',e:-1,k2:1},
   kbswing:{p:[{h:[38,60],t:58,a:[42,72],f:[50,88]},st({r:[23,3]})],w:'kb',d:1.7},
   boxjump:{p:[{h:[28,54],t:0,r:[1,23],f:[28,88]},{h:[22,66],t:40,r:[-16,14],f:[28,88]},{h:[46,38],t:10,r:[14,-14],f:[50,62]},{h:[63,52],t:26,r:[16,8],f:[70,68]},{h:[70,34],t:0,r:[1,23],f:[70,68]}],g:box(56,70,30,20),d:4,one:1},
   cmj:{p:[st(),{h:[43,67],t:42,r:[-13,18],f:[50,88]},{h:[50,41],t:0,r:[2,-23],f:[50,75]}],d:2.9},
@@ -535,16 +535,19 @@ function show(el,u){
   const pose=it.pose(u),value=it.live.map(([,f])=>f(pose,u));
   for(const [n,list] of parts.get(el))for(const k of list)n.setAttribute(it.live[k][0],value[k]);
 }
+let ticking=false; // one clock, however often figures start and stop
+function tick(){if(!ticking&&playing.size){ticking=true;requestAnimationFrame(turn)}}
 function turn(now){
+  ticking=false;
   for(const [el,t] of playing){
     if(!el.isConnected){playing.delete(el);continue}
     t.at??=now-t.u*t.time;t.u=((now-t.at)/t.time)%1;show(el,t.u);
   }
-  if(playing.size)requestAnimationFrame(turn);
+  tick();
 }
 function play(el){
   const it=made.get(el?.dataset.mv);if(!it||playing.has(el))return;
-  playing.set(el,{u:+(el.dataset.at||it.from),time:it.time});if(playing.size===1)requestAnimationFrame(turn);
+  playing.set(el,{u:+(el.dataset.at||it.from),time:it.time});tick();
 }
 function stop(el){const t=playing.get(el);if(t){el.dataset.at=t.u;playing.delete(el)}}
 // For people who prefer less motion: the pose that tells the most.

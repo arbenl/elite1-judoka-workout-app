@@ -524,6 +524,26 @@ T('the bar shows what it logs, skips only in its own session, and Undo never tak
   await go('today');await go('session-0');A.equal(await p.locator('#timer >> text=Undo').isVisible(),false);await go('session-1');A.equal(await bar.getAttribute('data-a'),'warm');A.deepEqual(errors,[]);await c.close();
 });
 
+T('undoing a swap keeps numbers without a tick, and a wrong weight never gets into the log or the backup',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');
+  const box=p.locator('.blk:has(.set .tgt:has-text(" lb "))').first(),id=await box.evaluate(e=>e.closest('[id^=b]').id),blk=p.locator('#'+id);
+  await blk.locator('.tgt:has-text(" lb ")').first().click();const w=blk.locator('.ed input[data-p=w]').first(),r=blk.locator('.ed input[data-p=r]').first();
+  await w.fill('5500');A.equal(await w.getAttribute('aria-invalid'),'true');await r.fill('5');await settle(900);
+  let l=(await main())['log-001-0'];A.ok(Object.values(l.sets).flat().every(q=>!(q?.w>1200)));
+  await w.fill('175');await r.fill('');A.doesNotMatch(await p.textContent('#now .at small'),/×\s*($|\+)|undefined|NaN/);await settle(500);
+  await blk.locator('[data-a=swap]').first().click();await p.click('#dlg [data-a=swapTo] >> nth=0');await settle(500);
+  await blk.locator('.tgt').first().click();await blk.locator('.ed input[data-p=r]').first().fill('4');await settle(900);
+  await blk.locator('[data-a=unswap]').click();await settle(1200);l=(await main())['log-001-0'];
+  A.ok((l.replaced||[]).some(q=>q.sets.some(z=>z?.r===4&&!z.d)),'numbers of the swapped-in exercise are gone');
+  await go('profile');await p.click('[data-a=backup]');await p.waitForSelector('#bt');A.equal(await p.evaluate(t=>BACKUP.checkBackup(t).error??null,await p.inputValue('#bt')),null);A.deepEqual(errors,[]);await c.close();
+});
+
+T('figures share one clock, however often they start and stop',async()=>{
+  const {c,p}=await open('account',{seed:{profile:PROFILE}});
+  const n=await p.evaluate(async()=>{const g=document.querySelector('.hero svg[data-mv]');let asked=0;const raf=requestAnimationFrame;window.requestAnimationFrame=f=>{asked++;return raf(f)};for(let i=0;i<20;i++){MOVES.stop(g);MOVES.play(g)}asked=0;await new Promise(r=>setTimeout(r,500));window.requestAnimationFrame=raf;return asked});
+  A.ok(n<=70,n+' pictures asked for in half a second');await c.close();
+});
+
 // Apple: 44 x 44 points; Android: three to five places in the bar; WCAG 2.2: nothing focused is hidden, no dragging needed.
 for(const width of [320,390])T(`mobile standards at ${width} px: reach, size, text, no sideways scroll`,async()=>{
   const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE},size:{width,height:width===320?568:844}});

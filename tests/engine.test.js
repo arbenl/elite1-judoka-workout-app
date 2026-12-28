@@ -150,6 +150,11 @@ test('movement is smooth: no jumps between pictures, and it ends where it starts
 test('jumps never go backwards off a box, the neck hold keeps the head still, every exercise names its muscles',()=>{
  for(const id of ['boxjump','depth','broad']){const x=MOVES.film(id).map(p=>p.shin[1][0]);x.forEach((v,i)=>A.ok(!i||v>=x[i-1]-.1,id))}
  const h=MOVES.film('neck').map(p=>p.head);for(const q of h)A.ok(Math.hypot(q[0]-h[0][0],q[1]-h[0][1])<.01);for(const id of MOVES.ids)A.ok(MOVES.muscles(id).length&&!MOVES.muscles(id).includes(undefined),id)});
+test('the figures teach safe technique: free face, straight arms overhead, high elbows in the rack',()=>{
+ const inHead=f=>{const n=[f.head[0]-f.s[0],f.head[1]-f.s[1]],l=Math.hypot(...n),d=[f.held[0]-f.head[0],f.held[1]-f.head[1]],u=(d[0]*n[0]+d[1]*n[1])/l,v=(d[0]*n[1]-d[1]*n[0])/l;return Math.hypot(u/5.9,v/5)};
+ for(const id of ['fs','ohs','dl','trap','rdl','powerclean','hangclean','cleanpull','powersnatch','hangsnatch','pushpress','dbpress'])MOVES.film(id,120).forEach((f,i)=>A.ok(inHead(f)>1,`${id} ${i}: the weight passes through the head`));
+ for(const id of ['ohs','powersnatch','hangsnatch','pushpress','dbpress']){const f=MOVES.film(id,200).reduce((a,b)=>a.held[1]-a.s[1]<b.held[1]-b.s[1]?a:b);A.ok(Math.hypot(f.ha[0]-f.s[0],f.ha[1]-f.s[1])>23.9,id+' does not lock out')}
+ for(const id of ['fs','powerclean','hangclean','pushpress']){const f=MOVES.film(id,200).filter(f=>Math.hypot(f.ha[0]-f.s[0],f.ha[1]-f.s[1])<7);A.ok(f.length>10,id);for(const p of f.filter(p=>p.ha[1]-p.s[1]<-4.8)){const [x,y]=[p.arm[1][0]-p.s[0],p.arm[1][1]-p.s[1]];A.ok(x>10.5&&y<5.5,`${id} elbow ${x} ${y}`)}}});
 test('a weight goes down slower than it comes up, and a stretch is held',()=>{
  for(const id of ['bs','bn','dl','pullup']){const y=MOVES.film(id,200).map(p=>id==='pullup'?p.h[1]:p.held[1]),down=y.filter((v,i)=>i&&v>y[i-1]+.02).length,up=y.filter((v,i)=>i&&v<y[i-1]-.02).length;A.ok(down>up,`${id} ${down} ${up}`)}
  const k=MOVES.film('butterfly',200).map(p=>p.k[0][1]),top=Math.max(...k);A.ok(k.filter(v=>v>top-.2).length>70)});

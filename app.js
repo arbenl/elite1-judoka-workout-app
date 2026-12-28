@@ -659,7 +659,7 @@ function nextStep(w,k){
 const left=(l,b,bi,j)=>b.items.map((_,ii)=>ii).filter(ii=>leftover(l,b,bi,ii)||!setOf(l,bi,ii,j).d);
 function roundText(l,b,bi,j){
   return left(l,b,bi,j).map(ii=>{
-    const it=b.items[ii],q=leftover(l,b,bi,ii)?{}:setOf(l,bi,ii,j),r=q.r??(it.sec||it.reps),x=X[it.id],load=q.w??(x.t==='load'?toLb(+target(it.load)):0),u=unitOf(x);
+    const it=b.items[ii],q=leftover(l,b,bi,ii)?{}:setOf(l,bi,ii,j),typed=v=>v!=null&&v!=='',r=typed(q.r)?q.r:it.sec||it.reps,x=X[it.id],plan=x.t==='load'?toLb(+target(it.load)):0,load=typed(q.w)?q.w:plan,u=unitOf(x);
     return (load?show(load)+' '+U()+' × ':'')+r+(load&&u==='reps'?'':' '+u);
   }).join(' + ');
 }
@@ -735,7 +735,7 @@ function render(keep){
 // Figures move only while they are on screen, and not at all for people who prefer less motion.
 const calm=matchMedia('(prefers-reduced-motion: reduce)'),onScreen='IntersectionObserver' in self?new IntersectionObserver(a=>a.forEach(e=>{if(e.isIntersecting&&!calm.matches)MOVES.play(e.target);else MOVES.stop(e.target)})):null;
 function figures(root){
-  for(const g of root.querySelectorAll('svg[data-mv]')){if(calm.matches)MOVES.still(g);else if(onScreen){onScreen.unobserve(g);onScreen.observe(g)}else MOVES.play(g)}
+  for(const g of root.querySelectorAll('svg[data-mv]')){if(calm.matches)MOVES.still(g);else if(onScreen){onScreen.unobserve(g);onScreen.observe(g)}else MOVES.still(g)}
 }
 calm.addEventListener?.('change',()=>figures(document));
 function draw(keep){
@@ -939,7 +939,7 @@ const A={
     quietly(()=>edit(k,l=>{
       const at=l.replaced.map(r=>r.bi===bi&&!!r.block).lastIndexOf(true),r=l.replaced[at],now=l.sets[r.key];
       l.replaced.splice(at,1);
-      if(now?.some(q=>q?.d))l.replaced.push({key:r.key,rx:l.rx?.[r.key],sets:now,at:Date.now()});
+      if(now?.some(q=>q?.d||q?.w||q?.r))l.replaced.push({key:r.key,rx:l.rx?.[r.key]||null,sets:now,at:Date.now()}); // also numbers without a tick
       w.sessions[k].blocks[bi]=r.block;
       delete l.sets[r.key];if(l.rx)delete l.rx[r.key];
       if(r.sets.length){l.sets[r.key]=r.sets;if(r.rx)(l.rx=l.rx||{})[r.key]=r.rx}
@@ -1101,7 +1101,7 @@ document.addEventListener('input',e=>{
     const w=W(),k=curK(),[bi,ii]=d.s.split('.').map(Number),n=E.parseNum(t.value),ok=t.value.trim()===''||(n<=(d.p==='w'?(kg()?550:1200):3600)&&n>=0);
     t.setAttribute('aria-invalid',!ok);if(!ok)return;
     const v=Number.isNaN(n)?'':d.p==='w'?toLb(n):n;
-    const mark=p=>`${d.s}-${d.j}-${p}`,b=w.sessions[k].blocks[bi],other=d.p==='w'?'r':'w',o=$(`#s-${bi}-${ii}-${d.j}-${other}`),m=o?E.parseNum(o.value):NaN,ov=other==='w'?toLb(m):m;
+    const mark=p=>`${d.s}-${d.j}-${p}`,b=w.sessions[k].blocks[bi],other=d.p==='w'?'r':'w',o=$(`#s-${bi}-${ii}-${d.j}-${other}`),m=o&&o.getAttribute('aria-invalid')!=='true'?E.parseNum(o.value):NaN,ov=other==='w'?toLb(m):m;
     if(!stillFor(w,k,bi,ii,E.rxOf(b,ii))){
       setApart(w,k,d.s,+d.j,E.rxOf(b,ii),{[d.p]:v,...(Number.isNaN(m)?{}:{[other]:ov}),...(t.closest('.set')?.querySelector('.tick')?.getAttribute('aria-pressed')==='true'?{d:1}:{})});
       return;
