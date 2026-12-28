@@ -39,7 +39,8 @@ npm install && npx playwright install chromium && npm run test:browser
 - A lift without a tested number starts at 60% of a bodyweight estimate, without Olympic lifts or maximal tests.
 - A week with less than half of its sets logged is repeated. Max-outs need 60% of the last four weeks, and no pain, high soreness or "too hard".
 - Test sessions keep a full rest day between them.
-- Sharp pain takes every exercise, drill, run or test that loads the area out of the week.
+- Sharp pain takes every exercise, drill, run or test that loads the area out of the week. **Pain** in a session does it at once, for the rest of the week.
+- Around a competition: no maximal tests in the last two weeks, half the sets from ten days before with the same weights, easy movement from three days before, no lifting the day before, on the day and the day after. These are cautious defaults, not measured limits.
 - Claude can only make a week easier than the rules did, and the result is checked again.
 
 ## Few taps, and the standards it is tested against
@@ -62,7 +63,6 @@ npm install && npx playwright install chromium && npm run test:browser
 - The calendar shows training days, streaks and mobility days; a tap opens that day.
 - Minutes run from the first entry (a warm-up tick counts) to Finish, on the same day only, and can be corrected in the session.
 - An opened session without a single logged set is listed but not counted as a workout.
-- Calories are a rough estimate: 6 MET (vigorous strength training) x bodyweight x minutes.
 
 ## Known limits
 

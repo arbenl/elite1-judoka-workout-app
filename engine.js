@@ -508,6 +508,10 @@ function writeCycle({p,past=[],n,len=6,weeksSinceTest=0}){
   if(past.length&&!hadEngine&&!cp.est&&cp.ratio<.92)b=cp;
   b=b||g.find(q=>WORK.includes(q.id));
   const pc=q=>Math.round(q.ratio*100)+'%';
+  if(a.est&&b.est&&!past.length){ // guesses are no weaknesses
+    b=g.find(q=>q.id==='pu');
+    return finishCycle({kind:'cycle',n,focus:[a.id,b.id],blocks:[{type:'build',len},{type:'peak',len}],why:[`You start with a balanced base: ${std[a.id].n.toLowerCase()} and pull-ups lead, and everything else is trained every week.`,'Add tested numbers under Standards whenever you have them. The next cycle then starts from your real gaps.']},weeksSinceTest);
+  }
   why.push(`${std[a.id].n} is at ${pc(a)} of its goal and has the most carryover to your other lifts, so it leads this cycle.`);
   why.push(`${std[b.id].n} is at ${pc(b)}, so it is the endurance focus${b.id==='cp'?' and gets a full conditioning block':''}.`);
   const blocks=b.id==='cp'?[{type:'engine',len},{type:'peak',len}]:[{type:'build',len},{type:'peak',len}];

@@ -141,10 +141,10 @@ function finishWeek(w,days,extra={}){
   save('week-'+pad(w.n),w);
 }
 function firstWeek(days){
-  const p=P(),c=E.writeCycle({p,past:[],n:1,len:6}),w=E.makeWeek({p,cycle:c,n:1,b:0,wk:0,ph:0,count:days.length,lv:mob().lv,base:['bj','gi','cp'].filter(i=>p.est?.[i])});
+  const p=P(),c=E.writeCycle({p,past:[],n:1,len:6}),w=E.makeWeek({p,cycle:c,n:1,b:0,wk:0,ph:0,count:days.length,lv:mob().lv});
   if(E.validate(w,p).length)throw new Error('The first week did not pass its safety check.');
   save('cycle-1',c);
-  finishWeek(w,days,{why:['Loads start from the numbers you gave. Lifts you have not tested start light: find a comfortable weight. Fill in untested standards as you reach them.'],source:'rules'});
+  finishWeek(w,days,{why:['Loads start from the numbers you gave. Lifts you have not tested are estimates: start lighter if in doubt, and leave three good reps in reserve. Nothing has to be tested now.'],source:'rules'});
 }
 // Best training sets raise the numbers the plan works from. They never make a lift "tested".
 function absorb(p,list,full){
@@ -436,7 +436,7 @@ log(){
   const groups=[];
   for(const q of list){const a=weekOf(q.l.date||q.w.start),g=groups.at(-1);if(g?.a===a)g.q.push(q);else groups.push({a,q:[q]})}
   return `<div class="row sp"><h1 tabindex="-1">History</h1>${dl?'<button data-a="csv">Export CSV</button>':''}</div><div id="calbox">${calendar(list)}</div>
-  <h2>Weekly summary</h2><div id="ll">${groups.map((g,i)=>weekGroup(g,i>=8)).join('')}</div>${groups.length>8?'<p><button data-a="moreWeeks">Show all weeks</button></p>':''}<p class="s">Calories are a rough estimate from your bodyweight and the minutes trained.</p>
+  <h2>Weekly summary</h2><div id="ll">${groups.map((g,i)=>weekGroup(g,i>=8)).join('')}</div>${groups.length>8?'<p><button data-a="moreWeeks">Show all weeks</button></p>':''}
   <h2>Find and compare</h2><label class="f">Search journal and exercises<input id="q" type="search"></label>${ex.length?`<label class="f">Exercise history<select id="hx">${ex.map(i=>`<option value="${i}">${esc(X[i].n)}</option>`).join('')}</select></label><div id="hist"></div>`:''}${looseHtml}`},
 standards(){
   const p=P(),raw=prof(),c=W()&&cyc(W().cycle),hist=all('std'),foc=c?c.focus:[];
@@ -449,9 +449,18 @@ standards(){
 mobility(){return `<h1 tabindex="-1">Path to lotus</h1><p>Four ladders, one level each at a time. A stretch in the hip or groin is fine. Any pinch or pull in the knee means back off one level.</p>${flow(1)}`},
 profile(){
   const have=prof(),p=have||{v:{}},rec=real.recovered,edit=(s)=>p.v[s.id]==null||p.est?.[s.id]?'':s.kind==='sec'?mmss(p.v[s.id]):s.kind==='load'?show(p.v[s.id]):Math.round(p.v[s.id]);
-  return `<h1 tabindex="-1">${have?'Settings':'Set your starting point'}</h1>${have?'':`<p>Enter only what you have really tested and leave the rest empty. Untested lifts start light, without Olympic lifts or max-outs.</p>${phase==='local'?`<p>${real.localOk&&canStore?'Your log is kept in this browser on this device. Download a backup now and then.':'This browser is blocking storage, so your log is lost when you close the page.'}</p>`:''}<p><button class="link" data-a="pasteOpen">Restore a backup instead</button></p>`}
-  <form id="fp" class="two" style="margin-top:14px" novalidate><fieldset class="chips full"><legend>Weights in</legend>${radio('unit','kg','Kilos',(p.unit||(have?'lb':'kg'))==='kg')}${radio('unit','lb','Pounds',(p.unit||(have?'lb':'kg'))==='lb')}</fieldset>
-  <label class="f">Bodyweight, kg<input id="p-bw" inputmode="decimal" autocomplete="off" value="${p.bw?trim(p.bw/KG):''}"></label>${S.map(s=>`<label class="f"><span>${s.n}${s.kind==='load'?', 1RM in <span class="un">'+(have?U():'kg')+'</span>':', '+HINT(s).toLowerCase()}</span><input id="p-${s.id}" ${s.kind==='load'?'data-load':''} autocomplete="off" inputmode="${s.kind==='sec'?'text':'decimal'}" placeholder="Not tested" value="${edit(s)}"></label>`).join('')}
+  const num=`<fieldset class="chips full"><legend>Weights in</legend>${radio('unit','kg','Kilos',(p.unit||(have?'lb':'kg'))==='kg')}${radio('unit','lb','Pounds',(p.unit||(have?'lb':'kg'))==='lb')}</fieldset>`,
+    bw=`<label class="f">Bodyweight, kg<input id="p-bw" inputmode="decimal" autocomplete="off" value="${p.bw?trim(p.bw/KG):''}"></label>`,
+    all=S.map(s=>`<label class="f"><span>${s.n}${s.kind==='load'?', 1RM in <span class="un">'+(have?U():'kg')+'</span>':', '+HINT(s).toLowerCase()}</span><input id="p-${s.id}" ${s.kind==='load'?'data-load':''} autocomplete="off" inputmode="${s.kind==='sec'?'text':'decimal'}" placeholder="Not tested" value="${edit(s)}"></label>`).join('');
+  if(!have)return `<h1 tabindex="-1">Build your first week</h1><p>Strength training for judo that knows when you fight. Three answers, no strength tests.</p>${phase==='local'?`<p class="s">${real.localOk&&canStore?'Your log is kept in this browser on this device. Download a backup now and then.':'This browser is blocking storage, so your log is lost when you close the page.'}</p>`:''}
+  <form id="fp" style="margin-top:14px" novalidate>${bw}
+  <fieldset class="chips"><legend>Which days can you lift? Pick 2 to 4.</legend>${DAY.map((d,i)=>check('d',i,d,[0,2,4].includes(i))).join('')}</fieldset>
+  <label class="f">Next competition (optional)<input type="date" id="p-ev" min="${today()}"></label>
+  <details id="nums"><summary>I know my tested numbers</summary><p class="s">Enter only what you have really tested. Without a number a lift starts light, and there are no Olympic lifts or max-outs.</p><div class="two">${num}${all}</div></details>
+  <p id="pe" class="err" role="alert"></p><button class="go">Show my first session</button></form>
+  <p class="s" style="margin-top:16px">${NOTE}</p><p><button class="link" data-a="pasteOpen">Restore a backup instead</button></p>`;
+  return `<h1 tabindex="-1">Settings</h1>
+  <form id="fp" class="two" style="margin-top:14px" novalidate>${num}${bw}${all}
   <label class="c full"><input type="checkbox" id="p-coach" ${p.coach===true||(have&&p.coach===undefined&&!p.made)?'checked':''}><span>Let Claude read my check-ins, log and journal, including what I write about pain or health, to ease the plan. Without this the built-in rules do everything.</span></label><div class="full"><p id="pe" class="err" role="alert"></p><button class="go">Save</button></div></form><p class="s" style="margin-top:16px">${NOTE}</p>
   ${have&&!sand?`<h2>Backup</h2><p>${phase==='account'?'Your log is in your private account. A backup is a second copy you keep yourself.':'Your log is only on this device. Clearing the browser deletes it, so keep a backup.'}</p><div class="row"><button data-a="backup">${dl?'Download backup':'Copy backup'}</button><button data-a="pasteOpen">Restore a backup</button></div>
   ${rec.length?`<h2>Recovered copies</h2><p>Versions that lost out when two devices changed the same thing, and copies made before a restore.</p>${[...rec].reverse().map(r=>`<details><summary><span>${esc(whatIs(r))} <small>${new Date(r.at).toLocaleString()}</small></span></summary><p class="s">${esc(r.why)}</p>${r.of==='*'&&!r.raw?`<p>${Object.keys(r.data).length} records</p>`:`<pre>${esc(JSON.stringify(r.data??null,null,1).slice(0,6000))}</pre>`}<div class="row">${r.raw?'':`<button data-a="putBack" data-key="${r.key}">Put back</button>`}<button data-a="dropCopy" data-key="${r.key}">Delete copy</button></div></details>`).join('')}`:''}
@@ -501,7 +510,7 @@ function trainCard(w,k,real,inWeek){
   const s=safe(w,k).s,l=L(w,k),n=real.indexOf(k)+1;
   let when=l?'In progress':'Next';if(inWeek&&w.days[k]===dow())when='Today';
   if(n)when+=`, session ${n} of ${real.length}`;
-  return `<div class="hero"><div class="say"><small>${when}</small><h1 tabindex="-1">${esc(s.name)}</h1>${cardLift(s,mainOf(s))}<small>${cardSize(s)}</small></div><div class="who">${MOVES.svg(mainMove(s))}</div><button class="go wide" data-go="session-${k}">${cardButton(s,l)}</button></div>`;
+  return `<div class="hero"><div class="say"><small>${when}</small><h1 tabindex="-1">${esc(s.name)}</h1>${cardLift(s,mainOf(s))}${mainOf(s)?.it.find?'<small>Estimate: start lighter if in doubt</small>':''}<small>${cardSize(s)}</small></div><div class="who">${MOVES.svg(mainMove(s))}</div><button class="go wide" data-go="session-${k}">${cardButton(s,l)}</button></div>`;
 }
 function restTitle(w,{open,rest,real},none){
   if(!open.length){
@@ -581,14 +590,13 @@ function notices(w){
   return h;
 }
 /* logged sets with the exercise they really belong to */
-/* history: calendar, weeks, time and calories */
+/* history: calendar, weeks and time */
 const weekOf=d=>plus(d,-((local(d).getDay()+6)%7)); // Monday to Sunday, like the training week
 const short=d=>local(d).toLocaleDateString('en-US',{month:'short',day:'numeric'});
 // own: minutes typed by hand; mins: timed
 const minsOf=l=>{const n=Math.round(+(l?.own||l?.mins));return n>0&&n<=300?n:null};
 // Vigorous strength training is about 6 times the energy used at rest (Compendium of Physical Activities).
-const kcal=m=>Math.round(m*6*3.5*(prof().bw/KG)/200/5)*5;
-const effort=m=>m?`<span class="st"><span>${m} min</span><span>about ${kcal(m)} kcal</span></span>`:'';
+const effort=m=>m?`<span class="st"><span>${m} min</span></span>`:'';
 let calMonth=null;
 // Something was really done: a set, a test or conditioning. Opening and closing a session is no workout.
 const lifted=(rx,sets)=>sets.some(x=>x?.d&&+x.r>0&&(!rx?.load||+x.w>0));
@@ -1304,16 +1312,19 @@ const FORMS={
     c.blocks.forEach((k,i)=>{k.type=$('#eb'+i).value;if(len)k.len=len});
     E.finishCycle(c,c.since||0);if(w.test)c.test=true;if(ch)c.why=['You set this focus and block order yourself.'];
     if(!w.test&&clean(w)){
-      const p=P(),n=E.makeWeek({p,cycle:c,n:w.n,b:w.b,wk:w.wk,ph:Math.min(w.ph,c.blocks[w.b].len),vol:w.vol,lift:w.lift,cond:w.cond,count:w.sessions.length,ease:w.survey?.sore>=3?w.survey.areas:[],pain:w.pain||[],left:w.left||null,lv:mob().lv,base:w.n===1?['bj','gi','cp'].filter(i=>p.est?.[i]):[]});
+      const p=P(),n=E.makeWeek({p,cycle:c,n:w.n,b:w.b,wk:w.wk,ph:Math.min(w.ph,c.blocks[w.b].len),vol:w.vol,lift:w.lift,cond:w.cond,count:w.sessions.length,ease:w.survey?.sore>=3?w.survey.areas:[],pain:w.pain||[],left:w.left||null,lv:mob().lv});
       if(E.validate(n,p,w.pain).length){toast('That change does not pass the safety check. Nothing was changed.');return}
       save('cycle-'+c.n,c);save('week-'+pad(w.n),{...w,...n,days:w.days,why:['Rewritten after you changed the cycle.'],source:'rules',rules:null});
     }else save('cycle-'+c.n,c);
     toast('Cycle updated.');render();
   },
   fp(f){
+    const days=[...f.querySelectorAll('[name=d]:checked')].map(i=>+i.value),ev=$('#p-ev')?.value;
     const old=prof(),p=old?cp(old):{v:{},est:{},v0:{},made:2},bw=E.parseNum($('#p-bw').value),unit=new FormData(f).get('unit'),err=(t,el)=>{$('#pe').textContent=t;el?.focus()};
     if(!(bw>=30&&bw<=250)){err('Enter your bodyweight in kg, for example 82,5.',$('#p-bw'));return}
     if(!old||$('#p-bw').value!==$('#p-bw').defaultValue)p.bw=bw*KG;
+    if(!old&&(days.length<2||days.length>4)){err('Pick 2 to 4 days.');return}
+    if(!old&&ev){if(ev<today()){err('The competition is a day from today on.',$('#p-ev'));return}p.events={[ev]:1}}
     p.est=p.est||{};const abs={vj:35,bj:150,pu:1,gi:1,ps:8,pl:20,cp:1800},news=[];
     for(const s of S){
       const el=$('#p-'+s.id),t=el.value.trim(),same=t===el.defaultValue;
@@ -1321,16 +1332,17 @@ const FORMS={
       if(!t){if(p.v[s.id]==null||old){if(!old){p.v[s.id]=LIB.GUESS[s.id]?LIB.GUESS[s.id]*p.bw:abs[s.id]}p.est[s.id]=1;if(p.tested)delete p.tested[s.id]}continue}
       let v=s.kind==='sec'&&t.includes(':')?parse(s.id,t):E.parseNum(t,s.kind==='m');
       if(s.kind==='load'&&(unit==='kg'))v*=KG;
-      if(!E.inRange(s.id,v)){err(`${s.n}: ${s.kind==='load'?`enter a weight in ${unit}, for example ${unit==='kg'?'82,5':'185'}.`:BADNUM(s)}`,el);return}
+      if(!E.inRange(s.id,v)){const n=$('#nums');if(n)n.open=true;err(`${s.n}: ${s.kind==='load'?`enter a weight in ${unit}, for example ${unit==='kg'?'82,5':'185'}.`:BADNUM(s)}`,el);return}
       p.v[s.id]=v;delete p.est[s.id];if(old)news.push(s.id);
     }
     const touched=q=>{const el=$(q);return !old||el.checked!==el.defaultChecked}; // an old page must not undo newer settings
     if(touched('#unit-kg')||!p.unit)p.unit=unit;
     if(!old)p.v0=cp(p.v);
-    if(touched('#p-coach'))p.coach=$('#p-coach').checked;
+    if(!old)p.coach=false;else if(touched('#p-coach'))p.coach=$('#p-coach').checked;
     save('profile',p);
     for(const id of news)save(`std-${id}-${Date.now()}`,{kind:'std',id,raw:E.shown(id,p),one:p.v[id],date:today(),src:'manual'});
-    toast(st().localOk?'Saved.':real.status==='ok'?'Sending to your account…':'Not saved: this browser has no room or blocks storage.');go(S.some(s=>E.implausible(s.id,p))?'standards':'today');render();
+    if(!old&&!W())firstWeek(days);
+    toast(st().localOk?old?'Saved.':'Your first week is ready.':real.status==='ok'?'Sending to your account…':'Not saved: this browser has no room or blocks storage.');go(old&&S.some(s=>E.implausible(s.id,p))?'standards':'today');render();
   }
 };
 document.addEventListener('submit',e=>{
