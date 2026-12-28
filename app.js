@@ -94,7 +94,8 @@ const reports=w=>(w?.sessions||[]).flatMap((_,k)=>Object.entries(L(w,k)?.hurt||{
 const painOf=(w,day)=>{const all=new Set([...(day&&w?.hurt?w.hurt.was||[]:w?.pain||[]),...reports(w).filter(q=>!day||iso(new Date(q.at))<=day).map(q=>q.area)]);return E.AREAS.filter(a=>all.has(a))};
 // Work was logged: a ticked warm-up, a word in the journal or a number without its tick is not work yet.
 const begun=l=>!!l&&(Object.values(l.sets||{}).some(a=>a?.some?.(q=>q?.d))||Object.keys(l.tests||{}).length>0||Object.values(l.cond||{}).some(q=>q?.d||q?.t)||(l.replaced||[]).some(q=>q?.moved&&q.sets?.some(z=>z?.d)));
-const warmed=l=>Object.keys(l?.warm||{}).length>0;
+// The training has started: any work, also from before a swap, or a warm-up tick. Date and minutes run from here.
+const started=l=>begun(l)||Object.keys(l?.warm||{}).length>0||(l?.replaced||[]).some(q=>q?.sets?.some(z=>z?.d));
 const safeNow=(w,k,day=dayFor(w,k),pain=painOf(w))=>{
   const s=w.sessions[k],l=L(w,k),known=s.test?E.liftWeeks(pairs()):{};
   // Work already in it: only pain and new numbers change it, a competition found it as it is. A stopped test
@@ -367,6 +368,13 @@ function makeSafe(k,day){
     for(const key of Object.keys(l.sets)){
       const [bi,ii]=key.split('.').map(Number),b=n.s.blocks[bi],same=b?.items?.[ii]&&old.blocks[bi]?.label===b.label&&E.rxSame(l.rx?.[key],E.rxOf(b,ii));
       if(same)continue;
+      // Numbers prepared for the same work stay when only the count of rounds changes.
+      const rx=l.rx?.[key],now=b?.items?.[ii]&&old.blocks[bi]?.label===b.label?E.rxOf(b,ii):null;
+      if(rx&&now&&!l.sets[key].some(q=>q?.d)&&E.rxSame({...rx,rounds:now.rounds},now)){
+        const more=l.sets[key].map((q,j)=>j<now.rounds?{}:q);l.sets[key]=l.sets[key].slice(0,now.rounds);l.rx[key]=now;
+        if(more.some(held))(l.replaced=l.replaced||[]).push({key,rx,sets:more,at:Date.now()});
+        continue;
+      }
       if(l.sets[key].some(held))(l.replaced=l.replaced||[]).push({key,rx:l.rx?.[key]||null,sets:l.sets[key],at:Date.now(),moved:1});
       delete l.sets[key];if(l.rx)delete l.rx[key];
     }
@@ -1028,8 +1036,8 @@ const curK=()=>{const m=/^session-(\d)$/.exec(route());if(m)lastK=+m[1];return l
 function edit(k,fn,w=W()){
   const there=D()[lid(w.n,k)];
   if(there?.kind==='log'&&!ofWeek(there,w))moveLog(lid(w.n,k),there);
-  st().update(lid(w.n,k),d=>{const l=d?.kind==='log'?d:{kind:'log',n:w.n,k,date:today(),t0:Date.now(),sets:{},...(w.born?{born:w.born}:{})};l.sets=l.sets||{};const was=begun(l)||warmed(l);fn(l);
-    if(!was&&!l.done&&(begun(l)||warmed(l))){l.date=today();l.t0=Date.now()} // the training starts here, not with a swap or a number prepared before
+  st().update(lid(w.n,k),d=>{const l=d?.kind==='log'?d:{kind:'log',n:w.n,k,date:today(),t0:Date.now(),sets:{},...(w.born?{born:w.born}:{})};l.sets=l.sets||{};const was=started(l);fn(l);
+    if(!was&&!l.done&&started(l)){l.date=today();l.t0=Date.now()} // the training starts here, not with a swap or a number prepared before
     return l})}
 // Numbers without a tick that belong to another prescription than the one planned now.
 const leftover=(l,b,bi,ii)=>{const key=bi+'.'+ii,a=l.sets?.[key];return !!a?.length&&!a.some(q=>q?.d)&&!E.rxSame(l.rx?.[key],E.rxOf(b,ii))};
