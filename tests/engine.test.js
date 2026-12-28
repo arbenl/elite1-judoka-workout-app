@@ -138,7 +138,7 @@ test('a max-out week written by version 1 can be picked up again, and half-done 
  const again=E.testWeek(P(),{},{which:[0],had:['vj']});A.deepEqual(again[0].blocks.filter(b=>b.std).map(b=>b.std),['bj','bs','pu'])});
 test('every exercise, drill, test and conditioning block has a moving figure',()=>{
  require('../moves.js');const need=[...Object.keys(X),...Object.values(LIB.TEST_ITEM),'run','bike','hill',...LIB.M.flatMap(m=>{A.equal(MOVES.DRILL[m.id].length,m.lv.length);return MOVES.DRILL[m.id]})];
- for(const id of need){A.ok(MOVES.has(id),id);const v=MOVES.svg(id,'a<b');A.ok(v.includes('data-u='),id+' does not move');A.doesNotMatch(v,/NaN|undefined|Infinity|§/);A.ok(v.includes('a&lt;b'));A.ok(v.length<12000,id+v.length);const q=MOVES.svg(id,'',true);A.ok(!/data-(u|mv)=/.test(q)&&!/NaN|undefined/.test(q),id)}
+ for(const id of need){A.ok(MOVES.has(id),id);const v=MOVES.svg(id,'a<b');A.ok(v.includes('data-u='),id+' does not move');A.doesNotMatch(v,/NaN|undefined|Infinity|§/);A.ok(v.includes('a&lt;b'));A.ok(v.length<17000,id+v.length);const q=MOVES.svg(id,'',true);A.ok(!/data-(u|mv)=/.test(q)&&!/NaN|undefined/.test(q),id)}
  const ids=v=>[...v.matchAll(/ id="([^"]+)"/g)].map(m=>m[1]),two=[...ids(MOVES.svg('bs')),...ids(MOVES.svg('bs'))];A.equal(new Set(two).size,two.length); // two pictures on a page never share a colour
  A.equal(MOVES.svg('constructor'),'')});
 const PARTS=['thigh','shin','arm','hand','thigh2','shin2','arm2','hand2'];

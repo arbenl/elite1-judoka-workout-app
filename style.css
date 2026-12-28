@@ -54,15 +54,60 @@ body:not(.up) #board{display:block;min-height:76px}body:not(.up) #tabs{min-heigh
 details.card{background:var(--fill);border:0;border-radius:6px;padding:2px 14px;margin-block:10px}details.card[open]{padding-bottom:12px}
 .ex+.rec,.ex+.rnd{margin-top:14px}
 /* moving figures */
-/* a body like dark glass with one lit edge; only the muscle that works is solid and warm */
-.mv{display:block;width:100%;height:100%;overflow:visible;--g1:light-dark(#2c4680,#23375f);--g2:light-dark(#13234a,#101b33);--r1:light-dark(#8fbaff,#b4ceff);--r2:light-dark(#1c46b4,#38599c);--hot1:#ff5a36;--hot2:#ffb347;--steel:light-dark(#8291a8,#cbd5e1);--plate:light-dark(#1c46b4,#2a57cf);--rim:light-dark(#60a5fa,#8fbcff);--top:light-dark(#e3e8f0,#2f3d56);--face:light-dark(#c6cfdc,#1d293d);--shade:light-dark(#0f172a26,#00000080)}
-.who .mv{--g1:#3a62cf;--g2:#122c78;--r1:#fff;--r2:#a9c0ff;--steel:#e2e8f0;--plate:#dbeafe;--rim:#fff;--top:#4a72d8;--face:#2f56bd;--shade:#09194d66}
-.mv *{stroke-linecap:round;stroke-linejoin:round}.mv .s1{stop-color:var(--g1)}.mv .s2{stop-color:var(--g2)}.mv .s3{stop-color:var(--r1)}.mv .s4{stop-color:var(--r2)}.mv .s5{stop-color:var(--hot2)}.mv .s6{stop-color:var(--hot1)}
-.vb{fill:var(--p);stroke:var(--p);stroke-width:calc(var(--w)*1px + var(--x))}.mv .rim{--x:1.7px}.mv .in{--x:0px}.mv .dim{opacity:.7}
-.vth{--w:6.6}.vsh{--w:4}.vft{--w:3.5}.var{--w:4.5}.vha{--w:3.2}.vnk{--w:5}.vtr{--w:7}.vh{--w:8.4}
-.mv .m{stroke-width:.9}.mv .z{fill:none;stroke:#e5333f;stroke-width:2.5;stroke-linecap:butt}.mv .tail{display:none;fill:none;stroke:#e5333f;stroke-width:1.7}.big .mv .tail,.hero .mv .tail{display:inline}
-.mv .vbar{fill:none;stroke:var(--steel);stroke-width:1.7}.mv .p1{fill:var(--rim)}.mv .p2{fill:var(--plate);stroke:var(--rim);stroke-width:.7}.mv .near{opacity:.9}.mv .hub{fill:var(--steel)}
-.mv .top{fill:var(--top)}.mv .face{fill:var(--face)}.mv .l{fill:none;stroke:var(--steel);stroke-width:1.5}.mv .rod{fill:none;stroke:var(--steel);stroke-width:2.6}.mv .c{fill:none;stroke:var(--rim);stroke-width:2.4}.mv .n{fill:none;stroke:var(--rim);stroke-width:1.5}.mv .o{fill:none;stroke:var(--steel);stroke-width:2.4}.mv .shade{fill:var(--shade)}
+/* sculpted athletic mannequin: cobalt on light, studio-lit obsidian on dark, porcelain white on blue card */
+.mv{display:block;width:100%;height:100%;overflow:visible;
+  --g1:light-dark(#3b69df,#2b4fa8);--g1m:light-dark(#1c46b4,#18306e);--g2:light-dark(#102459,#0c1736);
+  --gd1:light-dark(#6883bd,#162854);--gd2:light-dark(#47629c,#091126);
+  --r1:light-dark(#8bb5ff,#ffffff);--r1m:light-dark(#4d7ef0,#7fb0ff);--r2:light-dark(#0d1d4a,#2d55bd);
+  --rd1:light-dark(#a8c2f2,#6b91e0);--rd2:light-dark(#3c548a,#1c3266);
+  --sq1:light-dark(#16295c,#0e1938);--sq2:light-dark(#0a1533,#060b1c);--sqd:light-dark(#384e82,#080f22);
+  --zb1:light-dark(#f53846,#ff4754);--zb2:light-dark(#d0202e,#e02434);--zb3:light-dark(#8c111d,#991320);--belt:light-dark(#d0202e,#e52b38);
+  --hot1:light-dark(#ffbe4f,#ffd166);--hot2:light-dark(#ff4e2b,#ff5730);--hot3:light-dark(#c91e30,#cc1f34);
+  --ln:light-dark(#0a184070,#8ab6ff5c);--hi:light-dark(#ffffff60,#ffffff47);--jnt:light-dark(#ffffff59,#c7deff70);--sole:light-dark(#e6efff80,#9ec2ff66);
+  --steel:light-dark(#6b7c99,#dbe4f2);--plate:light-dark(#1c46b4,#2452cc);--rim:light-dark(#122d7a,#8fbaff);
+  --sp1:light-dark(#4e7cf0,#5a89ff);--sp2:light-dark(#1c46b4,#2452cc);--sp3:light-dark(#102b75,#122c75);
+  --pring:light-dark(#dbe8ff88,#ffffff80);--hub:light-dark(#eef3fc,#e2e8f0);--bore:light-dark(#0e1c42,#0c152b);
+  --top:light-dark(#e8edf6,#2c3852);--face:light-dark(#cfd7e6,#1b2438);
+  --sh1:light-dark(#0f1d4242,#000000ad);--sh2:light-dark(#0f1d421a,#00000047)}
+.who .mv{
+  --g1:#ffffff;--g1m:#e4ecff;--g2:#9fb8f2;
+  --gd1:#89a8ed;--gd2:#587cd6;
+  --r1:#ffffff;--r1m:#d6e4ff;--r2:#123185;
+  --rd1:#b8ceff;--rd2:#3b60c2;
+  --sq1:#183d9e;--sq2:#0d2363;--sqd:#1a3d9c;
+  --zb1:#ff3b48;--zb2:#e01f2f;--zb3:#9c111e;--belt:#e01f2f;
+  --hot1:#ff9c3b;--hot2:#f03d22;--hot3:#b81529;
+  --ln:#1c46b461;--hi:#ffffffb3;--jnt:#1c46b44d;--sole:#1c46b466;
+  --steel:#ffffff;--plate:#dce7ff;--rim:#0f2973;
+  --sp1:#ffffff;--sp2:#cddcff;--sp3:#7ea0eb;
+  --pring:#1c46b466;--hub:#1c46b4;--bore:#0d225e;
+  --top:#4b74db;--face:#2c54bd;
+  --sh1:#0816456b;--sh2:#0816452e}
+.mv *{stroke-linecap:round;stroke-linejoin:round}
+.mv .s1{stop-color:var(--g1)}.mv .s1m{stop-color:var(--g1m)}.mv .s2{stop-color:var(--g2)}
+.mv .sd1{stop-color:var(--gd1)}.mv .sd2{stop-color:var(--gd2)}
+.mv .s3{stop-color:var(--r1)}.mv .s3m{stop-color:var(--r1m)}.mv .s4{stop-color:var(--r2)}
+.mv .sr1{stop-color:var(--rd1)}.mv .sr2{stop-color:var(--rd2)}
+.mv .s5{stop-color:var(--hot1)}.mv .s5m{stop-color:var(--hot2)}.mv .s6{stop-color:var(--hot3);stop-opacity:.84}
+.mv .sq1{stop-color:var(--sq1)}.mv .sq2{stop-color:var(--sq2)}
+.mv .zb1{stop-color:var(--zb1)}.mv .zb2{stop-color:var(--zb2)}.mv .zb3{stop-color:var(--zb3)}
+.mv .sp1{stop-color:var(--sp1)}.mv .sp2{stop-color:var(--sp2)}.mv .sp3{stop-color:var(--sp3)}
+.mv .sh1{stop-color:var(--sh1)}.mv .sh2{stop-color:var(--sh2)}.mv .sh3{stop-color:var(--sh2);stop-opacity:0}
+.vb{fill:var(--p);stroke:var(--p);stroke-width:calc(var(--w,.6px) + var(--x,0px))}
+.mv .rim{--x:2px}.mv .in{--x:0px}.mv .dim .rim{--x:1.45px}
+.vth,.vsh,.vft,.var,.vha,.vnk,.vtr,.vh{--w:.6px}
+.mv .shrt{stroke:var(--ln);stroke-width:.45}.mv .dim .shrt{fill:var(--sqd);stroke:none}
+.mv .ln{fill:none;stroke:var(--ln);stroke-width:.75}.mv .hi{fill:none;stroke:var(--hi);stroke-width:1.15}
+.mv .jnt{fill:none;stroke:var(--jnt);stroke-width:.65}.mv .sole{fill:none;stroke:var(--sole);stroke-width:.75}
+.big .mv .ln,.hero .mv .ln{stroke-width:.85}.big .mv .jnt,.hero .mv .jnt{stroke-width:.8}
+.mv .m{stroke-width:.35}.mv polyline.m{fill:none;stroke-width:2.6}
+.mv .z{fill:none;stroke:var(--belt);stroke-width:2.6;stroke-linecap:round}
+.mv .tail{display:none;fill:none;stroke:var(--belt);stroke-width:1.65}.big .mv .tail,.hero .mv .tail{display:inline}
+.mv .vbar{fill:none;stroke:var(--steel);stroke-width:1.7}.mv .p1{fill:var(--rim)}.mv .p2{fill:var(--plate);stroke:var(--rim);stroke-width:.65}
+.mv .pring{fill:none;stroke:var(--pring);stroke-width:.7}.mv .hub{fill:var(--hub)}.mv .bore{fill:var(--bore)}.mv .near{opacity:.92}
+.mv .top{fill:var(--top)}.mv .face{fill:var(--face)}.mv .l{fill:none;stroke:var(--steel);stroke-width:1.5}
+.mv .rod{fill:none;stroke:var(--steel);stroke-width:2.6}.mv .c{fill:none;stroke:var(--rim);stroke-width:2.4}
+.mv .n{fill:none;stroke:var(--rim);stroke-width:1.5}.mv .o{fill:none;stroke:var(--steel);stroke-width:2.4}
 .fig{width:76px;height:76px;padding:2px;border:1px solid var(--line);border-radius:6px;background:var(--bg);flex:none}.dr{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px;align-items:start;margin-bottom:12px}.dr p{margin:0}
 dialog .big{width:min(260px,100%);aspect-ratio:1;margin:0 auto 12px}.pick{display:flex;align-items:center;gap:12px;text-align:left}.pick .mv{width:52px;height:52px;flex:none}
 /* history */
