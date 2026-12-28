@@ -363,7 +363,20 @@ for(const order of ['log first','plan first'])T(`a number waiting to be saved ne
     const m=window.mainDocs(),wk=JSON.parse(JSON.stringify(m['week-001'])),l=JSON.parse(JSON.stringify(m['log-001-0'])),b=wk.sessions[0].blocks[i];b.items[0]={id:'fs',reps:5,load:175,pct:.55,main:1};l.rx={[i+'.0']:ENG.rxOf(b,0)};l.sets={[i+'.0']:[{w:175,r:5,d:1}]};
     const steps=[()=>{m['log-001-0']=l},()=>{m['week-001']=wk}];if(order==='plan first')steps.reverse();for(const f of steps){f();window.db.emit();await new Promise(r=>setTimeout(r,60))}
   },[i,order]);await settle(1800);
-  const l=(await main())['log-001-0'];A.equal(l.rx[i+'.0'].id,'fs');A.equal(l.sets[i+'.0'][0].w,175);await go('profile');A.match(await p.textContent('main'),/Typed here just as this exercise was changed/);A.deepEqual(errors,[]);await c.close();
+  const l=(await main())['log-001-0'];A.equal(l.rx[i+'.0'].id,'fs');A.equal(l.sets[i+'.0'][0].w,175);await go('profile');A.match(await p.textContent('main'),/just as this exercise was changed|for an exercise that was swapped elsewhere|at the same time/);A.deepEqual(errors,[]);await c.close();
+});
+
+T('a correction typed just before the next week arrives is saved in its own week',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:{...PROFILE,est:{}}},coach:true});for(let k=0;k<4;k++){await go('session-'+k);await tickAll(p);await p.click('[data-a=finish]');await p.waitForTimeout(40)}
+  await go('check-in');await checkIn(p);await p.waitForSelector('text=Writing your week');await go('session-0');const i=(await main())['week-001'].sessions[0].blocks.findIndex(b=>b.items.some(x=>x.main));await p.click(`#b${i} .rec >> nth=0`);await p.click(`#b${i} .tgt >> nth=0`);
+  await p.evaluate(i=>{const f=(q,v)=>{const e=document.querySelector(q);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))};f(`#s-${i}-0-0-w`,'200');f('#jt','typed at the last moment');const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));w.n=2;w.wk=1;w.born=7;m['week-002']=w;window.db.emit()},i);await settle(1800);
+  const m=await main();A.equal(m['log-001-0'].sets[i+'.0'][0].w,200);A.equal(m['log-001-0'].journal.text,'typed at the last moment');A.ok(!m['log-002-0']);A.deepEqual(errors,[]);await c.close();
+});
+
+T('numbers without a tick never become the target of a swapped exercise',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:{...PROFILE,est:{}}}});await go('session-0');const i=(await main())['week-001'].sessions[0].blocks.findIndex(b=>b.items.some(x=>x.main));
+  await p.click(`#b${i} .tgt >> nth=0`);await p.fill(`#s-${i}-0-0-w`,'225');await settle(1500);await p.evaluate(i=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));w.sessions[0].blocks[i].items[0]={id:'fs',reps:5,load:150,pct:.5,main:1};m['week-001']=w;window.db.emit()},i);await p.waitForTimeout(600);
+  const t=await p.textContent('#b'+i);A.match(t,/Front squat/);A.doesNotMatch(t,/225/);A.match(t,/150 lb/);await p.click(`#b${i} .tick >> nth=0`);await settle(1500);const l=(await main())['log-001-0'];A.equal(l.rx[i+'.0'].id,'fs');A.equal(l.sets[i+'.0'][0].w,150);A.equal(l.replaced[0].sets[0].w,225);A.deepEqual(errors,[]);await c.close();
 });
 
 T('a remote plan change closes the swap dialog; a unit switched during a pending answer stays',async()=>{

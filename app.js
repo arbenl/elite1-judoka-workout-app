@@ -282,7 +282,7 @@ const isFocus=b=>/, this cycle’s focus$/.test(b.label),title=b=>esc(b.label.re
 const preview=s=>`<ul class="plan">${s.blocks.map(b=>`<li><div><b>${title(b)}</b><br><small>${b.items?.length?b.items.map(i=>itemTxt(b,i)).join('<br>'):esc(b.how||'')}</small></div><small>${s.rest?'':Math.round(E.blockMin(b))+' min'}</small></li>`).join('')}</ul>`;
 const drill=(t,l)=>{const m=M.find(q=>q.id===t);return m.lv[Math.min(l,m.lv.length-1)]};
 const NOTE='These plans are written by rules and, if you allow it, eased by Claude. No qualified coach has reviewed them, and they are not medical advice. Stop if something hurts sharply.';
-const setTxt=(q,x)=>(q.w?show(q.w)+' × ':'')+q.r+(x?.t==='sec'?' s':'');
+const setTxt=(q,x)=>(q.w?show(q.w)+' × ':'')+(q.r||'?')+(x?.t==='sec'?' s':'');
 
 /* ---------- views ---------- */
 function board(){
@@ -425,7 +425,7 @@ function looseLines(l){
 }
 function lines(q){
   const a=doneSets(q).map(z=>`${esc(X[z.id].n)}: ${z.sets.map(y=>esc(setTxt(y,X[z.id]))).join(', ')}${z.sure?'':' (not confirmed)'}`);
-  for(const r of q.l.replaced||[]){const z=(r.sets||[]).filter(y=>y?.d);if(z.length)a.push(`${r.rx?esc(X[r.rx.id].n):'Exercise not known'}, set aside: ${z.map(y=>esc(setTxt(y,r.rx&&X[r.rx.id]))).join(', ')}`)}
+  for(const r of q.l.replaced||[]){const z=(r.sets||[]).filter(y=>y&&(y.d||y.w||y.r));if(z.length)a.push(`${r.rx?esc(X[r.rx.id].n):'Exercise not known'}, set aside: ${z.map(y=>esc(setTxt(y,r.rx&&X[r.rx.id]))).join(', ')}`)}
   q.s.blocks.forEach((b,bi)=>{if(b.std&&q.l.tests?.[b.std]!=null)a.push(`${esc(std[b.std].n)}: ${esc(fmt(b.std,q.l.tests[b.std]))}`);if(b.kind==='cond'&&q.l.cond?.[bi])a.push(`${title(b)}: ${esc(q.l.cond[bi].t||(q.l.cond[bi].d?'done':''))}`)});
   return a.join('<br>');
 }
@@ -451,7 +451,8 @@ function lastDone(id,w,k){
 const rounds=(b,l,bi)=>Math.max(b.rounds,...b.items.map((_,ii)=>(l.sets?.[bi+'.'+ii]||[]).length));
 const setOf=(l,bi,ii,j)=>l.sets?.[bi+'.'+ii]?.[j]||{};
 function block(w,k,bi){
-  const s=w.sessions[k],b=s.blocks[bi],l=L(w,k)||{},min=`<small>${Math.round(E.blockMin(b))} min</small>`;
+  let l=L(w,k)||{};
+  const s=w.sessions[k],b=s.blocks[bi],min=`<small>${Math.round(E.blockMin(b))} min</small>`;
   if(b.kind==='warm'){
     const on=!!l.warm?.[bi];
     return `<details class="card" ${on||bi?'':'open'}><summary>${title(b)} <small>${b.min} min</small>${on?' <span class="pill d">Done</span>':''}</summary><p>${esc(b.how)}</p>${(b.drills||[]).map(q=>{const d=drill(q.track,q.level);return `<p><b>${d.n}</b>, 45 s each side or 90 s in all. <span class="s">${d.c}</span></p>`}).join('')}<button data-a="warm" data-b="${bi}">${on?'Not done yet':'Done'}</button></details>`;
@@ -464,6 +465,7 @@ function block(w,k,bi){
     const q=l.cond?.[bi];
     return `<section class="blk"><header><h2 style="margin:0">${title(b)}</h2>${min}</header><p><b>${b.rounds} ${b.rounds===1?'round':'rounds'}.</b> ${esc(b.how)}</p><div class="set" style="grid-template-columns:minmax(0,1fr) 56px"><input id="c-${bi}" data-c="${bi}" autocomplete="off" maxlength="200" placeholder="Distance, calories, pace" aria-label="Conditioning result" value="${esc(q?.t)}"><button class="tick" aria-label="Conditioning done" aria-pressed="${!!q?.d}" data-a="cond" data-b="${bi}">${tickSvg}</button></div></section>`;
   }
+  b.items.forEach((_,ii)=>{if(leftover(l,b,bi,ii))l={...l,sets:{...l.sets,[bi+'.'+ii]:[]}}});
   const n=rounds(b,l,bi),many=b.items.length>1,tag=ii=>many?'ABCDE'[0]+(ii+1):'';
   const full=j=>b.items.every((_,ii)=>setOf(l,bi,ii,j).d),cur=Array.from({length:n},(_,j)=>j).find(j=>!full(j));
   const kind={complex:'Complex: one bar, no putting it down',superset:'Superset',giant:'Circuit',straight:'Straight sets'}[b.kind];
@@ -522,8 +524,8 @@ function refreshView(){ // something arrived or was saved: redraw only if it cha
   render(true);
 }
 let selfEdit=false;
-// Words just typed belong to this page: save them if it is still the same week, else let them go.
-function keepTyped(){if(samePage()){selfEdit=true;try{flushTyping()}finally{selfEdit=false}}else typed=null}
+// Words just typed go to the week they were typed for, or into a copy if that week is gone.
+function keepTyped(){selfEdit=true;try{flushTyping()}finally{selfEdit=false}}
 const quietly=fn=>{ // our own small edit: no redraw, but what others changed must still be drawn
   const current=printOf()===lastPrint,fresh=!isStale();selfEdit=true;
   try{return fn()}finally{selfEdit=false;if(current)lastPrint=printOf();if(fresh){lastData=dataPrint();lastPlan=planPrint()}}
@@ -595,9 +597,16 @@ function edit(k,fn,w=W()){
   const there=D()[lid(w.n,k)];
   if(there?.kind==='log'&&!ofWeek(there,w))moveLog(lid(w.n,k),there);
   st().update(lid(w.n,k),d=>{const l=d?.kind==='log'?d:{kind:'log',n:w.n,k,date:today(),t0:Date.now(),sets:{},...(w.born?{born:w.born}:{})};l.sets=l.sets||{};fn(l);return l})}
+// Numbers without a tick that belong to another prescription than the one planned now.
+const leftover=(l,b,bi,ii)=>{const key=bi+'.'+ii,a=l.sets?.[key];return !!a?.length&&!a.some(q=>q?.d)&&!E.rxSame(l.rx?.[key],E.rxOf(b,ii))};
 // Writes one set, and with the first one the prescription it was done under.
 function putSet(l,b,bi,ii,j,change){
-  const key=bi+'.'+ii,a=l.sets[key]=l.sets[key]||[];
+  const key=bi+'.'+ii;
+  if(leftover(l,b,bi,ii)){
+    if(l.sets[key].some(q=>q?.w||q?.r))(l.replaced=l.replaced||[]).push({key,rx:l.rx?.[key]||null,sets:l.sets[key],at:Date.now()});
+    delete l.sets[key];if(l.rx)delete l.rx[key];
+  }
+  const a=l.sets[key]=l.sets[key]||[];
   if(!l.rx?.[key]&&!a.some(q=>q?.d))(l.rx=l.rx||{})[key]=E.rxOf(b,ii);
   while(a.length<=j)a.push({});
   change(a[j]);
@@ -605,6 +614,10 @@ function putSet(l,b,bi,ii,j,change){
 // Text from another device that arrived while someone was writing here is kept as a copy.
 let seen={};
 function writeText(k,w,field,v){
+  if(!alive(w)){
+    if(v.trim())st().note({of:lid(w.n,k),part:true,why:'Written here just as this week was undone on another device',data:{kind:'log',n:w.n,k,sets:{},...(field==='jt'?{journal:{text:v}}:{cond:{[field]:{t:v}}})}});
+    return;
+  }
   const l=L(w,k),cur=(field==='jt'?l?.journal?.text:l?.cond?.[field]?.t)||'';
   if(cur&&cur!==v&&cur!==(seen[field]||''))st().note({of:lid(w.n,k),why:'Written on another device while you were writing here',data:cp(l)});
   edit(k,x=>{if(field==='jt')x.journal={...x.journal,text:v};else{x.cond=x.cond||{};x.cond[field]={...x.cond[field],t:v}}},w);
@@ -619,12 +632,14 @@ function keepSet(k,w,bi,ii,j,p,v){
 function inUnit(el,f){const n=E.parseNum(el.value);return 'load' in el.dataset&&!Number.isNaN(n)?trim(n*f):el.value}
 // A number still waiting to be saved belongs to the exercise it was typed for. If the plan or the
 // logged sets at that place are now another exercise's, it is kept apart and never written there.
+const alive=w=>{const x=D()['week-'+pad(w.n)];return x?.kind==='week'&&x.born===w.born};
 function stillFor(w,k,bi,ii,rx){
-  const now=W(),b=now?.sessions[k]?.blocks[bi],have=L(w,k)?.rx?.[bi+'.'+ii];
-  return now?.n===w.n&&now.born===w.born&&!!b?.items?.[ii]&&E.rxSame(E.rxOf(b,ii),rx)&&(!have||E.rxSame(have,rx));
+  const b=alive(w)?D()['week-'+pad(w.n)].sessions[k]?.blocks[bi]:null,l=L(w,k),key=bi+'.'+ii,have=l?.rx?.[key];
+  return !!b?.items?.[ii]&&E.rxSame(E.rxOf(b,ii),rx)&&(!have||E.rxSame(have,rx)||!(l.sets?.[key]||[]).some(q=>q?.d));
 }
-function setApart(w,k,key,rx,q){
-  st().note({of:lid(w.n,k),part:true,why:'Typed here just as this exercise was changed on another device',data:{kind:'log',n:w.n,k,rx:{[key]:rx},sets:{[key]:[{...q,d:1}]}}});
+function setApart(w,k,key,j,rx,q){
+  const sets=Array.from({length:j+1},(_,n)=>n===j?q:{});
+  st().note({of:lid(w.n,k),part:true,why:'Typed here just as this exercise was changed on another device',data:{kind:'log',n:w.n,k,rx:{[key]:rx},sets:{[key]:sets}}});
 }
 const swapDraft=()=>{ui={open:{},edit:{}}};
 const A={
@@ -744,7 +759,7 @@ const A={
   async putBack(b){
     const r=real.recovered.find(q=>q.key===b.dataset.key);if(!r)return;
     if(r.of==='*'){await restoreNow({docs:r.data,gen:real.gen});return}
-    if(r.part)real.update(r.of,l=>{for(const key in r.data.sets)(l.replaced=l.replaced||[]).push({key,rx:r.data.rx?.[key]||null,sets:r.data.sets[key],at:Date.now()})});
+    if(r.part)real.update(r.of,x=>{const l=x?.kind==='log'?x:{kind:'log',n:r.data.n,k:r.data.k,sets:{}},t=r.data.journal?.text;if(t)l.journal={...l.journal,text:[l.journal?.text,t].filter(Boolean).join('\n')};for(const c in r.data.cond||{}){l.cond=l.cond||{};l.cond[c]={...l.cond[c],t:[l.cond[c]?.t,r.data.cond[c].t].filter(Boolean).join('; ')}}for(const key in r.data.sets)(l.replaced=l.replaced||[]).push({key,rx:r.data.rx?.[key]||null,sets:r.data.sets[key],at:Date.now()});return l});
     else{real.note({of:r.of,why:'What was here before you put a copy back',data:real.docs[r.of]});real.save(r.of,r.data)}real.forget(r.key);toast('Put back.');render(true);
   },
   dropCopy(b){const k=b.dataset.key;dialog('Delete this copy?',`<p>It cannot be brought back.</p><div class="row"><button class="go" data-a="dropSure" data-key="${esc(k)}">Delete copy</button><button data-a="close">Keep it</button></div>`)},
@@ -822,8 +837,15 @@ document.addEventListener('input',e=>{
     const w=W(),k=curK(),[bi,ii]=d.s.split('.').map(Number),n=E.parseNum(t.value),ok=t.value.trim()===''||(n<=(d.p==='w'?(kg()?550:1200):3600)&&n>=0);
     t.setAttribute('aria-invalid',!ok);if(!ok)return;
     const v=Number.isNaN(n)?'':d.p==='w'?toLb(n):n;
-    const mark=p=>`${d.s}-${d.j}-${p}`,rx=E.rxOf(w.sessions[k].blocks[bi],ii);
-    typing(()=>quietly(()=>{if(!stillFor(w,k,bi,ii,rx)){setApart(w,k,d.s,rx,{[d.p]:v});return}keepSet(k,w,bi,ii,+d.j,d.p,v);edit(k,l=>putSet(l,w.sessions[k].blocks[bi],bi,ii,+d.j,q=>{q[d.p]=v;seen[mark(d.p)]=v;const other=d.p==='w'?'r':'w',o=$(`#s-${bi}-${ii}-${d.j}-${other}`);if(o&&q[other]===undefined){const m=E.parseNum(o.value);if(!Number.isNaN(m))seen[mark(other)]=q[other]=other==='w'?toLb(m):m}}),w)}));
+    const mark=p=>`${d.s}-${d.j}-${p}`,b=w.sessions[k].blocks[bi],other=d.p==='w'?'r':'w',o=$(`#s-${bi}-${ii}-${d.j}-${other}`),m=o?E.parseNum(o.value):NaN,ov=other==='w'?toLb(m):m;
+    if(!stillFor(w,k,bi,ii,E.rxOf(b,ii))){
+      setApart(w,k,d.s,+d.j,E.rxOf(b,ii),{[d.p]:v,...(Number.isNaN(m)?{}:{[other]:ov}),...(t.closest('.set')?.querySelector('.tick')?.getAttribute('aria-pressed')==='true'?{d:1}:{})});
+      return;
+    }
+    quietly(()=>{
+      keepSet(k,w,bi,ii,+d.j,d.p,v);
+      edit(k,l=>putSet(l,b,bi,ii,+d.j,q=>{q[d.p]=v;seen[mark(d.p)]=v;if(q[other]===undefined&&!Number.isNaN(m))seen[mark(other)]=q[other]=ov}),w);
+    });
   }
   else if(d.c){const w=W(),k=curK(),v=t.value;typing(()=>quietly(()=>writeText(k,w,d.c,v)))}
   else if(t.id==='jt'){const w=W(),k=curK(),v=t.value;typing(()=>quietly(()=>writeText(k,w,'jt',v)))}
