@@ -264,6 +264,8 @@ function undoWeek(){
 }
 const clean=w=>!logsOf(w).some(Boolean);
 // Store the up-to-date session. Logged sets whose exercise or prescription changed are set aside.
+// The log from before signing in is let go only when its recovered copies have come along.
+function leaveLocal(){if(real.bringCopies('local')&&real.localOk)real.clearLocal('local');else toast('There is no room for everything on this device, so the earlier log stays where it is.')}
 function makeSafe(k){
   const w=cp(W()),n=safeNow(w,k);if(!n.changed)return;
   const old=w.sessions[k];w.sessions[k]=n.s;
@@ -273,7 +275,7 @@ function makeSafe(k){
     for(const key of Object.keys(l.sets)){
       const [bi,ii]=key.split('.').map(Number),b=n.s.blocks[bi],same=b?.items?.[ii]&&old.blocks[bi]?.label===b.label&&E.rxSame(l.rx?.[key],E.rxOf(b,ii));
       if(same)continue;
-      if(l.sets[key].some(q=>q?.d))(l.replaced=l.replaced||[]).push({key,rx:l.rx?.[key]||null,sets:l.sets[key],at:Date.now()});
+      if(l.sets[key].some(q=>q?.d||q?.w||q?.r))(l.replaced=l.replaced||[]).push({key,rx:l.rx?.[key]||null,sets:l.sets[key],at:Date.now()});
       delete l.sets[key];if(l.rx)delete l.rx[key];
     }
   });
@@ -668,7 +670,7 @@ function nowBar(){
   const el=$('#now'),w=W(),k=curK(),open=!!$('#live')&&!!w?.sessions[k]&&!w.sessions[k].rest&&!L(w,k)?.done;
   el.hidden=!open;if(!open){el.innerHTML='';return}
   const x=nextStep(w,k),l=L(w,k)||{};
-  if(!x){el.innerHTML='<div><small>Everything is logged</small><b>Add a word in the journal if you like</b></div><button class="go" data-a="finish">Finish</button>';return}
+  if(!x){const all=w.sessions[k].blocks.every((b,bi)=>!stepDone(l,b,bi));el.innerHTML='<div><small>'+(all?'Everything is logged':'The rest is skipped')+'</small><b>Add a word in the journal if you like</b></div><button class="go" data-a="finish">Finish</button>';return}
   const b=w.sessions[k].blocks[x.bi],name=x.act==='round'?left(l,b,x.bi,x.j).map(ii=>esc(X[b.items[ii].id].n)).join(' + '):title(b);
   let small=b.min?+b.min+' min':'Next';if(x.act==='round')small=`Round ${x.j+1} of ${x.n}: ${esc(roundText(l,b,x.bi,x.j))}`;
   if(x.act==='toBlock')small=x.go==='Enter'?'Result to enter':'Sets to confirm';
@@ -736,6 +738,12 @@ function render(keep){
 const calm=matchMedia('(prefers-reduced-motion: reduce)'),onScreen='IntersectionObserver' in self?new IntersectionObserver(a=>a.forEach(e=>{if(e.isIntersecting&&!calm.matches)MOVES.play(e.target);else MOVES.stop(e.target)})):null;
 function figures(root){
   for(const g of root.querySelectorAll('svg[data-mv]')){if(calm.matches)MOVES.still(g);else if(onScreen){onScreen.unobserve(g);onScreen.observe(g)}else MOVES.still(g)}
+}
+// The parts of a repetition under the large figure, filling as it moves.
+const beats=id=>{const list=MOVES.parts(id);return list.length?'<div class="beat" aria-hidden="true">'+list.map(q=>`<span style="--part:${q.part.toFixed(3)}">${q.name||'&nbsp;'}<i></i></span>`).join('')+'</div>':''};
+function beat(id){
+  const g=$('#dlg .big svg'),marks=[...$('#dlg').querySelectorAll('.beat span')],list=MOVES.parts(id);
+  if(marks.length)MOVES.listen(g,u=>{let from=0;list.forEach((q,i)=>{const done=Math.min(1,Math.max(0,(u-from)/q.part));marks[i].style.setProperty('--done',done.toFixed(3));marks[i].classList.toggle('on',u>=from&&u<from+q.part);from+=q.part})});
 }
 calm.addEventListener?.('change',()=>figures(document));
 function draw(keep){
@@ -918,6 +926,7 @@ const A={
     const k=curK(),w=W(),was=L(w,k)?.done;
     if(testWait(w,k)){render();return}
     if($('#mins').getAttribute('aria-invalid')==='true'){$('#minse').textContent='Whole minutes from 1 to 300, or leave it empty.';$('#mins').focus();return}
+    const wrong=view.querySelector('.set [aria-invalid=true]');if(wrong){toast('Check the number first.');wrong.focus();return}
     edit(k,l=>{l.done=true;if(!was){const began=l.t0||Date.now(),m=Math.round((Date.now()-began)/60000);l.date=today();l.t1=Date.now();l.mins=m>0&&m<=180&&iso(new Date(began))===l.date?m:null}l.journal={...l.journal}});
     if($('#jt').value!==(seen.jt||''))writeText(k,w,'jt',$('#jt').value);
     stopT();toast(E.isDone(w.sessions[k],L(w,k))||w.sessions[k].rest?'Session saved.':w.sessions[k].test?'Saved. Tests without a result stay open.':'Saved. Less than half of the sets are logged, so it will not count as a full session.');go('today');
@@ -987,15 +996,15 @@ const A={
     for(const [id,k,v] of open){const el=document.getElementById(id);if(el)el[k]=v}
     view.parentNode.querySelector('.unit')?.focus({preventScroll:true});
   },
-  how(b){const id=b.dataset.id,x=X[id];dialog(b.dataset.name,`<div class="big">${MOVES.svg(id,b.dataset.name)}</div>${x?`<p>${x.c}</p>${x.side?'<p class="s">One side, then the other.</p>':''}`:''}${MOVES.muscles(id).length?`<p><b>${x||COND[id]?'Works':'Opens'}:</b> ${MOVES.muscles(id).join(', ')}.</p>`:''}<p class="s">The figure shows the path of the movement, not every detail.</p><button data-a="close">Close</button>`)},
+  how(b){const id=b.dataset.id,x=X[id];dialog(b.dataset.name,`<div class="big">${MOVES.svg(id,b.dataset.name)}</div>${beats(id)}${x?`<p>${x.c}</p>${x.side?'<p class="s">One side, then the other.</p>':''}`:''}${MOVES.muscles(id).length?`<p><b>${x||COND[id]?'Works':'Opens'}:</b> ${MOVES.muscles(id).join(', ')}.</p>`:''}<p class="s">The figure shows the path of the movement, not every detail.</p><button data-a="close">Close</button>`);beat(id)},
   calMove(b){const box=b.closest('.cal'),dir=b.dataset.d,list=weeks().flatMap(w=>w.sessions.map((s,k)=>({w,s,k,l:L(w,k)}))).filter(q=>q.l),top=lastMonth(list),[y,m]=(calMonth||top).split('-').map(Number),d=new Date(y,m-1+ +b.dataset.d,1),v=iso(d).slice(0,7);calMonth=v>top?top:v;box.outerHTML=calendar(list);$(`.cal [data-d="${dir}"]:not(:disabled)`)?.focus()},
   calDay(b){const f=$('#q');if(f?.value){f.value='';f.dispatchEvent(new Event('input',{bubbles:true}))}const all=[...view.querySelectorAll(`#ll details[data-date="${b.dataset.d}"]`)];if(!all.length)return;all.forEach(d=>{d.open=true;d.closest('.wk').hidden=false});all[0].scrollIntoView({block:'start',behavior:'smooth'});all[0].querySelector('summary').focus({preventScroll:true})},
   moreWeeks(b){view.querySelectorAll('.wk').forEach(x=>{x.hidden=false;delete x.dataset.late});b.remove()},
   t30(){end=Math.max(end,Date.now())+30000;$('#timer').classList.remove('up');tick()},tx:stopT,tback(){go('session-'+lastK)},
   reload(){location.reload()},
   noAccount(){goLocal()},
-  adopt(){const d=real.peek('local');for(const i in d)if(d[i]?.kind!=='gone')real.save(i,d[i]);if(real.localOk)real.clearLocal('local');render()},
-  keepLocal(){real.note({of:'*',why:'Log kept on this device before you signed in',data:real.peek('local')});if(real.localOk)real.clearLocal('local');render(true)},
+  adopt(){const d=real.peek('local');for(const i in d)if(d[i]?.kind!=='gone')real.save(i,d[i]);leaveLocal();render()},
+  keepLocal(){real.note({of:'*',why:'Log kept on this device before you signed in',data:real.peek('local')});leaveLocal();render(true)},
   notNow(){laterAdopt=true;render(true)},
   async backup(){
     flushTyping();const x=await real.exportAll(),t=JSON.stringify(x),name=`judo-log-backup-${today()}.json`;

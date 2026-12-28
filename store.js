@@ -518,6 +518,13 @@ function createStore(o){
     save,update,remove,identity,connect,refresh,exportAll,restore,forget,note:e=>{noteFirst([e]);persist();changed()},
     pending:()=>Object.keys(open).filter(hasOpen).length,
     peek:id=>{try{return JSON.parse(o.ls.getItem('judo:'+id))?.docs||null}catch{return null}},
+    // Recovered copies of another log on this device, with their dates. False when they do not fit.
+    bringCopies(id){
+      let list;try{list=JSON.parse(o.ls.getItem(`judo2:${id}:rec`))||[]}catch{return false}
+      const more=list.filter(r=>r?.key&&!S.recovered.some(q=>q.key===r.key));if(!more.length)return true;
+      const all=[...S.recovered,...more];if(!write(K().rec,all))return false;
+      S.recovered=all;changed();return true;
+    },
     clearLocal:id=>{try{for(const k of ['judo:'+id,...['open','cp','rec','stage'].map(x=>`judo2:${id}:${x}`)])o.ls.removeItem(k)}catch{}},
     retry:()=>Object.keys(open).forEach(id=>schedule(id,0)),
     label(){

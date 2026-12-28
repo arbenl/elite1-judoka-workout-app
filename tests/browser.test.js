@@ -544,6 +544,28 @@ T('figures share one clock, however often they start and stop',async()=>{
   A.ok(n<=70,n+' pictures asked for in half a second');await c.close();
 });
 
+T('updating a session keeps numbers without a tick; skipping everything is not called logged; a wrong number stops Finish',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');
+  while(!/skipped|logged/.test(await p.textContent('#now small')))await p.click('#now .skip');A.match(await p.textContent('#now small'),/The rest is skipped/);
+  await go('today');await go('session-0');const blk=p.locator('.blk:has(.set .tgt:has-text(" lb "))').first();await blk.locator('.tgt:has-text(" lb ")').first().click();const w=blk.locator('.ed input[data-p=w]').first();
+  await w.fill('5500');await p.click('[data-a=finish] >> nth=0');await settle(400);A.ok(!(await main())['log-001-0']?.done);await w.fill('123');await settle(900);
+  await p.evaluate(()=>{const m=window.mainDocs(),q=JSON.parse(JSON.stringify(m.profile));for(const k of ['bs','fs','dl','pc','sn','bn'])q.v[k]=Math.round(q.v[k]*.6);m.profile=q;window.db.emit()});await settle(600);await go('today');await go('session-0');
+  await p.click('[data-a=makeSafe]');await settle(1200);const l=(await main())['log-001-0'];A.ok([...Object.values(l.sets),...(l.replaced||[]).map(q=>q.sets)].flat().some(q=>q?.w===123),'the number is gone');A.deepEqual(errors,[]);await c.close();
+});
+
+T('recovered copies of the local log come along when it is kept after signing in',async()=>{
+  const {c,p,errors,settle}=await open('account',{seed:{profile:PROFILE}});
+  await p.evaluate(()=>{const docs={profile:{...JSON.parse(JSON.stringify(window.mainDocs().profile)),kind:'profile'}};localStorage['judo:local']=JSON.stringify({docs});localStorage['judo2:local:rec']=JSON.stringify([{key:'k1',at:5,of:'log-001-0',why:'before a restore',data:{kind:'log',n:1,k:0,sets:{},journal:{text:'newer words'}}}])});
+  await p.reload();await p.waitForSelector('[data-a=keepLocal]');await p.click('[data-a=keepLocal]');await settle(600);
+  const got=await p.evaluate(()=>({mine:localStorage['judo2:tester:rec']||'',old:localStorage['judo2:local:rec']??null}));A.match(got.mine,/newer words/);A.match(got.mine,/before you signed in/);A.equal(got.old,null);A.deepEqual(errors,[]);await c.close();
+});
+
+T('the large figure names the parts of a repetition and follows them',async()=>{
+  const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE}});await go('session-0');await p.locator('.ex .fig[data-id=bs]').first().click();await p.waitForSelector('#dlg .beat');
+  A.deepEqual((await p.locator('#dlg .beat span').allTextContents()).map(t=>t.trim()),['Down','Hold','Up','']);const on=()=>p.evaluate(()=>[...document.querySelectorAll('#dlg .beat span')].findIndex(e=>e.classList.contains('on')));
+  const seen=new Set;for(let i=0;i<24;i++){seen.add(await on());await p.waitForTimeout(200)}A.ok([0,1,2].every(i=>seen.has(i)),[...seen].join());A.ok((await p.locator('.ex .fig svg').first().boundingBox()).height>110);A.deepEqual(errors,[]);await c.close();
+});
+
 // Apple: 44 x 44 points; Android: three to five places in the bar; WCAG 2.2: nothing focused is hidden, no dragging needed.
 for(const width of [320,390])T(`mobile standards at ${width} px: reach, size, text, no sideways scroll`,async()=>{
   const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE},size:{width,height:width===320?568:844}});

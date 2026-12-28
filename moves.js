@@ -29,7 +29,7 @@ const SIDE={
   boxsq:{p:[st({t:4,r:[-5,3]}),sq({h:[37,71],t:36,r:[-5,5]})],w:'bar',on:'s',g:box(20,73,22,17),e:1},
   fs:{p:[st({r:[3.4,-5.2]}),sq({h:[45,75],t:8,r:[4.2,-5.2]})],w:'bar',e:-1},
   goblet:{p:[st({r:[9,8]}),sq({h:[44,75],t:18,r:[8,8]})],w:'kb',e:-1},
-  ohs:{p:[st({r:[1,-23.97]}),sq({h:[43,75],t:22,r:[-5,-23.47]})],w:'bar'},
+  ohs:{p:[st({r:[1,-23.97]}),sq({h:[43,75],t:22,r:[-5,-23.47]})],w:'bar',swing:1},
   dl:{p:[hinge,st({a:[53,56]})],w:'bar'},
   trap:{p:[{h:[42,67],t:42,a:[53,80],f:[50,88]},st({a:[51,56]})],w:'bar'},
   rdl:{p:[st({a:[53,56]}),{h:[40,57],t:72,a:[55,72],f:[50,88]}],w:'bar'},
@@ -155,18 +155,19 @@ function beats(o,P){
   const T=[0],S=[P[0]],put=(t,p)=>{T.push(T.at(-1)+t);S.push(p)};
   for(let i=1;i<n;i++)put(go/(n-1),P[i]);
   put(far,P[n-1]);for(let i=n-2;i>=0;i--)put(back/(n-1),P[i]);put(home,P[0]);
-  return {T,S};
+  const names=o.hold?['Sink in','Hold','Ease out','']:down?['Down','Hold','Up','']:n>2&&o.w==='bar'?['Pull','Catch','Lower','']:['Up','Hold','Down',''],all=go+far+back+home;
+  return {T,S,parts:[go,far,back,home].map((t,i)=>({name:names[i],part:t/all}))};
 }
 const loadY=(o,p)=>o.w&&p.a?p.a[1]:p.h?p.h[1]:p.c?p.c[1]:p.ln[2];
 // The movement as a curve through its poses: moment(u) is the pose at u, from 0 to 1.
 function score(o,P){
-  let T=[],S=[];const put=(t,p)=>{T.push(t);S.push(p)};
+  let T=[],S=[],parts=[];const put=(t,p)=>{T.push(t);S.push(p)};
   if(o.loop||o.one)P.forEach((p,i)=>put(i,p));
   if(o.loop)put(P.length,P[0]);
   else if(o.one)put(P.length-.3,P.at(-1));
-  else ({T,S}=beats(o,P));
+  else ({T,S,parts}=beats(o,P));
   const end=T.at(-1);
-  return {moment:u=>inside(S,V=>curve(T,V,!!o.loop,end*u)),when:i=>Math.min(1,T[Math.min(i,T.length-1)]/end)};
+  return {parts,moment:u=>inside(S,V=>curve(T,V,!!o.loop,end*u)),when:i=>Math.min(1,T[Math.min(i,T.length-1)]/end)};
 }
 const SHOTS=48,shots=f=>Array.from({length:SHOTS+1},(_,i)=>f(i/SHOTS));
 // The values that move: hands given from the shoulder stay with it, legs that swing do so around the hip.
@@ -175,7 +176,7 @@ function channels(o){
   const swing=(key,h,f)=>{const v=[f[0]-h[0],f[1]-h[1]];let g=Math.atan2(v[1],v[0]);if(last[key]!==undefined){while(g-last[key]>Math.PI)g-=2*Math.PI;while(last[key]-g>Math.PI)g+=2*Math.PI}last[key]=g;return [Math.hypot(...v),g]};
   // Arms swing in an arc past the front of the body, never behind it or through the shoulder.
   // A weight travels in a straight line.
-  const reach=v=>{if(o.w&&o.w!=='wheel')return v;const g=Math.atan2(v[1],v[0]);return [Math.hypot(...v),o.over?(g>0?g-2*Math.PI:g):g<-2.4?g+2*Math.PI:g]};
+  const reach=v=>{if(o.w&&o.w!=='wheel'&&!o.swing)return v;const g=Math.atan2(v[1],v[0]);return [Math.hypot(...v),o.over?(g>0?g-2*Math.PI:g):g<-2.4?g+2*Math.PI:g]};
   const P=o.p.map(p=>{
     const f=p.f||[50,88],f2=p.f2||f,s=shoulder(p),hand=p.a||add(s,p.r||[1,23]),c={n:p.n||0,x:p.x||[0,0],a:near?reach(p.r||[1,23]):hand};
     if(flat)c.ln=p.ln;else{c.h=p.h;c.t=p.t}
@@ -186,7 +187,7 @@ function channels(o){
   const own=o.p.some(p=>p.a2||p.r2),turn=(h,v)=>[h[0]+v[0]*Math.cos(v[1]),h[1]+v[0]*Math.sin(v[1])];
   return {P,back(c){
     const q={...c,...(flat?line(...c.ln):{})},s=shoulder(q);
-    const arm=o.w&&o.w!=='wheel'?add:turn;q.a=near?arm(s,c.a):c.a;q.a2=!own?q.a:far?arm(s,c.a2):c.a2;
+    const arm=o.w&&o.w!=='wheel'&&!o.swing?add:turn;q.a=near?arm(s,c.a):c.a;q.a2=!own?q.a:far?arm(s,c.a2):c.a2;
     if(o.arc==='n')q.f=turn(q.h,c.f);if(o.arc)q.f2=turn(q.h,c.f2);
     return q;
   }};
@@ -362,12 +363,20 @@ function furniture(g,dir,see,seen,twin){
       return (c==='c'?[-6,6]:[0]).map(z=>runs.map(q=>`<polyline class="${c}" points="${pts(q.map(v=>see(v,z)))}"/>`).join('')).join('');
     });
 }
-// The square that holds the whole movement, so that small pictures use their space.
+// The frame that holds the whole movement, no larger than it has to be: the picture fills its place.
 let view='';
 function crop(points,r){
-  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),x0=Math.min(...xs)-r,x1=Math.max(...xs)+r,y0=Math.min(...ys)-r,y1=Math.max(...ys)+4,size=Math.max(66,x1-x0,y1-y0);
-  view=[(x0+x1)/2-size/2,y1-size,size,size].map(r1).join(' ');
+  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),x0=Math.min(...xs)-r,x1=Math.max(...xs)+r,y0=Math.min(...ys)-r,y1=Math.max(...ys)+5,w=Math.max(46,x1-x0),h=Math.max(54,y1-y0);
+  view=[(x0+x1)/2-w/2,y1-h,w,h].map(r1).join(' ');
   return [y0,y1];
+}
+// The way of the weight, or of what moves most: a fine line for the whole way, a bright tail for now.
+function trail(o,F,spot){
+  if(F.length<2)return '';
+  const way=F.map(spot),n=way.length-1,at=u=>{const q=Math.min(1,Math.max(0,u))*n,i=Math.min(n-1,Math.floor(q));return between(way[i],way[i+1],q-i)};
+  if(Math.max(...way.map(p=>Math.hypot(p[0]-way[0][0],p[1]-way[0][1])))<5)return '';
+  const long=o.loop||o.one?.14:.13,tail=k=>[['points',(_,u)=>pts(Array.from({length:7},(_,i)=>at(o.loop?((u-long*k*(6-i)/6)%1+1)%1:u-long*k*(6-i)/6)))]];
+  return `<polyline class="way" points="${pts(way)}"/><polyline class="tail1" ${follow(F,tail(1))}/><polyline class="tail2" ${follow(F,tail(.5))}/>`;
 }
 const fade=(o,F,x)=>o.one&&F.length>1?`<g ${follow(F,[['opacity',(_,u)=>+Math.min(1,u*20,(1-u)*20).toFixed(2)]]).replace('opacity="0"','opacity="1"')}>${x}</g>`:x;
 // The shadow stays on the floor under the body, and shrinks when it leaves the ground.
@@ -375,7 +384,7 @@ const shadow=(F,f)=>`<ellipse class="shade" fill="url(#sh§)" ${follow(F,['cx','
 /* ---------- side view ---------- */
 const Z={hip:4.4,knee:5.4,ankle:5,toe:6,sh:8.4,el:9.4};
 function side(o,work,one){
-  const {P,back}=channels(o),{moment,when}=score(o,P),full=p=>{const q=back(p);return {...sideFrame(o,q),t:q.t,h:q.h}},pose=u=>full(moment(u)),F=one===undefined?shots(pose):[full(P[Math.min(one,P.length-1)])];
+  const {P,back}=channels(o),{moment,when,parts}=score(o,P),full=p=>{const q=back(p);return {...sideFrame(o,q),t:q.t,h:q.h}},pose=u=>full(moment(u)),F=one===undefined?shots(pose):[full(P[Math.min(one,P.length-1)])];
   const dir=facing(work),see=eye(dir),grip={bar:9.5,kb:2,ball:2.5,wheel:3}[o.w]??(o.twin?9.5:7.5),seen=[],B=(c,g)=>flow(c,F,g),L=(c,g)=>anim('polyline',c,F,g);
   const at=(f,u,v,z)=>{const a=f.t*rad;return see([f.h[0]+Math.sin(a)*u+Math.cos(a)*v,f.h[1]-Math.cos(a)*u+Math.sin(a)*v],z)};
   const leg=(k,s)=>{
@@ -420,7 +429,7 @@ function side(o,work,one){
     glute:[-1,3.2,[[2.6,.9],[2.4,5.1],[-.5,5.4],[-2.6,3.8],[-2.3,1.1]]],
     side:[0,0,[[14.6,1.7],[13.8,-1.6],[9.5,-2],[4.6,-1.7],[4.6,1.8],[9.5,2]]]
   };
-  for(const n of Object.keys(PATCH).filter(on)){
+  for(const n of Object.keys(PATCH).filter(n=>on(n)&&(PATCH[n][0]*dir>=0||n==='glute'))){
     const [sign,v,q]=PATCH[n];
     if(n==='side')pick.push(B('m m-side',f=>q.map(([u,w])=>at(f,u,w,5.4))));
     else for(const s of sign===dir?[1,-1]:[1])pick.push(B('m m-'+n,f=>q.map(([u,w])=>at(f,u,sign*v,s*w))));
@@ -441,8 +450,7 @@ function side(o,work,one){
        +lineB('dt hi',F,f=>[at(f,22.2,-1,7.2),at(f,16.5,-2.6,6),at(f,9.5,-2.2,4.4)])
       :lineB('dt ln',F,f=>[at(f,22.5,-3.3,0),at(f,13.5,-3.5,0),at(f,4.5,-2.9,0)])
        +lineB('dt hi',F,f=>[at(f,21,-3.2,-6.4),at(f,18.2,-3.5,-1.2),at(f,20.2,-3,5.2)])));
-  const belt=bend('z',F,f=>[...(dir>0?[at(f,3.7,-2.2,5.4),at(f,2.7,5.6,1.2),at(f,3.5,3.2,-3)]:[at(f,3.7,-1.2,-6),at(f,2.7,-5.2,0),at(f,3.6,1.6,5.8)])]).replace('<path ','<path style="stroke:url(#belt§)" ')
-    +(dir<0?'':L('tail',f=>[[-2.2,2.7],[2.5,.5],[2.9,.1],[2.5,-.3],[-2.6,-1.6]].map(([u,z])=>at(f,u,3.5,z))));
+  const belt=bend('z',F,f=>[...(dir>0?[at(f,3.7,-2.2,5.4),at(f,2.7,5.6,1.2),at(f,3.5,3.2,-3)]:[at(f,3.7,-1.2,-6),at(f,2.7,-5.2,0),at(f,3.6,1.6,5.8)])]).replace('<path ','<path style="stroke:url(#belt§)" ');
   // what is carried
   const c0=f=>see(f.held),far=[],mid=[],near=[],ride=x=>carried(F,c0,x);
   if(o.w==='bar'){far.push(ride(plate(7.6,-18.4,2.2,dir)));((o.on==='s')===(dir>0)?far:mid).push(ride(shaft(20,dir)));near.push(`<g class="near">${ride(plate(7.6,15.6,2.2,dir))}</g>`)}
@@ -457,7 +465,8 @@ function side(o,work,one){
   const things=furniture((o.floor||'')+(o.g||''),dir,see,seen,o.twin),low=f=>Math.max(...[f.foot,f.foot2,f.shin].flat().map(p=>p[1]),f.h[1]+3,f.s[1]+3);
   const [y0,y1]=crop(seen,o.w==='bar'?7.4:7.2);
   const shade=o.floor?'':shadow(F,f=>{const xs=[f.foot[0][0],f.foot2[0][0],f.h[0]],x=(Math.min(...xs)+Math.max(...xs))/2,lift=Math.max(.45,1-Math.max(0,FLOOR-low(f))/45),w=(12+(Math.max(...xs)-Math.min(...xs))*.35)*lift,p=see([x,FLOOR+.5]);return [p[0],p[1],w,w*.24]});
-  return {pose,rest:when(o.best??1),svg:paints(y0,y1)+shade+things+fade(o,F,far.join('')+layer(leg('2',-1)+arm('2',-1),'dim')+glow(limbs('2',-1),F,e.map(v=>v*.6))
+  const reach=k=>Math.max(...F.map(f=>Math.hypot(k(f)[0]-k(F[0])[0],k(f)[1]-k(F[0])[1]))),lead=o.w?f=>f.held:[f=>f.ha,f=>f.foot[0],f=>f.head].reduce((a,b)=>reach(b)>reach(a)+1?b:a),side0=o.w==='bar'?17:o.w?grip:6;
+  return {pose,parts,rest:when(o.best??1),svg:paints(y0,y1)+shade+things+trail(o,F,f=>see(lead(f),side0))+fade(o,F,far.join('')+layer(leg('2',-1)+arm('2',-1),'dim')+glow(limbs('2',-1),F,e.map(v=>v*.6))
     +layer(leg('',1)+trunk)+glow(pick.join('')+limbs('',1),F,e)+belt+mid.join('')+layer(arm('',1))+glow(arms('',1),F,e)+near.join(''))};
 }
 /* ---------- front view ---------- */
@@ -467,7 +476,7 @@ function fist(o,F,mid){
   return `<circle class="p2" cx="${x}" cy="${y}" ${follow(F,[['r',p=>r1(o.fist[0]+(o.fist[1]-o.fist[0])*(p.e[0][0]-from)/way)]])}/>`;
 }
 function front(o,work,one){
-  const {moment:pose,when}=score(o,o.p),F=one===undefined?shots(pose):[o.p[Math.min(one,o.p.length-1)]],B=(c,g)=>flow(c,F,g),L=(c,g)=>anim('polyline',c,F,g),seen=F.flatMap(p=>[p.c,...p.k,...p.f,...p.e,...p.a]).concat(o.pull?[o.pull]:[]);
+  const {moment:pose,when,parts}=score(o,o.p),F=one===undefined?shots(pose):[o.p[Math.min(one,o.p.length-1)]],B=(c,g)=>flow(c,F,g),L=(c,g)=>anim('polyline',c,F,g),seen=F.flatMap(p=>[p.c,...p.k,...p.f,...p.e,...p.a]).concat(o.pull?[o.pull]:[]);
   const S=(p,i)=>[p.n[0]+(i?1:-1)*(p.s-1),p.n[1]+4],Q=(p,i)=>[p.b[0]+(i?1:-1)*(p.q-.6),p.b[1]-1],C=(p,u,x)=>{const n=[p.n[0],p.n[1]+3];return [n[0]+(p.b[0]-n[0])*u+x,n[1]+(p.b[1]-n[1])*u]};
   const flat=p=>p,things=furniture((o.g0||''),1,flat,seen),[y0,y1]=crop(seen,6.5),mid=p=>between(p.a[0],p.a[1],.5),on=(k,x)=>work.includes(k)?x():'';
   const e=effort(o,F,p=>o.hold?[...p.c,...p.k.flat(),...p.f.flat()]:p.a[0]),two=f=>f(0)+f(1);
@@ -503,7 +512,7 @@ function front(o,work,one){
     +lineB('dt ln',F,p=>[C(p,.26,-(p.s-1.2)),C(p,.35,-p.s*.42),C(p,.31,0),C(p,.35,p.s*.42),C(p,.26,p.s-1.2)])
     +lineB('dt hi',F,p=>[[p.n[0]-p.s-.6,p.n[1]+4.2],C(p,.28,-(p.s-.5)),C(p,.56,-(p.q+1.6))]));
   const ground=shadow(F,p=>{const xs=[...p.k,...p.f].map(q=>q[0]);return [(Math.min(...xs)+Math.max(...xs))/2,FLOOR+.5,(Math.max(...xs)-Math.min(...xs))/2+5,3.2]});
-  return {pose,rest:when(1),svg:paints(y0,y1)+(o.floor?'':ground)+(o.g0?things:'')+layer(trunk)+glow(patch('abs',[[.42,.7],[.42,3],[.82,2.6],[.82,.7]])+patch('lat',[[.12,2],[.12,7],[.42,6],[.6,2]])+patch('side',[[.4,4],[.4,6],[.84,5],[.84,3.4]]),F,e)
+  return {pose,parts,rest:when(1),svg:paints(y0,y1)+(o.floor?'':ground)+(o.g0?things:'')+layer(trunk)+glow(patch('abs',[[.42,.7],[.42,3],[.82,2.6],[.82,.7]])+patch('lat',[[.12,2],[.12,7],[.42,6],[.6,2]])+patch('side',[[.4,4],[.4,6],[.84,5],[.84,3.4]]),F,e)
     +layer(leg(1))+glow(hot(1),F,e)+layer(leg(0))+glow(hot(0),F,e)+L('z',p=>[add(Q(p,0),[-2.8,-2.6]),add(Q(p,1),[2.8,-2.6])])+furniture(o.g||'',1,flat,seen)
     +layer(two(i=>{
       const lat=i?1:-1,clench=!!(o.band||o.pull||o.rod);
@@ -528,7 +537,7 @@ function svg(id,name='',fixed=false){
   return `<svg class="mv" viewBox="${it.view}" ${fixed?'':`data-mv="${id}"`} ${name?`role="img" aria-label="${label}, moving picture"`:'aria-hidden="true"'}>${it.svg.replaceAll('§',String(++serial))}</svg>`;
 }
 /* ---------- playing ---------- one clock for all figures on screen, in step with the display */
-const playing=new Map(),parts=new WeakMap();
+const listeners=new WeakMap(),playing=new Map(),parts=new WeakMap();
 function show(el,u){
   const it=made.get(el.dataset.mv);if(!it)return;
   if(!parts.has(el))parts.set(el,[...el.querySelectorAll('[data-u]')].map(n=>[n,n.dataset.u.split(' ').map(Number)]));
@@ -541,7 +550,7 @@ function turn(now){
   ticking=false;
   for(const [el,t] of playing){
     if(!el.isConnected){playing.delete(el);continue}
-    t.at??=now-t.u*t.time;t.u=((now-t.at)/t.time)%1;show(el,t.u);
+    t.at??=now-t.u*t.time;t.u=((now-t.at)/t.time)%1;show(el,t.u);listeners.get(el)?.(t.u);
   }
   tick();
 }
@@ -554,5 +563,5 @@ function stop(el){const t=playing.get(el);if(t){el.dataset.at=t.u;playing.delete
 function still(el){stop(el);const it=made.get(el.dataset.mv);if(it)show(el,it.rest)}
 // The skeleton through one round of the movement, for tests: joints in the plane of the movement.
 function film(id,n=SHOTS){svg(id);const it=made.get(id);return Array.from({length:n+1},(_,i)=>it.pose(i/n))}
-globalThis.MOVES={svg,has,muscles,film,play,stop,still,show,playing:el=>playing.has(el),DRILL,ids:[...Object.keys(SIDE),...Object.keys(FRONT)]};
+globalThis.MOVES={svg,has,muscles,film,play,stop,still,show,parts:id=>{svg(id);return made.get(id)?.parts||[]},listen:(el,fn)=>listeners.set(el,fn),playing:el=>playing.has(el),DRILL,ids:[...Object.keys(SIDE),...Object.keys(FRONT)]};
 }
