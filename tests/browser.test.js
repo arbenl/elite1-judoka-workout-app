@@ -398,13 +398,20 @@ T('Today shows no maximum attempts on a required rest day',async()=>{
 });
 
 T('history: calendar, streaks, weeks, minutes and calories',async()=>{
-  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');await tickAll(p);await p.fill('#mins','48');await p.fill('#jt','calendar day');await p.click('[data-a=finish]');await settle(1200);let l=(await main())['log-001-0'];A.equal(l.mins,48);A.ok(l.t1>0);
-  await p.evaluate(()=>{const m=window.mainDocs(),l=JSON.parse(JSON.stringify(m['log-001-0'])),put=(k,d,mins)=>{m['log-001-'+k]={...JSON.parse(JSON.stringify(l)),k,date:d,mins,t1:undefined,sets:{},rx:{},journal:{text:'day '+d,rpe:6}}};put(1,'2026-03-03',30);put(2,'2026-03-04',null);put(3,'2026-03-20',0);m.mob={kind:'mob',lv:{},days:{'2026-03-10':{hip:0}}};window.db.emit()});await p.waitForTimeout(200);
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');await tickAll(p);await p.fill('#mins','48');await p.fill('#jt','calendar day');await p.click('[data-a=finish]');await settle(1200);let l=(await main())['log-001-0'];A.equal(l.own,48);A.ok(l.t1>0);
+  await p.evaluate(()=>{const m=window.mainDocs(),l=JSON.parse(JSON.stringify(m['log-001-0'])),put=(k,d,mins)=>{m['log-001-'+k]={...JSON.parse(JSON.stringify(l)),k,date:d,mins,own:undefined,t1:undefined,sets:{},rx:{},cond:{},warm:{},tests:{pu:5},journal:{text:'day '+d,rpe:6}}};put(1,'2026-03-03',30);put(2,'2026-03-04',null);put(3,'2026-03-20',0);m.mob={kind:'mob',lv:{},days:{'2026-03-10':{hip:0}}};window.db.emit()});await p.waitForTimeout(200);
   await go('log');const t=await p.textContent('#ll');A.match(t,/48 min/);A.match(t,/about 455 kcal/);A.match(t,/Mar 1 – Mar 7[\s\S]*2 workouts[\s\S]*30 min/);A.doesNotMatch(t,/ 0 min|null|NaN|undefined/);A.equal(await p.locator('.grid .now').count(),1);A.equal(await p.locator('[data-a=calMove][data-d="1"]').isDisabled(),true);
   for(let i=0;i<40&&!/March 2026/.test(await p.textContent('.cal h2'));i++)await p.click('[data-a=calMove][data-d="-1"]');
   A.deepEqual(await p.locator('.grid button').evaluateAll(b=>b.map(x=>[x.textContent,x.className])),[['3','on jr'],['4','on jl'],['20','on']]);A.equal(await p.locator('.grid .mo').textContent(),'10');A.equal(await p.locator('.grid i').count(),0);
   await p.click('.grid button >> nth=2');await p.waitForTimeout(100);A.equal(await p.locator('details[data-date="2026-03-20"]').getAttribute('open'),'');await p.fill('#q','calendar day');A.equal(await p.locator('#ll details:visible').count(),1);A.equal(await p.locator('.wk:visible').count(),1);await p.fill('#q','');
-  await go('session-0');await p.fill('#mins','');await p.click('[data-a=finish]');await settle(1200);A.equal((await main())['log-001-0'].mins,null);await go('session-0');await p.fill('#mins','abc');A.equal(await p.getAttribute('#mins','aria-invalid'),'true');A.deepEqual(errors,[]);await c.close();
+  // a day found while a search hides it; an empty session is no workout
+  await p.fill('#q','zzz');await p.click('.grid button >> nth=2');A.equal(await p.locator('details[data-date="2026-03-20"]').isVisible(),true);
+  await p.evaluate(()=>{const m=window.mainDocs(),l=JSON.parse(JSON.stringify(m['log-001-3']));l.tests={};m['log-001-3']=l;window.db.emit()});await p.waitForTimeout(500);await go('today');await go('log');A.equal(await p.locator('.grid button').count(),2);
+  // minutes: half a number is never saved, a wrong one stops Finish, another device's number is kept
+  await go('session-0');await p.focus('#mins');await p.keyboard.press('End');await p.keyboard.type('1');await p.waitForTimeout(500);A.equal((await main())['log-001-0'].own,48);await p.click('[data-a=finish]');A.match(await p.textContent('#minse'),/1 to 300/);
+  await p.fill('#mins','');await p.click('[data-a=finish]');await settle(1200);A.equal((await main())['log-001-0'].own,undefined);
+  await go('session-0');await p.focus('#mins');await p.evaluate(()=>{const m=window.mainDocs();m['log-001-0']={...JSON.parse(JSON.stringify(m['log-001-0'])),own:55};window.db.emit()});await p.waitForTimeout(200);await p.keyboard.type('45');await p.click('[data-a=finish]');await settle(1500);
+  A.equal((await main())['log-001-0'].own,45);A.ok(await p.evaluate(()=>Object.keys(localStorage).some(k=>/:rec$|recovered/.test(k)&&/"own":55/.test(localStorage[k]))||Object.values(localStorage).some(v=>/"own":55/.test(v)&&/Minutes changed/.test(v))));A.deepEqual(errors,[]);await c.close();
 });
 
 T('a training best raises the number and keeps the lift tested',async()=>{

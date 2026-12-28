@@ -56,6 +56,7 @@ addEventListener('storage',()=>{real.refresh();if(!sand)refreshView()});
 /* ---------- typing: saved after a short pause, or at once when something else happens ---------- */
 let typed=null,typeT;
 function typing(fn){typed=fn;clearTimeout(typeT);typeT=setTimeout(flushTyping,400)}
+const minutes=t=>{const v=t.value.trim(),n=E.parseNum(v);return v===''?'':Number.isInteger(n)&&n>0&&n<=300?n:null};
 function flushTyping(){clearTimeout(typeT);const f=typed;typed=null;f?.()}
 addEventListener('pagehide',flushTyping);document.addEventListener('visibilitychange',flushTyping);
 
@@ -326,7 +327,7 @@ today(){
 session(k){
   const w=W(),s=w.sessions[k];if(!s)return V.today();
   const l=L(w,k)||{},wait=testWait(w,k),now=safeNow(w,k);
-  seen={jt:l.journal?.text||''};for(const i in l.cond||{})seen[i]=l.cond[i].t||'';
+  seen={jt:l.journal?.text||'',mins:l.own||''};for(const i in l.cond||{})seen[i]=l.cond[i].t||'';
   const head=`<div class="cock"><div><button data-go="today" aria-label="Back to today">${backSvg}</button><h1 tabindex="-1">${esc(s.name)}</h1><b id="count"></b>${unitBtn()}</div><p id="strip" aria-hidden="true"></p></div>`;
   if(now.changed&&fin(w,k))return head+`<div class="note"><b>This session is finished.</b><p>Your numbers or the safety rules changed since then, so its old loads are not offered again. What you logged stays as it is.</p></div><p>${lines({s,l})||'No sets logged.'}</p>${l.journal?.text?`<h2>Journal</h2><p>${esc(l.journal.text)}</p>`:''}`;
   if(now.changed)return head+`<div class="note"><b>This session has to be brought up to date first.</b><p>It was written before your numbers or the safety rules changed. Loads and exercises that no longer fit are replaced. Sets you already logged stay in your logbook.</p><button class="go" data-a="makeSafe" data-k="${k}">Update this session</button></div>${preview(now.s)}`;
@@ -336,7 +337,7 @@ session(k){
   <fieldset class="chips"><legend>How did it feel?</legend>${['Drained','Flat','Solid','Strong'].map((m,i)=>radio('mood',m,m,l.journal?.mood===m)).join('')}</fieldset>
   <fieldset class="chips effort"><legend>Effort, 1 to 10 (optional)</legend>${Array.from({length:10},(_,i)=>radio('rpe',i+1,i+1,l.journal?.rpe===i+1)).join('')}</fieldset>
   <textarea id="jt" maxlength="20000" aria-label="Journal" placeholder="Squats moved fast, grip gave out on the last set of pull-ups…">${esc(l.journal?.text)}</textarea>
-  <label class="f" style="margin-top:14px">Minutes trained (optional)<input id="mins" inputmode="numeric" autocomplete="off" placeholder="${minsOf(l)&&!l.own?minsOf(l)+', timed':'Timed from your first set'}" value="${l.own?esc(minsOf(l)??''):''}"></label>
+  <label class="f" style="margin-top:14px">Minutes trained (optional)<input id="mins" inputmode="numeric" autocomplete="off" placeholder="${minsOf(l)&&!l.own?minsOf(l)+' timed':'Timed from your first set'}" value="${l.own?esc(minsOf(l)??''):''}"><small class="err" id="minse" role="alert"></small></label>
   <div class="row" style="margin-top:14px"><button class="go" data-a="finish">${l.done?'Save changes':'Finish session'}</button>${l.done?`<button data-a="reopen">Mark as not done</button>`:''}</div></section>`},
 'check-in'(){
   const w=W();
@@ -423,31 +424,36 @@ function notices(w){
 /* history: calendar, weeks, time and calories */
 const weekOf=d=>plus(d,-local(d).getDay()); // weeks run from Sunday, like the calendar
 const short=d=>local(d).toLocaleDateString('en-US',{month:'short',day:'numeric'});
-const minsOf=l=>{const n=Math.round(+l?.mins);return n>0&&n<=300?n:null};
+// own: minutes typed by hand; mins: timed
+const minsOf=l=>{const n=Math.round(+(l?.own||l?.mins));return n>0&&n<=300?n:null};
 // Vigorous strength training is about 6 times the energy used at rest (Compendium of Physical Activities).
 const kcal=m=>Math.round(m*6*3.5*(prof().bw/KG)/200/5)*5;
 const effort=m=>m?`<span class="st"><span>${m} min</span><span>about ${kcal(m)} kcal</span></span>`:'';
 let calMonth=null;
+// Something was really done: a set, a test or conditioning. Opening and closing a session is no workout.
+const trained=q=>!!q.l.done&&(doneSets(q).length>0||Object.values(q.l.tests||{}).some(v=>v!=null)||Object.values(q.l.cond||{}).some(c=>c?.d));
+const lastMonth=list=>[today(),...list.filter(trained).map(q=>q.l.date||'')].sort().pop().slice(0,7);
+const inYear=d=>short(d)+(d.slice(0,4)===today().slice(0,4)?'':', '+d.slice(0,4));
 function calendar(list){
   const now=today(),ym=calMonth||now.slice(0,7),first=ym+'-01',[y,mo]=ym.split('-').map(Number),days=new Date(y,mo,0).getDate(),lead=local(first).getDay();
-  const on=new Set(list.filter(q=>q.l.done&&q.l.date).map(q=>q.l.date)),drills=mob().days,iso2=n=>`${ym}-${String(n).padStart(2,'0')}`;
+  const on=new Set(list.filter(q=>q.l.date&&trained(q)).map(q=>q.l.date)),drills=mob().days,iso2=n=>`${ym}-${String(n).padStart(2,'0')}`;
   const cell=n=>{
     const d=iso2(n),hit=on.has(d),col=(lead+n-1)%7,prev=hit&&col>0&&n>1&&on.has(iso2(n-1)),next=hit&&col<6&&n<days&&on.has(iso2(n+1)),move=!hit&&Object.keys(drills[d]||{}).length>0;
     const cls=[hit?'on':'',prev?'jl':'',next?'jr':'',d===now?'now':'',d>now?'later':'',move?'mo':''].filter(Boolean).join(' '),what=hit?', trained':move?', mobility':'';
     return hit?`<button class="${cls}" data-a="calDay" data-d="${d}" aria-label="${short(d)}${what}"><b>${n}</b></button>`:`<span class="${cls}" ${d===now||move?`role="img" aria-label="${short(d)}${d===now?', today':''}${what}"`:''}><b>${n}</b></span>`;
   };
-  return `<section class="cal" aria-label="Training calendar"><div class="row sp"><button data-a="calMove" data-d="-1" aria-label="Month before">${backSvg}</button><h2>${local(first).toLocaleDateString('en-US',{month:'long',year:'numeric'})}</h2><button data-a="calMove" data-d="1" aria-label="Month after" ${ym>=now.slice(0,7)?'disabled':''}>${backSvg}</button></div>
+  return `<section class="cal" aria-label="Training calendar"><div class="row sp"><button data-a="calMove" data-d="-1" aria-label="Month before">${backSvg}</button><h2>${local(first).toLocaleDateString('en-US',{month:'long',year:'numeric'})}</h2><button data-a="calMove" data-d="1" aria-label="Month after" ${ym>=lastMonth(list)?'disabled':''}>${backSvg}</button></div>
   <div class="grid" aria-hidden="true">${['S','M','T','W','T','F','S'].map(d=>`<span class="wd">${d}</span>`).join('')}</div><div class="grid">${'<i></i>'.repeat(lead)}${Array.from({length:days},(_,n)=>cell(n+1)).join('')}</div>
   <p class="key s"><span class="on"></span>Training <span class="mo"></span>Mobility <span class="now"></span>Today</p></section>`;
 }
 const mainMove=s=>{const b=s.blocks.find(x=>x.items?.some(i=>i.main))||s.blocks.find(x=>x.items?.length),t=s.blocks.find(x=>x.std);return b?(b.items.find(i=>i.main)||b.items[0]).id:t?LIB.TEST_ITEM[t.std]||'run':'run'};
 function weekGroup(g,late){
-  const done=g.q.filter(q=>q.l.done),t=done.reduce((n,q)=>n+(minsOf(q.l)||0),0);
-  return `<section class="wk" ${late?'data-late hidden':''}><header><div><h3>${short(g.a)} – ${short(plus(g.a,6))}</h3><small>${done.length} ${done.length===1?'workout':'workouts'}</small></div>${effort(t)}</header>${g.q.map(entry).join('')}</section>`;
+  const done=g.q.filter(trained),t=done.reduce((n,q)=>n+(minsOf(q.l)||0),0);
+  return `<section class="wk" ${late?'data-late hidden':''}><header><div><h3>${short(g.a)} – ${inYear(plus(g.a,6))}</h3><small>${done.length} ${done.length===1?'workout':'workouts'}</small></div>${effort(t)}</header>${g.q.map(entry).join('')}</section>`;
 }
 function entry(q){
   const t=lines(q),un=doneSets(q).filter(z=>!z.sure),l=q.l,at=l.t1&&iso(new Date(+l.t1))===l.date?', '+new Date(+l.t1).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):'';
-  return `<details id="d-${esc(l.date||'')}-${q.k}" data-date="${esc(l.date||'')}" data-t="${esc((q.s.name+' '+t+' '+(l.journal?.text||'')).toLowerCase())}" ${un.length?'open':''}><summary><span class="tile">${MOVES.svg(mainMove(q.s),'',true)}</span><span class="sum"><small>${l.date?short(l.date)+at:''}</small>${esc(q.s.name)}<small>Week ${q.w.n}${l.done?'':', in progress'}${l.journal?.rpe?`, effort ${+l.journal.rpe}`:''}</small>${effort(minsOf(l))}</span></summary>${l.journal?.text?`<p>${esc(l.journal.text)}</p>`:''}<p class="s">${t||'No sets logged.'}</p>${un.map(z=>unsure(q,z)).join('')}</details>`;
+  return `<details id="d-${esc(l.date||'')}-${q.k}" data-date="${esc(l.date||'')}" data-t="${esc((q.s.name+' '+t+' '+(l.journal?.text||'')).toLowerCase())}" ${un.length?'open':''}><summary><span class="tile">${MOVES.svg(mainMove(q.s),'',true)}</span><span class="sum"><small>${l.date?inYear(l.date)+at:''}</small>${esc(q.s.name)}<small>Week ${q.w.n}${l.done?'':', in progress'}${l.journal?.rpe?`, effort ${+l.journal.rpe}`:''}</small>${effort(trained(q)&&minsOf(l))}</span></summary>${l.journal?.text?`<p>${esc(l.journal.text)}</p>`:''}<p class="s">${t||'No sets logged.'}</p>${un.map(z=>unsure(q,z)).join('')}</details>`;
 }
 function doneSets(q){
   const out=[];
@@ -665,6 +671,14 @@ function writeText(k,w,field,v){
   edit(k,x=>{if(field==='jt')x.journal={...x.journal,text:v};else{x.cond=x.cond||{};x.cond[field]={...x.cond[field],t:v}}},w);
   seen[field]=v;
 }
+// Minutes typed by hand: another number from another device is kept as a copy too.
+function writeMins(k,w,v){
+  if(!alive(w)){if(v)st().note({of:lid(w.n,k),part:true,why:'Written here just as this week was undone on another device',data:{kind:'log',n:w.n,k,sets:{},own:v}});return}
+  const l=L(w,k),cur=l?.own||'';
+  if(cur===v)return;
+  if(cur&&cur!==seen.mins)st().note({of:lid(w.n,k),why:'Minutes changed on another device while you were changing them here',data:cp(l)});
+  edit(k,x=>{if(v)x.own=v;else delete x.own},w);seen.mins=v;
+}
 // The same for the numbers of a set: a correction this page has not shown is kept as a copy.
 function keepSet(k,w,bi,ii,j,p,v){
   const l=L(w,k),cur=l&&setOf(l,bi,ii,j)[p];
@@ -713,7 +727,8 @@ const A={
     flushTyping();
     const k=curK(),w=W(),was=L(w,k)?.done;
     if(testWait(w,k)){render();return}
-    edit(k,l=>{l.done=true;if(!was){const began=l.t0||Date.now(),m=Math.round((Date.now()-began)/60000);l.date=today();l.t1=Date.now();if(!l.own)l.mins=m>0&&m<=180&&iso(new Date(began))===l.date?m:null}l.journal={...l.journal}});
+    if($('#mins').getAttribute('aria-invalid')==='true'){$('#minse').textContent='Whole minutes from 1 to 300, or leave it empty.';$('#mins').focus();return}
+    edit(k,l=>{l.done=true;if(!was){const began=l.t0||Date.now(),m=Math.round((Date.now()-began)/60000);l.date=today();l.t1=Date.now();l.mins=m>0&&m<=180&&iso(new Date(began))===l.date?m:null}l.journal={...l.journal}});
     if($('#jt').value!==(seen.jt||''))writeText(k,w,'jt',$('#jt').value);
     stopT();toast(E.isDone(w.sessions[k],L(w,k))||w.sessions[k].rest?'Session saved.':w.sessions[k].test?'Saved. Tests without a result stay open.':'Saved. Less than half of the sets are logged, so it will not count as a full session.');go('today');
   },
@@ -782,9 +797,9 @@ const A={
     for(const [id,k,v] of open){const el=document.getElementById(id);if(el)el[k]=v}
     view.parentNode.querySelector('.unit')?.focus({preventScroll:true});
   },
-  how(b){const id=b.dataset.id,x=X[id];dialog(b.dataset.name,`<div class="big">${MOVES.svg(id,b.dataset.name)}</div>${x?`<p>${x.c}</p>${x.side?'<p class="s">One side, then the other.</p>':''}`:''}<p class="s">The figure shows the path of the movement, not every detail.</p><button data-a="close">Close</button>`)},
-  calMove(b){const now=today().slice(0,7),[y,m]=(calMonth||now).split('-').map(Number),d=new Date(y,m-1+ +b.dataset.d,1),v=iso(d).slice(0,7);calMonth=v>=now?null:v;const box=b.closest('.cal'),dir=b.dataset.d,list=weeks().flatMap(w=>w.sessions.map((s,k)=>({l:L(w,k)}))).filter(q=>q.l);box.outerHTML=calendar(list);$(`.cal [data-d="${dir}"]:not(:disabled)`)?.focus()},
-  calDay(b){const all=[...view.querySelectorAll(`#ll details[data-date="${b.dataset.d}"]`)];if(!all.length)return;all.forEach(d=>{d.open=true;d.closest('.wk').hidden=false});all[0].scrollIntoView({block:'start',behavior:'smooth'});all[0].querySelector('summary').focus({preventScroll:true})},
+  how(b){const id=b.dataset.id,x=X[id];dialog(b.dataset.name,`<div class="big">${MOVES.svg(id,b.dataset.name)}</div>${x?`<p>${x.c}</p>${x.side?'<p class="s">One side, then the other.</p>':''}`:''}${MOVES.muscles(id).length?`<p><b>${x||COND[id]?'Works':'Opens'}:</b> ${MOVES.muscles(id).join(', ')}.</p>`:''}<p class="s">The figure shows the path of the movement, not every detail.</p><button data-a="close">Close</button>`)},
+  calMove(b){const now=today().slice(0,7),[y,m]=(calMonth||now).split('-').map(Number),d=new Date(y,m-1+ +b.dataset.d,1),v=iso(d).slice(0,7);const box=b.closest('.cal'),dir=b.dataset.d,list=weeks().flatMap(w=>w.sessions.map((s,k)=>({w,s,k,l:L(w,k)}))).filter(q=>q.l),top=lastMonth(list);calMonth=v>top?top:v;box.outerHTML=calendar(list);$(`.cal [data-d="${dir}"]:not(:disabled)`)?.focus()},
+  calDay(b){const f=$('#q');if(f?.value){f.value='';f.dispatchEvent(new Event('input',{bubbles:true}))}const all=[...view.querySelectorAll(`#ll details[data-date="${b.dataset.d}"]`)];if(!all.length)return;all.forEach(d=>{d.open=true;d.closest('.wk').hidden=false});all[0].scrollIntoView({block:'start',behavior:'smooth'});all[0].querySelector('summary').focus({preventScroll:true})},
   moreWeeks(b){view.querySelectorAll('.wk').forEach(x=>{x.hidden=false;delete x.dataset.late});b.remove()},
   t30(){end=Math.max(end,Date.now())+30000;$('#timer').classList.remove('up');tick()},tx:stopT,tback(){go('session-'+lastK)},
   reload(){location.reload()},
@@ -836,7 +851,7 @@ async function restoreNow(r){
   try{await real.restore(r.docs);toast('Restored. The earlier log is under Recovered copies.')}catch(e){toast(say[e?.code]||'Nothing was replaced. Try again.')}
   pendingRestore=null;$('#dlg').close();swapDraft();go('today');render();
 }
-function dialog(t,html){const d=$('#dlg');d.innerHTML=`<h2 id="dlgt" style="margin:0 0 8px">${esc(t)}</h2>${html}`;if(!d.open)d.showModal()}
+function dialog(t,html){const d=$('#dlg');d.innerHTML=`<h2 id="dlgt" style="margin:0 0 8px">${esc(t)}</h2>${html}`;figures(d);if(!d.open)d.showModal()}
 
 /* ---------- practice mode ---------- */
 const GAIN={load:1.04,cm:1.03,m:1.06,sec:1.35,reps:1.25};
@@ -845,7 +860,7 @@ function fill(f){
   w.sessions.forEach((s,k)=>{
     if(s.rest)return;
     edit(k,l=>{
-      l.done=true;l.date=plus(w.start,w.days[k]);l.mins=s.min;l.own=1;l.journal={mood:{easy:'Strong',ok:'Solid',hard:'Drained'}[f],rpe:{easy:6,ok:7,hard:10}[f],text:{easy:'Practice entry: everything moved fast and I had more in the tank.',ok:'Practice entry: hard but every set was clean.',hard:'Practice entry: legs were heavy from randori and I missed reps on the last sets.'}[f]};
+      l.done=true;l.date=plus(w.start,w.days[k]);l.mins=s.min;l.journal={mood:{easy:'Strong',ok:'Solid',hard:'Drained'}[f],rpe:{easy:6,ok:7,hard:10}[f],text:{easy:'Practice entry: everything moved fast and I had more in the tank.',ok:'Practice entry: hard but every set was clean.',hard:'Practice entry: legs were heavy from randori and I missed reps on the last sets.'}[f]};
       s.blocks.forEach((b,bi)=>{
         if(b.std){const v=Math.round(E.shown(b.std,prof())*(w.test?GAIN[std[b.std].kind]:1));l.tests=l.tests||{};l.tests[b.std]=v;l.tdate=l.date;record(b.std,v,'test',`std-${b.std}-w${w.n}`)}
         else if(b.kind==='cond')l.cond={...l.cond,[bi]:{d:1}};
@@ -883,6 +898,7 @@ document.addEventListener('input',e=>{
   const t=e.target,d=t.dataset;
   if((d.p||d.c||t.id==='jt'||t.id==='mins'||t.name==='mood'||t.name==='rpe')&&outdated()){
     if(t.id==='jt'&&samePage()){const v=t.value;typed=()=>writeText(curK(),W(),'jt',v)}
+    if(t.id==='mins'&&samePage()){const n=minutes(t);typed=n===null?null:()=>writeMins(curK(),W(),n)}
     keepTyped();render(true);toast('Something changed on another device, so this page was updated first.');return;
   }
   if(d.p){
@@ -901,7 +917,10 @@ document.addEventListener('input',e=>{
   }
   else if(d.c){const w=W(),k=curK(),v=t.value;typing(()=>quietly(()=>writeText(k,w,d.c,v)))}
   else if(t.id==='jt'){const w=W(),k=curK(),v=t.value;typing(()=>quietly(()=>writeText(k,w,'jt',v)))}
-  else if(t.id==='mins'){const n=E.parseNum(t.value),ok=t.value.trim()===''||(Number.isInteger(n)&&n>0&&n<=300);t.setAttribute('aria-invalid',!ok);if(ok)quietly(()=>edit(curK(),l=>{if(t.value.trim()){l.mins=n;l.own=1}else if(l.own){l.mins=null;delete l.own}}))}
+  else if(t.id==='mins'){ // saved when the field is left, never half a number
+    const w=W(),k=curK(),n=minutes(t);t.setAttribute('aria-invalid',n===null);if(n!==null)$('#minse').textContent='';
+    clearTimeout(typeT);typed=n===null?null:()=>quietly(()=>writeMins(k,w,n));
+  }
   else if(t.name==='mood'||t.name==='rpe'){flushTyping();const v=t.name==='rpe'?+t.value:t.value;quietly(()=>edit(curK(),l=>{l.journal={...l.journal,[t.name]:v}}))}
   else if(t.closest('#fc')&&!samePage()){render(true);toast(MOVED)}
   else if(t.closest('#fc')){$('#painf').hidden=!$('#hurt-yes').checked;draft(survey(true))}
