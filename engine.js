@@ -50,7 +50,9 @@ function view(p,stds=[]){
   }
   return q;
 }
-// The most anyone may lift for these reps. The lightest weight there is, 5 lb, can already be too much.
+// The lightest weight the app ever shows: 5 lb, or 2.5 kg, which is a little more. It can already be too much.
+const LIGHTEST=2.5*2.20462;
+// The most anyone may lift for these reps.
 function mostLoad(id,reps,p){
   const e=X[id];
   let lim=.97/(1+(reps||1)/30);
@@ -59,7 +61,7 @@ function mostLoad(id,reps,p){
   if(p.un?.[e.ref])lim=Math.min(lim,.6);
   return (p.v[e.ref]||GUESS[e.ref]*p.bw)*e.k*lim;
 }
-const capLoad=(id,reps,p)=>r5(mostLoad(id,reps,p)),tooHeavy=(i,p)=>X[i.id].t==='load'&&mostLoad(i.id,i.reps,p)<5;
+const capLoad=(id,reps,p)=>r5(mostLoad(id,reps,p)),tooHeavy=(i,p)=>X[i.id].t==='load'&&mostLoad(i.id,i.reps,p)<LIGHTEST;
 const banned=(id,pain)=>(pain||[]).some(a=>X[id].a.includes(a)||PAIN[a].includes(id));
 const allowed=(id,p,pain)=>!(OLYMPIC.includes(id)&&p.un?.[X[id].ref])&&!banned(id,pain);
 const swapOptions=(id,p,pain)=>X[id].alt.filter(a=>allowed(a,p,pain)&&!tooHeavy({id:a,reps:15},p));
@@ -664,5 +666,5 @@ function judge(s,p,pain,known){
   lighten(t,p,pain);finalize(t,p);fit(t,pain);
   return {s:t,changed:true,left:validate({sessions:[t]},p,pain)};
 }
-globalThis.ENG={testNo,mayTest,easeTo,safeSession,worked,parseNum,inRange,implausible,view,capLoad,banned,allowed,swapOptions,swapIn,validate,finalize,spacedDays,testWait,rxOf,rxSame,evidence,isDone,strength,liftWeeks,testReady,testsLeft,slotFor,noHarder,AREAS,AREA_N,BLOCK,C,CAP,FLOOR,HEAVY,WORK,e1,fromOne,goal,shown,ratio,blockMin,sessionMin,build,testWeek,itemKey,readLogs,autoAdjust,clampAdj,swapItem,cycleLen,makeWeek,nextSlot,advance,rankGaps,writeCycle,finishCycle,clampCycle,fit};
+globalThis.ENG={mostLoad,testNo,mayTest,easeTo,safeSession,worked,parseNum,inRange,implausible,view,capLoad,banned,allowed,swapOptions,swapIn,validate,finalize,spacedDays,testWait,rxOf,rxSame,evidence,isDone,strength,liftWeeks,testReady,testsLeft,slotFor,noHarder,AREAS,AREA_N,BLOCK,C,CAP,FLOOR,HEAVY,WORK,e1,fromOne,goal,shown,ratio,blockMin,sessionMin,build,testWeek,itemKey,readLogs,autoAdjust,clampAdj,swapItem,cycleLen,makeWeek,nextSlot,advance,rankGaps,writeCycle,finishCycle,clampCycle,fit};
 }
