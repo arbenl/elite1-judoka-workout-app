@@ -372,15 +372,21 @@ function makeSafe(k,day){
       const rx=l.rx?.[key],now=b?.items?.[ii]&&old.blocks[bi]?.label===b.label?E.rxOf(b,ii):null;
       if(rx&&now&&!l.sets[key].some(q=>q?.d)&&E.rxSame({...rx,rounds:now.rounds},now)){
         const more=l.sets[key].map((q,j)=>j<now.rounds?{}:q);l.sets[key]=l.sets[key].slice(0,now.rounds);l.rx[key]=now;
-        if(more.some(held))(l.replaced=l.replaced||[]).push({key,rx,sets:more,at:Date.now()});
+        if(more.some(held))(l.replaced=l.replaced||[]).push({key,rx,sets:more,at:Date.now(),moved:1});
         continue;
       }
       if(l.sets[key].some(held))(l.replaced=l.replaced||[]).push({key,rx:l.rx?.[key]||null,sets:l.sets[key],at:Date.now(),moved:1});
       delete l.sets[key];if(l.rx)delete l.rx[key];
     }
     for(const q of [...(l.replaced||[])]){
-      const [bi,ii]=q.key?.split?.('.').map(Number)||[],b=n.s.blocks[bi];if(!q.moved||l.sets[q.key]||!b?.items?.[ii]||!E.rxSame(q.rx,E.rxOf(b,ii)))continue;
-      l.sets[q.key]=q.sets;(l.rx=l.rx||{})[q.key]=q.rx;l.replaced.splice(l.replaced.indexOf(q),1);
+      const [bi,ii]=q.key?.split?.('.').map(Number)||[],b=n.s.blocks[bi];if(!q.moved||!q.rx||!b?.items?.[ii])continue;
+      const now=E.rxOf(b,ii),ticked=q.sets.some(z=>z?.d);
+      if(ticked){if(l.sets[q.key]||!E.rxSame(q.rx,now))continue;l.sets[q.key]=q.sets;(l.rx=l.rx||{})[q.key]=q.rx;l.replaced.splice(l.replaced.indexOf(q),1);continue}
+      // Prepared numbers come back to every free round of the same work, however many rounds there are now.
+      if(!E.rxSame({...q.rx,rounds:now.rounds},now)||(l.sets[q.key]&&!E.rxSame(l.rx?.[q.key],now)))continue;
+      const a=l.sets[q.key]=l.sets[q.key]||[];(l.rx=l.rx||{})[q.key]=now;
+      const rest=q.sets.map((z,j)=>{if(!held(z)||j>=now.rounds||held(a[j]))return z;while(a.length<=j)a.push({});a[j]=z;return {}});
+      if(rest.some(held))q.sets=rest;else l.replaced.splice(l.replaced.indexOf(q),1);
     }
     for(const [bi,q] of Object.entries(l.cond||{})){ // results of earlier versions get the name of their work before it moves
       const n=old.blocks[bi]?.label;if(!q||!n)continue;

@@ -1070,6 +1070,13 @@ T('a weight prepared without a tick does not keep a session whole before a compe
   await go('session-0');await p.click(`#b${i} .tgt`);await p.fill(`#b${i} .ed input[data-p=w]`,'111');await settle(900);await go('today');await event(p,7);await settle(900);
   const m=await main(),s=m['week-001'].sessions[0];A.equal(s.near,'half');A.equal(s.blocks.find(b=>b.items.some(x=>x.main)).rounds,Math.ceil(n/2));A.ok(m['log-001-0'].sets[i+'.0'].some(q=>q.w===111),'the number stays where it was typed');await go('session-0');await p.locator(`#b${i} .tick`).first().click();await settle(900);const q=(await main())['log-001-0'].sets[i+'.0'].filter(q=>q.d);A.deepEqual(q.map(x=>x.w),[111],'and is what gets logged');A.deepEqual(errors,[]);await c.close();
 });
+T('prepared weights come back after a day of rest, and to rounds that come back',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}}),i=(await main())['week-001'].sessions[0].blocks.findIndex(b=>b.items.some(x=>x.main)),n=(await main())['week-001'].sessions[0].blocks[i].rounds;await go('session-0');
+  for(const j of [0,n-1]){if(j)await p.locator(`#b${i} [data-a=open][data-j="${j}"]`).click();await p.locator(`#b${i} .tgt[data-j="${j}"]`).first().click();await p.fill(`#s-${i}-0-${j}-w`,String(111+j))}
+  const w=async()=>{await settle(900);const m=await main();return m['log-001-0'].sets[i+'.0']?.map(q=>q.w??null)},drop=async()=>{await p.click('[data-a=event] >> nth=0');await p.click('[data-a=eventDrop]')},rounds=async()=>(await main())['week-001'].sessions[0].blocks[i]?.rounds;
+  await go('today');await event(p,1);A.equal(await w(),undefined);await drop();await event(p,7);A.equal((await w())[0],111);A.equal(await rounds(),Math.ceil(n/2));A.equal((await w()).length,Math.ceil(n/2)>=n?n:1);
+  await drop();const all=await w();A.equal(all[0],111);A.equal(all[n-1],110+n);A.equal(await rounds(),n);A.deepEqual(errors,[]);await c.close();
+});
 T('a competition does not hide sets from before a swap',async()=>{
   const {c,p,errors,go,main}=await open('account',{seed:{profile:PROFILE}});const i=(await main())['week-001'].sessions[0].blocks.findIndex(b=>b.items.some(x=>x.main));await go('session-0');await p.locator(`#b${i} .tick`).first().click();await p.click(`#b${i} [data-a=swap]`);await p.click('#dlg [data-id=boxsq]');
   await go('today');await event(p,7);await go('log');await p.click('#q');await p.click('#found [data-id=bs]');A.match(await p.textContent('#dlg'),/Last time/);A.deepEqual(errors,[]);await c.close();
