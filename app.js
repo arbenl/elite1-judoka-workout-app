@@ -670,7 +670,7 @@ const minsOf=l=>{const n=Math.round(+(l?.own||l?.mins));return n>0&&n<=300?n:nul
 const effort=m=>m?`<span class="st"><span>${m} min</span></span>`:'';
 let calMonth=null;
 // Every session with a log, the latest first.
-const logged=()=>weeks().flatMap(w=>w.sessions.map((s,k)=>({w,s,k,l:L(w,k)}))).filter(q=>q.l).sort((a,b)=>(b.l.date||'').localeCompare(a.l.date||'')||(+b.l.t1||0)-(+a.l.t1||0)||b.w.n-a.w.n||b.k-a.k);
+const logged=()=>weeks().flatMap(w=>w.sessions.map((s,k)=>({w,s,k,l:L(w,k)}))).filter(q=>q.l).sort((a,b)=>(b.l.date||'').localeCompare(a.l.date||'')||(+b.l.t1||+b.l.t0||0)-(+a.l.t1||+a.l.t0||0)||b.w.n-a.w.n||b.k-a.k);
 // Everything that has a figure, by name: first the exercises, then the mobility drills.
 const DRILLS=M.flatMap(m=>m.lv.map((q,i)=>({id:MOVES.DRILL[m.id][i],n:q.n,d:q.d,c:q.c,of:m.n}))).filter(q=>MOVES.has(q.id));
 const byName=(a,b)=>a.n.localeCompare(b.n);
@@ -795,7 +795,7 @@ function block(w,k,bi){
   if(laterTest(b,l))return `<section class="blk"><h2 style="margin:0">${title(b)}</h2><p>Waits until after your competition.</p></section>`;
   if(b.kind==='test'){
     const q=std[b.std],v=l.tests?.[b.std],d=testDraft[draftKey(b.std)];
-    return `<section class="blk"><header><h2 style="margin:0">${title(b)}</h2>${min}</header><div class="dr">${fig(LIB.TEST_ITEM[b.std]||'run',q.n)}<p>${esc(b.how)}</p></div><div class="row" style="align-items:end"><label class="f" style="margin:0">${HINT(q)}<input id="t-${b.std}" ${q.kind==='load'?'data-load':''} autocomplete="off" inputmode="${q.kind==='sec'?'text':'decimal'}" value="${esc(d?(q.kind==='load'&&d.kg!==kg()?inUnit({value:d.v,dataset:{load:1}},kg()?1/KG:KG):d.v):v==null?'':q.kind==='sec'?mmss(v):q.kind==='load'?show(v):v)}"></label><button data-a="test" data-b="${bi}" data-id="${b.std}">${v==null?'Save result':'Saved, change it'}</button></div><p class="err" id="te-${b.std}" role="alert"></p></section>`;
+    return `<section class="blk"><header><h2 style="margin:0">${title(b)}</h2>${min}</header><div class="dr">${fig(LIB.TEST_ITEM[b.std]||'run',q.n)}<p>${esc(b.how)}</p></div><div class="row" style="align-items:end"><label class="f" style="margin:0">${HINT(q)}<input id="t-${b.std}" ${q.kind==='load'?'data-load':''} autocomplete="off" inputmode="${q.kind==='sec'?'text':'decimal'}" value="${esc(d?(q.kind==='load'&&d.kg!==kg()?inUnit({value:d.v,dataset:{load:1}},kg()?1/KG:KG):d.v):v==null?'':q.kind==='sec'?mmss(v):q.kind==='load'?show(v):v)}"></label><button data-a="test" data-b="${bi}" data-id="${b.std}">${v==null||d?'Save result':'Saved, change it'}</button></div><p class="err" id="te-${b.std}" role="alert"></p></section>`;
   }
   if(b.kind==='cond'){
     const q=condOf(l,b,bi);
@@ -1184,7 +1184,8 @@ const A={
     });
     render(true);toast('Report taken back.'+(painOf(W()).length?' Your other report still protects the week.':' The plan is as it was.'));
   },
-  doToday(){const k=curK();quietly(()=>{st().update('week-'+pad(W().n),w=>{w.days[k]=gap(w.start,today())});fitWeek()});render(true);toast('Moved to today.')},
+  doToday(){const k=curK();quietly(()=>{if(L(W(),k)?.done&&!begun(L(W(),k)))edit(k,l=>{l.done=false}); // closed empty: open again
+    st().update('week-'+pad(W().n),w=>{w.days[k]=gap(w.start,today())});fitWeek()});render(true);toast('Moved to today.')},
   closeNow(){edit(curK(),l=>closeLog(l));go('today');toast('Session closed. What you logged is kept.')},
   event(){
     const list=events().filter(e=>e>=today());
@@ -1393,7 +1394,7 @@ document.addEventListener('input',e=>{
       edit(k,l=>putSet(l,b,bi,ii,+d.j,q=>{q[d.p]=v;seen[mark(d.p)]=v;if(q[other]===undefined&&!Number.isNaN(m))seen[mark(other)]=q[other]=ov}),w);if(numAtFocus?.at===t.id)numAtFocus.last=v;nowBar();
     });
   }
-  else if(/^t-/.test(t.id))testDraft[draftKey(t.id.slice(2))]={v:t.value,kg:kg()};
+  else if(/^t-/.test(t.id)){const id=t.id.slice(2);if(t.value===t.defaultValue&&!testDraft[draftKey(id)])return;testDraft[draftKey(id)]={v:t.value,kg:kg()};view.querySelector(`[data-a=test][data-id=${id}]`).textContent='Save result'}
   else if(d.c){const w=W(),k=curK(),v=t.value;typing(()=>quietly(()=>writeText(k,w,d.c,v)))}
   else if(t.id==='jt'){const w=W(),k=curK(),v=t.value;typing(()=>quietly(()=>writeText(k,w,'jt',v)))}
   else if(t.id==='mins'){ // saved when the field is left, never half a number
@@ -1432,7 +1433,8 @@ function survey(raw){
 }
 const FORMS={
   fh(f){
-    const at=new FormData(f).getAll('at');if(!at.length){$('#he').textContent='Pick a place, or end without pain.';return}
+    const at=new FormData(f).getAll('at');if(!at.length){$('#he').textContent=f.querySelector('[data-a=painNone]')?'Pick a place, or end without pain.':'Pick a place.';return}
+    stopT();
     const k=+f.dataset.k,w=W(),areas=at.includes('all')?[...E.AREAS]:at,at0=Date.now();
     quietly(()=>{
       edit(k,l=>{closeLog(l);l.stopped=today();l.hurt={...l.hurt,[at0]:Object.fromEntries(areas.map(a=>[a,1]))}});

@@ -1014,13 +1014,13 @@ T('pain and its undo leave a started session as its competition had made it',asy
 });
 T('a session closed empty ahead of its day offers no lifting before a competition',async()=>{
   const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE}});await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001'])),d=new Date();w.start=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;w.days=[0,1,3,5];m['week-001']=w;window.db.emit()});await p.waitForTimeout(200);
-  await go('session-3');await p.click('section [data-a=finish]');await event(p,0);await go('session-3');A.equal(await p.locator('.tick').count(),0);A.match(await p.textContent('main'),/rules out lifting today/);A.deepEqual(errors,[]);await c.close();
+  await go('session-3');await p.click('section [data-a=finish]');await event(p,0);await go('session-3');A.equal(await p.locator('.tick').count(),0);A.match(await p.textContent('main'),/rules out lifting today/);await go('today');await p.click('[data-a=event] >> nth=0');await p.click('[data-a=eventDrop]');await event(p,4);await go('session-3');await p.click('[data-a=doToday]');await p.waitForSelector('.tick');A.equal(await p.locator('#now .go').isVisible(),true,'closed empty, opened again');A.deepEqual(errors,[]);await c.close();
 });
 T('Pain on Today asks for the session of the card, writes nothing when cancelled, and goes with its page',async()=>{
   const {c,p,errors,go,main,settle}=await open('account',{seed:await seedOf(),start:false});await p.waitForSelector('.hero .acts');await settle(900);
   await p.evaluate(()=>{const m=window.mainDocs();m.profile={...m.profile,v:{...m.profile.v,bs:200,fs:180,dl:220}};window.db.emit()});await settle(500);const was=await main();
   await p.click('[data-a=painHere]');await p.click('#fh [data-a=close]');await settle(900);A.deepEqual(await main(),was);
-  await go('session-1');await go('today');const now=await main();await p.click('[data-a=painHere]');await go('session-1');A.equal(await p.evaluate(()=>document.querySelector('#dlg').open),false);await go('today');await p.click('[data-a=painHere]');await p.click('#fh >> text="Legs"');await p.click('#fh .go');await settle(900);
+  await go('session-1');await go('today');const now=await main();await p.click('[data-a=painHere]');await go('session-1');A.equal(await p.evaluate(()=>document.querySelector('#dlg').open),false);await go('session-0');while(await p.getAttribute('#now .go','data-a')!=='round')await p.click('#now .go');await p.click('#now .go');await p.waitForSelector('#timer:not([hidden])');await go('today');await p.click('[data-a=painHere]');await p.click('#fh .go');A.equal(await p.textContent('#he'),'Pick a place.');await p.click('#fh >> text="Legs"');await p.click('#fh .go');await settle(900);A.equal(await p.locator('#timer').isVisible(),false,'no Go after a stop');
   const m=await main();A.ok(m['log-003-0'].stopped);A.equal(m['log-003-1']?.stopped,undefined);A.ok(now);A.deepEqual(errors,[]);await c.close();
 });
 T('Pain on Today works for a warmed-up session that a competition moved',async()=>{
@@ -1036,7 +1036,9 @@ T('a test result typed but not saved waits while something is looked up, in eith
   const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));w.test=true;w.sessions=ENG.testWeek(ENG.view(m.profile));w.days=[0,2,4,6];m['week-001']=w;window.db.emit()});await p.waitForTimeout(200);
   await go('session-0');await p.fill('#t-vj','75');await p.fill('#t-bs','300');await go('log');await go('session-0');A.equal(await p.inputValue('#t-vj'),'75');A.equal(await p.inputValue('#t-bs'),'300');
   await p.click('.unit:visible');A.ok(Math.abs(await p.inputValue('#t-bs')-136.1)<.2);A.equal(await p.inputValue('#t-vj'),'75');await go('log');await go('session-0');A.ok(Math.abs(await p.inputValue('#t-bs')-136.1)<.2);
-  await p.click('[data-a=test][data-id=vj]');await settle(900);A.equal((await main())['log-001-0'].tests.vj,75);A.deepEqual(errors,[]);await c.close();
+  await p.click('[data-a=test][data-id=vj]');await settle(900);A.equal((await main())['log-001-0'].tests.vj,75);
+  const b=p.locator('[data-a=test][data-id=vj]');A.match(await b.textContent(),/^Saved/);await p.fill('#t-vj','80');A.equal(await b.textContent(),'Save result');await go('log');await go('session-0');A.equal(await p.inputValue('#t-vj'),'80');A.equal(await b.textContent(),'Save result','what is not saved does not say so');
+  A.deepEqual(errors,[]);await c.close();
 });
 
 T('a session whose only sets were done before a swap counts as a workout',async()=>{
