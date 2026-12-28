@@ -167,7 +167,7 @@ function build(ctx){
     }
     const hip=M.map(m=>({track:m.id,level:clamp(lv[m.id]||0,0,m.lv.length-1)}));
     const duo=s.tag==='Upper'?[hip[2],hip[3]]:[hip[0],s.tag==='Lower'?hip[3]:hip[1]];
-    s.blocks.unshift({label:'Warm-up',kind:'warm',min:7,rounds:1,items:[],drills:duo,how:{Lower:'2 min easy bike, 10 squats, 10 band pull-aparts, 5 snap-down jumps.',Upper:'2 min easy bike, 10 scap pull-ups, 10 push-ups, 10 band pull-aparts.',Power:'2 min easy bike, 10 hip hinges, '+(p.un?.pc?'5 light kettlebell deadlifts':'5 tall cleans with the bar')+', 5 pogo jumps.',Engine:'2 min easy bike, 10 squats, 20 m of skips, 20 m of high knees.'}[s.tag]});
+    s.blocks.unshift({label:'Warm-up',kind:'warm',min:7,rounds:1,items:[],drills:duo,how:{Lower:'2 min easy bike, 10 squats, 10 band pull-aparts, 5 snap-down jumps.',Upper:'2 min easy bike, 10 scap pull-ups, 10 push-ups, 10 band pull-aparts.',Power:'2 min easy bike, 10 hip hinges, '+(p.un?.pc?LIGHT:CLEANS)+', 5 pogo jumps.',Engine:'2 min easy bike, 10 squats, 20 m of skips, 20 m of high knees.'}[s.tag]});
     if(pain.length)applyPain(s,pain,p,lift);
     finalize(s,p);
     fit(s,pain);
@@ -229,6 +229,9 @@ function applyPain(s,pain,p,lift){
   }
 }
 // Every rule a finished week must meet, whoever wrote it. Returns what is wrong.
+// The barbell warm-up is for people who can clean; everyone else gets the light one.
+const CLEANS='5 tall cleans with the bar',LIGHT='5 light kettlebell deadlifts',tooHard=(b,p)=>!!p.un?.pc&&typeof b.how==='string'&&b.how.includes(CLEANS);
+const isExercise=id=>typeof id==='string'&&Object.hasOwn(X,id);
 function validate(w,p,pain=w.pain||[]){
   const bad=[];
   if(!w.sessions.length)bad.push('a week without sessions');
@@ -240,7 +243,7 @@ function validate(w,p,pain=w.pain||[]){
       if((b.drills||[]).some(d=>pain.some(a=>!PAIN_TRACK[a].includes(d.track))))bad.push('drill on a painful area');
       const loads=new Set;
       for(const i of b.items||[]){
-        if(!Object.hasOwn(X,i.id)){bad.push('unknown exercise');continue}
+        if(!isExercise(i.id)){bad.push('unknown exercise');continue}
         if(!(i.reps>0||i.sec>0))bad.push(i.id+': no amount');
         if(X[i.id].t==='load'&&!(i.load>0&&i.load<=capLoad(i.id,i.reps,p)))bad.push(`${i.id}: ${i.load} lb x ${i.reps} over the cap`);
         if(!allowed(i.id,p,pain))bad.push(i.id+': not allowed now');
@@ -545,11 +548,15 @@ function safeSession(s,p,pain=[],known={}){
   if(s.test)return safeTest(s,p,pain,known);
   // Only a test session, with its rest days and its own checks, may ask for a maximum lift.
   const maximum=b=>b.kind==='test'&&std[b.std]?.kind==='load',odd=s.blocks.some(maximum);
-  if(!odd&&!validate({sessions:[s]},p,pain).length)return {s,changed:false};
+  if(!odd&&!s.blocks.some(b=>tooHard(b,p))&&!validate({sessions:[s]},p,pain).length)return {s,changed:false};
   const t=clone(s);
+  for(const b of t.blocks)if(tooHard(b,p))b.how=b.how.replace(CLEANS,LIGHT);
   if(odd){
     t.blocks=t.blocks.filter(b=>!maximum(b));
-    if(!t.blocks.length)t.blocks=[{label:'Rest',kind:'warm',min:1,rounds:1,items:[],drills:[],how:'A maximum lift belongs in a test session, so there is nothing to do here.'}];
+    if(!t.blocks.some(b=>b.kind!=='warm')){ // nothing is left to train: a day of rest, not a long cool-down
+      t.rest=true;t.min=1;t.blocks=[{label:'Rest',kind:'warm',min:1,rounds:1,items:[],drills:[],how:'A maximum lift belongs in a test session, so there is nothing to do here.'}];
+      return {s:t,changed:true,left:[]};
+    }
   }
   if(pain.length)applyPain(t,pain,p,{});
   for(const b of t.blocks){
@@ -560,7 +567,7 @@ function safeSession(s,p,pain=[],known={}){
       delete b.ramp;continue;
     }
     b.items=b.items.flatMap(i=>{
-      if(!Object.hasOwn(X,i.id))return [];
+      if(!isExercise(i.id))return [];
       if(allowed(i.id,p,pain))return [i];
       const to=swapOptions(i.id,p,pain)[0];
       if(b.kind==='complex')b.kind='superset';

@@ -1167,7 +1167,7 @@ document.addEventListener('input',e=>{
   if(d.p){
     const w=W(),k=curK(),[bi,ii]=d.s.split('.').map(Number),n=E.parseNum(t.value),ok=t.value.trim()===''||(n<=(d.p==='w'?(kg()?550:1200):3600)&&n>=0);
     t.setAttribute('aria-invalid',!ok);
-    if(!ok){const now=setOf(L(w,k)||{},bi,ii,+d.j)[d.p];if(numAtFocus?.at===t.id&&canon(now??null)===canon(numAtFocus.last??null)&&stillFor(w,k,bi,ii,E.rxOf(w.sessions[k].blocks[bi],ii)))quietly(()=>edit(k,l=>putSet(l,w.sessions[k].blocks[bi],bi,ii,+d.j,q=>{seen[`${d.s}-${d.j}-${d.p}`]=numAtFocus.v;if(numAtFocus.v===undefined)delete q[d.p];else q[d.p]=numAtFocus.v;numAtFocus.last=numAtFocus.v}),w));nowBar();return}
+    if(!ok){const now=setOf(L(w,k)||{},bi,ii,+d.j)[d.p];if(numAtFocus?.at===t.id&&canon(now??null)===canon(numAtFocus.last??null)&&canon(now??null)!==canon(numAtFocus.v??null)&&stillFor(w,k,bi,ii,E.rxOf(w.sessions[k].blocks[bi],ii)))quietly(()=>edit(k,l=>putSet(l,w.sessions[k].blocks[bi],bi,ii,+d.j,q=>{seen[`${d.s}-${d.j}-${d.p}`]=numAtFocus.v;if(numAtFocus.v===undefined)delete q[d.p];else q[d.p]=numAtFocus.v;numAtFocus.last=numAtFocus.v}),w));nowBar();return}
     const v=Number.isNaN(n)?'':d.p==='w'?toLb(n):n;
     const mark=p=>`${d.s}-${d.j}-${p}`,b=w.sessions[k].blocks[bi],other=d.p==='w'?'r':'w',o=$(`#s-${bi}-${ii}-${d.j}-${other}`),m=o&&o.getAttribute('aria-invalid')!=='true'?E.parseNum(o.value):NaN,ov=other==='w'?toLb(m):m;
     if(!stillFor(w,k,bi,ii,E.rxOf(b,ii))){

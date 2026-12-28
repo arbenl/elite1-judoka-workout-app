@@ -611,6 +611,13 @@ T('an answer from Claude is not used when another tab changed the check-in meanw
   await p.evaluate(()=>window.reply({why:['fine']}));await settle(900);A.ok(!(await main())['week-002']);A.match(await p.evaluate(()=>localStorage['judo2:draft:tester:1']),/my knee since this morning/);A.deepEqual(errors,[]);await c.close();
 });
 
+T('a wrong number in an untouched session writes nothing, and names in a backup are text',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');
+  const b=p.locator('.blk:has(.set .tgt:has-text(" lb "))').first();await b.locator('.tgt:has-text(" lb ")').first().click();await b.locator('.ed input[data-p=w]').first().fill('5500');await settle(900);A.equal((await main())['log-001-0'],undefined);A.equal(await p.evaluate(()=>JSON.parse(localStorage['judo:tester']).docs['log-001-0']??null),null);
+  const bad=await p.evaluate(()=>{const file=f=>{const docs=JSON.parse(JSON.stringify(window.mainDocs()));f(docs);return BACKUP.checkBackup(JSON.stringify({app:'judo-strength-log',format:1,complete:true,docs})).error??null},w=d=>d['week-001'],it=d=>w(d).sessions.flatMap(s=>s.blocks).find(b=>b.items?.some(i=>i.load)).items.find(i=>i.load);return [file(()=>{}),file(d=>{it(d).id=['powerclean']}),file(d=>{w(d).block=[w(d).block]}),file(d=>{w(d).cycle=[1]})]});
+  A.equal(bad[0],null);for(const e of bad.slice(1))A.ok(e,'accepted');A.deepEqual(errors,[]);await c.close();
+});
+
 T('a wrong number never takes back what another tab corrected',async()=>{
   const {c,p,errors,go,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');
   const b=p.locator('.blk:has(.set .tgt:has-text(" lb "))').first();await b.locator('.tgt:has-text(" lb ")').first().click();const w=b.locator('.ed input[data-p=w]').first();await w.fill('225');await p.locator('#jt').focus();await w.focus();

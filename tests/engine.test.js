@@ -198,10 +198,14 @@ test('support points stay put, and the bell trails the handle',()=>{
  A.ok(k[19].roll>0&&k[69].roll<0&&dist(k[19].held,k[69].held)<.01);
  A.deepEqual(MOVES.parts('plank'),[]);A.deepEqual(MOVES.parts('pushpress').map(p=>p.name),['Dip','Drive','Press','Hold','Lower']);
 });
+test('a corrected number changes the warm-up too, and a name is text',()=>{
+ const p=P(),s=wk().sessions.find(s=>s.blocks[0].how?.includes('tall cleans'));A.ok(s);const un={...p,un:{...p.un,pc:1}},r=E.safeSession(s,un);
+ A.equal(r.changed,true);A.ok(!JSON.stringify(r.s).includes('tall cleans'));A.match(r.s.blocks[0].how,/kettlebell deadlifts/);A.equal(E.safeSession(r.s,un).changed,false);
+ const own=wk().sessions[0],bad=JSON.parse(JSON.stringify(own)),b=bad.blocks.find(b=>b.items?.length);b.items[0].id=['powerclean'];A.ok(E.validate({sessions:[bad]},un,[]).includes('unknown exercise'));A.ok(!JSON.stringify(E.safeSession(bad,un).s).includes('powerclean'))});
 test('a maximum lift is offered in a test session only',()=>{
  const p=P(),s=wk().sessions[0],own=E.safeSession(s,p).s,odd={...own,blocks:[own.blocks[0],{label:'Snatch',kind:'test',rounds:1,items:[],std:'sn',min:10,how:''},...own.blocks.slice(1)]};
  const r=E.safeSession(odd,p);A.equal(r.changed,true);A.ok(!r.s.blocks.some(b=>b.std==='sn'));A.ok(r.s.blocks.length);
- const alone=E.safeSession({...own,blocks:[odd.blocks[1]]},p);A.ok(alone.s.blocks.length&&!alone.s.blocks.some(b=>b.std));
+ const alone=E.safeSession({...own,blocks:[odd.blocks[1]]},p);A.ok(alone.s.blocks.length===1&&!alone.s.blocks.some(b=>b.std));A.equal(alone.s.rest,true);A.ok(alone.s.min<=1);
  const base={...own,blocks:[...own.blocks,{label:'Baseline: Broad jump',kind:'test',rounds:1,items:[],std:'bj',min:1,how:''}]};A.ok(E.safeSession(base,p).s.blocks.some(b=>b.std==='bj'))});
 test('the names under the figure say what it does',()=>{
  for(const id of [...Object.keys(X),'boxjump']){
