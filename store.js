@@ -363,7 +363,12 @@ function createStore(o){
   // Sets that lost their place, as a small log of their own.
   function setAsideLog(theirs,list){
     const d={kind:'log',n:theirs?.n,k:theirs?.k,rx:{},sets:{}};
-    for(const [p,e] of list){const [,key]=p.split(SEP);if(e.rx)d.rx[key]=e.rx;(d.sets[key]=d.sets[key]||[]).push(JSON.parse(e.now))}
+    for(const [p,e] of list){ // each set keeps its round
+      const [,key,,round]=p.split(SEP),a=d.sets[key]=d.sets[key]||[];
+      if(e.rx)d.rx[key]=e.rx;
+      while(a.length<=+round)a.push({});
+      a[+round]=JSON.parse(e.now);
+    }
     return d;
   }
   // The prescription itself is about to be restored, so its sets have a place again.

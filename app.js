@@ -700,7 +700,13 @@ const A={
     quietly(()=>save('week-'+pad(w.n),w));swapDraft();
     if(safeNow(W(),k).changed){makeSafe(k);render(true);toast('Swap undone, with loads for your present numbers.')}else{redraw(bi);toast('Swap undone.')}
   },
-  confirm(b){const {n,k,s}=b.dataset,w=weeks().find(x=>x.n===+n),[bi,ii]=s.split('.').map(Number);edit(+k,l=>{(l.rx=l.rx||{})[s]=E.rxOf(w.sessions[k].blocks[bi],ii)},w);render(true)},
+  confirm(b){const {n,k,s}=b.dataset,w=weeks().find(x=>x.n===+n),[bi,ii]=s.split('.').map(Number);edit(+k,l=>{
+    // Only the ticked sets were shown and confirmed. Numbers without a tick are set aside.
+    const open=l.sets[s].map(q=>q&&!q.d&&(q.w||q.r)?q:{});
+    if(open.some(q=>q.w||q.r))(l.replaced=l.replaced||[]).push({key:s,rx:l.rx?.[s]||null,sets:open,at:Date.now()});
+    l.sets[s]=l.sets[s].map(q=>q?.d?q:{});
+    (l.rx=l.rx||{})[s]=E.rxOf(w.sessions[k].blocks[bi],ii);
+  },w);render(true)},
   setAside(b){const {n,k,s}=b.dataset,w=weeks().find(x=>x.n===+n);edit(+k,l=>{(l.replaced=l.replaced||[]).push({key:s,rx:l.rx?.[s]||null,sets:l.sets[s],at:Date.now()});delete l.sets[s];if(l.rx)delete l.rx[s]},w);render(true)},
   close(){$('#dlg').close()},
   result(b){const s=std[b.dataset.id];dialog(s.n,`<form id="fr" data-id="${s.id}" novalidate><label class="f" style="margin-top:12px">${HINT(s)}<input id="rv" autocomplete="off" inputmode="${s.kind==='sec'?'text':'decimal'}"></label><p class="err" id="re" role="alert"></p><div class="row"><button class="go">Save result</button><button type="button" data-a="close">Cancel</button></div></form>`);$('#rv').focus()},

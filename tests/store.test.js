@@ -210,7 +210,7 @@ test('an identical second set is not taken for the archived first one',async()=>
   const db=new Fake,one=log({rx:{'2.0':rx('bs')},sets:{'2.0':[{w:200,r:5,d:1}]}});const a=device(db);await settle();a.s.save('log-1',one);const b=device(db);await settle(200);b.c.offline=true;
   a.s.update('log-1',d=>{d.replaced=[{key:'2.0',rx:d.rx['2.0'],sets:d.sets['2.0']}];delete d.sets['2.0'];delete d.rx['2.0']});await settle(200);
   b.s.update('log-1',d=>{d.sets['2.0'].push({w:200,r:5,d:1})});await settle(20);b.c.back();b.s.retry();await settle(600);
-  const hit=[...a.s.recovered,...b.s.recovered].filter(r=>r.part);A.ok(hit.length);A.equal(hit[0].data.sets['2.0'].length,1);A.equal(hit[0].data.rx['2.0'].id,'bs');
+  const hit=[...a.s.recovered,...b.s.recovered].filter(r=>r.part);A.ok(hit.length);A.deepEqual(hit[0].data.sets['2.0'],[{},{w:200,r:5,d:1}]);A.equal(hit[0].data.rx['2.0'].id,'bs');
 });
 test('editing while a recovery is stuck does not destroy the confirmed value',async()=>{
   const db=new Fake,ls=new FakeLs;main(db)['log-1']=log({journal:{text:'x'}});const a=device(db,{ls});await settle();

@@ -379,6 +379,12 @@ T('numbers without a tick never become the target of a swapped exercise',async()
   const t=await p.textContent('#b'+i);A.match(t,/Front squat/);A.doesNotMatch(t,/225/);A.match(t,/150 lb/);await p.click(`#b${i} .tick >> nth=0`);await settle(1500);const l=(await main())['log-001-0'];A.equal(l.rx[i+'.0'].id,'fs');A.equal(l.sets[i+'.0'][0].w,150);A.equal(l.replaced[0].sets[0].w,225);A.deepEqual(errors,[]);await c.close();
 });
 
+T('confirming ticked sets does not bring back an unticked, now unsafe number',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:{...PROFILE,est:{}}}});await go('session-0');const i=(await main())['week-001'].sessions[0].blocks.findIndex(b=>b.items.some(x=>x.main));
+  await p.evaluate(i=>{const m=window.mainDocs();for(const k in m)m[k]=JSON.parse(JSON.stringify(m[k]));const w=m['week-001'],b=w.sessions[0].blocks[i],old=ENG.rxOf(b,0);m.profile.v.bs=198;m.profile.v0.bs=198;w.sessions=w.sessions.map(s=>ENG.safeSession(s,ENG.view(m.profile),[]).s);m['log-001-0']={kind:'log',n:1,k:0,date:w.start,sets:{[i+'.0']:[{w:135,r:6,d:1},{w:230,r:5}]},rx:{[i+'.0']:old}};window.db.emit()},i);await p.waitForTimeout(700);await go('today');await go('session-0');
+  A.match(await p.textContent('#b'+i),/Which exercise/);await p.click(`#b${i} [data-a=confirm]`);await p.waitForTimeout(150);const t=await p.textContent('#b'+i);A.match(t,/135 lb/);A.doesNotMatch(t,/230 lb/);await settle(1500);const l=(await main())['log-001-0'];A.equal(l.sets[i+'.0'][0].w,135);A.equal(l.replaced[0].sets[1].w,230);A.deepEqual(errors,[]);await c.close();
+});
+
 T('a remote plan change closes the swap dialog; a unit switched during a pending answer stays',async()=>{
   const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:{...PROFILE,est:{}}},coach:true});await go('session-0');const i=(await main())['week-001'].sessions[0].blocks.findIndex(b=>b.items.some(x=>x.main));await p.click(`[data-a=swap][data-b="${i}"][data-i="0"]`);
   await p.evaluate(i=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));w.sessions[0].blocks[i].items[0]={id:'fs',reps:5,load:175,pct:.55,main:1};m['week-001']=w;window.db.emit()},i);await p.waitForTimeout(200);A.equal(await p.evaluate(()=>document.querySelector('#dlg').open),false);
