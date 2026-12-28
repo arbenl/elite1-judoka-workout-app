@@ -397,6 +397,23 @@ T('Today shows no maximum attempts on a required rest day',async()=>{
   await go('today');const t=await p.textContent('main');A.match(t,/Rest first/);A.match(t,/opens in 1 day/);A.doesNotMatch(t,/attempts|Two misses/);for(const k of [1,2])A.equal(await p.locator(`[data-go=session-${k}]`).count(),0);A.match(t,/After a rest day/);A.deepEqual(errors,[]);await c.close();
 });
 
+T('the reasons for an easier week stay open on Today, ordinary ones fold away',async()=>{
+  const {c,p,errors,go,main}=await open('account',{seed:{profile:PROFILE}});
+  const put=o=>p.evaluate(o=>{const w=window.mainDocs()['week-001'];Object.assign(w,{held:undefined,pain:undefined,survey:undefined,source:'rules'},o);window.db.emit()},o),day=(new Date().getDay()+6)%7;
+  const off=[0,1,2,3,4,5,6].filter(d=>d!==day).slice(0,4),on=[day,...off.slice(0,3)].sort((a,b)=>a-b);
+  // each case has a text of its own, so the wait below can only end on the redrawn page
+  let n=0;const shown=(t,open)=>p.waitForFunction(([t,open])=>{const d=document.querySelectorAll('details.why'),q=d.length===1&&[...d[0].querySelectorAll('p')].find(e=>e.textContent===t);return q&&d[0].open===open&&q.checkVisibility({contentVisibilityAuto:true})===open},[t,open],{timeout:8000});
+  for(const days of [on,off]){
+    let t='Ordinary '+ ++n;await put({days,why:['Ordinary one.',t]});await shown(t,false);
+    for(const o of [{held:true},{pain:['legs']},{survey:{feel:'ok',sore:4}},{survey:{feel:'hard',sore:1}},{survey:{feel:'ok',sore:3,areas:['back']}},{source:'coach'}]){t='Lighter '+ ++n;await put({days,why:['New cycle written.',t],...o});await shown(t,true)}
+  }
+  // a real check-in after a week that was hardly trained: it repeats, and says so openly
+  await put({days:on,start:await p.evaluate(()=>{const d=new Date();d.setDate(d.getDate()-(d.getDay()+6)%7-7);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`})});
+  await go('check-in');await checkIn(p,{sore:'Fresh'});await p.waitForFunction(()=>window.mainDocs()['week-002']);const w2=(await main())['week-002'];A.equal(w2.held,true);A.equal(w2.pain,undefined);
+  await go('today');await shown(w2.why[0],true);
+  A.deepEqual(errors,[]);await c.close();
+});
+
 T('history: calendar, streaks, weeks, minutes and calories',async()=>{
   const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');await tickAll(p);await p.fill('#mins','48');await p.fill('#jt','calendar day');await p.click('[data-a=finish]');await settle(1200);let l=(await main())['log-001-0'];A.equal(l.own,48);A.ok(l.t1>0);
   await p.evaluate(()=>{const m=window.mainDocs(),l=JSON.parse(JSON.stringify(m['log-001-0'])),put=(k,d,mins)=>{m['log-001-'+k]={...JSON.parse(JSON.stringify(l)),k,date:d,mins,own:undefined,t1:undefined,sets:{},rx:{},cond:{},warm:{},tests:{pu:5},journal:{text:'day '+d,rpe:6}}};put(1,'2026-03-03',30);put(2,'2026-03-04',null);put(3,'2026-03-20',0);m.mob={kind:'mob',lv:{},days:{'2026-03-10':{hip:0},'2026-03-20':{hip:0}}};window.db.emit()});await p.waitForTimeout(200);

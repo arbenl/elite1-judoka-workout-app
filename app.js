@@ -92,7 +92,7 @@ function parse(id,t){
   if(k==='load')v=toLb(v);
   return E.inRange(id,v)?v:NaN;
 }
-const HINT=s=>({load:(s.rm===3?'Best weight for 3 reps, ':'Best single, ')+U(),cm:'Centimetres',m:'Metres',sec:'Minutes:seconds',reps:'Reps'})[s.kind];
+const HINT=s=>({load:(s.rm===3?'Best weight for 3 reps, ':'Best single, ')+U(),cm:'Centimetres (cm)',m:'Metres',sec:'Minutes:seconds',reps:'Reps'})[s.kind];
 const BADNUM=s=>({load:`Enter a weight in ${U()}, for example ${kg()?'82,5':'185'}.`,cm:'Enter centimetres, for example 72.',m:'Enter metres, for example 2400.',sec:'Enter minutes and seconds, for example 1:30.',reps:'Enter a number of reps.'})[s.kind];
 function record(id,raw,src,docId){
   const s=std[id],one=s.kind==='load'?E.e1(raw,s.rm):raw;
@@ -189,7 +189,7 @@ function commit(r,sv,adj,rules){
   if(r.slot.defer&&!r.ready.ok)why.unshift(r.ready.why);
   if(r.c)why.unshift('New cycle written. The reasons are under “Why this cycle”.');
   if(r.got.length)why.push('New training bests: '+r.got.map(i=>std[i].n).join(', ')+'.');
-  finishWeek(r.w,sv.days,{survey:sv,why,source:adj.source,rules:adj.source==='coach'?rules:null,undo});
+  finishWeek(r.w,sv.days,{...(adj.hold||(r.slot.defer&&!r.ready.ok&&!sv.postpone)?{held:true}:{}),survey:sv,why,source:adj.source,rules:adj.source==='coach'?rules:null,undo});
 }
 function noted(w,k){
   const l=L(w,k),s=w.sessions[k],sets=l?doneSets({s,l}):[];
@@ -321,13 +321,13 @@ today(){
   const next=[...open].sort((a,b)=>w.days[a]-w.days[b])[0],hold=next!=null?testWait(w,next):null;
   let h=weekStrip(w)+notices(w);
   if(due(w))h+=`<div class="call"><h2 style="margin:0 0 6px">Weekly check-in</h2><p>Two minutes on how last week went, and the next one gets written.</p><button data-go="check-in">Start check-in</button></div>`;
-  const real=w.sessions.map((_,i)=>i).filter(i=>!w.sessions[i].rest),why=w.why?.[0]?`<details class="why"><summary>Why this week looks like this</summary><p>${esc(w.why[0])}</p></details>`:'';
+  const real=w.sessions.map((_,i)=>i).filter(i=>!w.sessions[i].rest),ease=eased(w),why=w.why?.length?`<details class="why" ${ease?'open':''}><summary>Why this week ${ease?'holds back':'looks like this'}</summary>${w.why.map(t=>`<p>${esc(t)}</p>`).join('')}</details>`:'';
   if(k!=null){
     const s=safe(w,k).s,l=L(w,k),m=mainOf(s),c=setCount(s,l),n=real.indexOf(k)+1,count=s.blocks.reduce((t,b)=>t+(b.items?.length||0),0),moves=s.blocks.filter(b=>b.std||b.kind==='cond').length;
-    h+=`<div class="hero"><div class="say"><small>${w.days[k]===dow()&&inWeek?'Today':l?'In progress':'Next'}${n?`, session ${n} of ${real.length}`:''}</small><h1 tabindex="-1">${esc(s.name)}</h1>${m?`<p class="lift1"><b>${esc(X[m.it.id].n)}</b><span>${m.b.rounds} × ${amount(m.it)}</span>${m.it.load?`<span>${shownLoad(m.it)}</span>`:''}</p>`:`<ul>${s.blocks.filter(b=>b.kind!=='warm').slice(0,3).map(b=>`<li>${title(b)}</li>`).join('')}</ul>`}<small>${s.min} min${count?`, ${count} exercises`:moves?`, ${moves} ${moves===1?'part':'parts'}`:''}</small></div><div class="who">${MOVES.svg(mainMove(s))}</div><button class="go wide" data-go="session-${k}">${l?`Continue${c.want?`, ${c.did} of ${c.want} sets`:' session'}`:'Start session'}</button></div>${others(w,k)}${mobRow()}${why}<details class="full"><summary>Everything in this session</summary>${preview(s)}</details>`;
+    h+=`<div class="hero"><div class="say"><small>${w.days[k]===dow()&&inWeek?'Today':l?'In progress':'Next'}${n?`, session ${n} of ${real.length}`:''}</small><h1 tabindex="-1">${esc(s.name)}</h1>${m?`<p class="lift1"><b>${esc(X[m.it.id].n)}</b><span>${m.b.rounds} × ${amount(m.it)}</span>${m.it.load?`<span>${shownLoad(m.it)}</span>`:''}</p>`:`<ul>${s.blocks.filter(b=>b.kind!=='warm').slice(0,3).map(b=>`<li>${title(b)}</li>`).join('')}</ul>`}<small>${s.min} min${count?`, ${count} exercises`:moves?`, ${moves} ${moves===1?'part':'parts'}`:''}</small></div><div class="who">${MOVES.svg(mainMove(s))}</div><button class="go wide" data-go="session-${k}">${l?`Continue${c.want?`, ${c.did} of ${c.want} sets`:' session'}`:'Start session'}</button></div>${ease?why:''}${others(w,k)}${mobRow()}${ease?'':why}<details class="full"><summary>Everything in this session</summary>${preview(s)}</details>`;
   }else{
     const s=next!=null?safe(w,next).s:null,m=mobNext(),none=!drillsNow().length,all=realDone(w)===real.length;
-    h+=`<div class="hero"><div class="say"><small>${open.length?'Recovery':all?'All sessions done':`${realDone(w)} of ${real.length} sessions with enough work`}</small><h1 tabindex="-1">${!open.length?(all?'Week complete':'Week finished'):none?'Rest day':rest?'Rest day: mobility':'Off day: mobility'}</h1><p>${s&&hold?`Rest first. Test sessions need a full rest day between them: ${esc(s.name)} opens in ${hold} ${hold===1?'day':'days'}.`:s?`Next: ${esc(s.name)} on ${DAYL[w.days[next]]}${today()<w.start?', '+nice(plus(w.start,w.days[next])).split(', ')[1]:''}, about ${s.min} minutes.`:'Recover well. The next week is written after your check-in.'}</p></div><div class="who">${m?MOVES.svg(m.fig):mat(!none)}</div>${none?'':'<button class="go wide" data-a="mobStart">Start mobility</button>'}${s&&!hold?`<button class="wide" data-go="session-${next}">Do ${esc(s.name)} today</button>`:''}</div>${others(w)}<h2>Mobility</h2><div id="flow">${flow()}</div>`;
+    h+=`<div class="hero"><div class="say"><small>${open.length?'Recovery':all?'All sessions done':`${realDone(w)} of ${real.length} sessions with enough work`}</small><h1 tabindex="-1">${!open.length?(all?'Week complete':'Week finished'):none?'Rest day':rest?'Rest day: mobility':'Off day: mobility'}</h1><p>${s&&hold?`Rest first. Test sessions need a full rest day between them: ${esc(s.name)} opens in ${hold} ${hold===1?'day':'days'}.`:s?`Next: ${esc(s.name)} on ${DAYL[w.days[next]]}${today()<w.start?', '+nice(plus(w.start,w.days[next])).split(', ')[1]:''}, about ${s.min} minutes.`:'Recover well. The next week is written after your check-in.'}</p></div><div class="who">${m?MOVES.svg(m.fig):mat(!none)}</div>${none?'':'<button class="go wide" data-a="mobStart">Start mobility</button>'}${s&&!hold?`<button class="wide" data-go="session-${next}">Do ${esc(s.name)} today</button>`:''}</div>${ease?why:''}${others(w)}<h2>Mobility</h2><div id="flow">${flow()}</div>${ease?'':why}`;
   }
   return h},
 session(k){
@@ -418,6 +418,8 @@ function lostTests(w){
   return null;
 }
 /* the parts of Today */
+// The week was made easier, repeated or its max-outs put off to protect the person. Read from the answers, never from the wording: then the reasons stay open.
+const eased=w=>{const q=w.survey||{};return !!w.held||!!w.pain?.length||q.feel==='hard'||+q.sore>=4||(+q.sore>=3&&!!q.areas?.length)||w.source==='coach'};
 const doneSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" aria-hidden="true"><path d="M4 13l5 5L20 6"/></svg>';
 // Seven days: what is planned, what is done. A session done on another day shows on the day it was done.
 function weekStrip(w){
