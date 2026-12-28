@@ -405,6 +405,7 @@ T('confirming ticked sets does not bring back an unticked, now unsafe number',as
 T('a remote plan change closes the swap dialog; a unit switched during a pending answer stays',async()=>{
   const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:{...PROFILE,est:{}}},coach:true});await go('session-0');const i=(await main())['week-001'].sessions[0].blocks.findIndex(b=>b.items.some(x=>x.main));await p.click(`[data-a=swap][data-b="${i}"][data-i="0"]`);
   await p.evaluate(i=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));w.sessions[0].blocks[i].items[0]={id:'fs',reps:5,load:175,pct:.55,main:1};m['week-001']=w;window.db.emit()},i);await p.waitForTimeout(200);A.equal(await p.evaluate(()=>document.querySelector('#dlg').open),false);
+  await settle(900); // a form is not sent while news is still coming in
   await go('check-in');await checkIn(p);await p.waitForSelector('text=Writing your week');await p.click('.unit:visible');await p.evaluate(()=>window.reply({code:'rate_limited'}));await settle(1800);const m=await main();A.ok(m['week-002']);A.equal(m.profile.unit,'kg');A.deepEqual(errors,[]);await c.close();
 });
 
@@ -1031,6 +1032,15 @@ T('last time and progress follow the day of training, not the place in the plan'
   const seed=JSON.parse(JSON.stringify(await seedOf())),a=seed['log-001-0'],b=seed['log-002-0'],key=Object.keys(a.sets)[0];[a.date,b.date]=[b.date,a.date];a.sets[key].forEach(q=>{q.w=300});b.sets[key].forEach(q=>{q.w=200});
   const {c,p,errors,go}=await open('account',{seed,start:false});await p.waitForSelector('.hero');await go('log');A.match(await p.textContent('.lifts'),/300 lb/);await p.click('.lifts button');A.match(await p.textContent('#dlg .last'),/300 lb/);
   const [,from,to]=/from (\d+) to (\d+)/.exec(await p.getAttribute('#dlg svg.hist','aria-label'));A.ok(+from<+to,from+' '+to);A.deepEqual(errors,[]);await c.close();
+});
+T('the sheet of an exercise knows sets from before a swap, and gives no second dose in a warm-up',async()=>{
+  const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE}});await go('session-0');await p.click('.card .fig');A.doesNotMatch(await p.textContent('#dlg'),/2 × 60 s/);await p.click('#dlg [data-a=close]');
+  const i=await p.evaluate(()=>window.mainDocs()['week-001'].sessions[0].blocks.findIndex(b=>b.items.some(x=>x.main)));await p.locator(`#b${i} .tick`).first().click();await p.click(`#b${i} [data-a=swap]`);await p.click('#dlg [data-id=boxsq]');await p.click('section [data-a=finish]');
+  await go('log');await p.click('#q');await p.click('#found [data-id=bs]');A.match(await p.textContent('#dlg .last'),/\d+ lb × \d/);A.deepEqual(errors,[]);await c.close();
+});
+T('before the week starts Today offers no session that a competition keeps closed',async()=>{
+  const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE}});await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001'])),d=new Date();d.setDate(d.getDate()+3);w.start=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;w.days=[0,2,4,6];m['week-001']=w;window.db.emit()});await p.waitForTimeout(300);await go('plan');await go('today');
+  const offer=p.locator('.hero [data-go]');A.equal(await offer.count(),1,'without a competition it may be done earlier');await event(p,12);A.equal(await offer.count(),0);A.deepEqual(errors,[]);await c.close();
 });
 T('a test result typed but not saved waits while something is looked up, in either unit',async()=>{
   const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));w.test=true;w.sessions=ENG.testWeek(ENG.view(m.profile));w.days=[0,2,4,6];m['week-001']=w;window.db.emit()});await p.waitForTimeout(200);

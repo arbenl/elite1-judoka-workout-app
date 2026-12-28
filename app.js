@@ -106,6 +106,7 @@ const dueNow=(w,k)=>{const d=planned(w,k);return safeNow(w,k,d,d<today()?painOf(
 // What may be done today, and still has something to do.
 const openToday=(w,k)=>{const s=safeNow(w,k,today()).s,l=L(w,k);return !s.rest&&!barred(w,k)&&!(s.test&&s.blocks.every(b=>!b.std||l?.tests?.[b.std]!=null))};
 // Ahead of its day, and a competition asks for something else today: that is for the person to decide.
+const ahead=(w,k)=>early(w,k);
 const early=(w,k)=>planned(w,k)>today()&&!begun(L(w,k))&&!L(w,k)?.stopped&&events().length>0&&canon(safeNow(w,k,today()).s.blocks)!==canon(safeNow(w,k).s.blocks);
 // A session with work in it is not rewritten for a competition, but it goes no further when lifting,
 // or a maximal test, is out by now.
@@ -599,7 +600,7 @@ function restText(w,s,{next,hold}){
 }
 function restCard(w,o){
   const s=o.next!=null?safe(w,o.next).s:null,m=mobNext(),none=!drillsNow().length,[small,head]=restTitle(w,o,none);
-  const start=none?'':'<button class="go wide" data-a="mobStart">Start mobility</button>',early=s&&!o.hold&&openToday(w,o.next)?`<button class="wide" data-go="session-${o.next}">Do ${esc(s.name)} today</button>`:'';
+  const start=none?'':'<button class="go wide" data-a="mobStart">Start mobility</button>',early=s&&!o.hold&&openToday(w,o.next)&&!(today()<w.start&&ahead(w,o.next))?`<button class="wide" data-go="session-${o.next}">Do ${esc(s.name)} today</button>`:'';
   return `<div class="hero"><div class="say"><small>${small}</small><h1 tabindex="-1">${head}</h1><p>${restText(w,s,o)}</p></div><div class="who">${m?MOVES.svg(m.fig):mat(!none)}</div>${start}${early}</div>`;
 }
 const doneSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" aria-hidden="true"><path d="M4 13l5 5L20 6"/></svg>';
@@ -687,7 +688,7 @@ function find(on,q=''){
 const clearFind=()=>{const f=$('#q');if(f){f.value='';find(false)}};
 // The lifts done last, with what was on the bar.
 function recent(list){
-  const ids=[...new Set(list.flatMap(q=>doneSets(q).filter(z=>z.sure).map(z=>z.id)))],top=[...ids.filter(i=>X[i].t==='load'),...ids.filter(i=>X[i].t!=='load')].slice(0,6);
+  const ids=[...new Set(list.flatMap(q=>setsBy(q).map(z=>z.id)))],top=[...ids.filter(i=>X[i].t==='load'),...ids.filter(i=>X[i].t!=='load')].slice(0,6);
   return top.length?`<h2 class="onlist">Recent lifts</h2><div class="rail lifts" tabindex="0" role="group" aria-label="Recent lifts">${top.map(i=>`<button data-a="how" data-line="1" data-id="${i}" data-name="${esc(X[i].n)}"><b>${esc(X[i].n)}</b><small>${esc(setLong(lastSet(i).q,i))}</small></button>`).join('')}</div>`:'';
 }
 const entryId=q=>`d-${q.w.n}-${q.k}`;
@@ -753,11 +754,13 @@ function flow(full){
 
 /* ---------- session blocks, logged round by round ---------- */
 let ui={open:{},edit:{},skip:{}};
+// Sets by the exercise they were done with, also those from before a swap. What the person set aside as something else is left out.
+const setsBy=q=>[...doneSets(q).filter(z=>z.sure),...(q.l.replaced||[]).filter(r=>(r.block||r.moved)&&r.rx&&X[r.rx.id]).map(r=>({id:r.rx.id,sets:(r.sets||[]).filter(z=>z?.d)})).filter(z=>z.sets.length)];
 // The latest session with this exercise and its best set there.
 function lastSet(id,w,k){
   for(const x of logged()){ // by the day it was done, not by its place in the plan
     if(x.w.n===w?.n&&x.k===k)continue;
-    const l=x.l,z=doneSets(x).filter(q=>q.sure&&q.id===id).flatMap(q=>q.sets);
+    const l=x.l,z=setsBy(x).filter(q=>q.id===id).flatMap(q=>q.sets);
     if(z.length)return {l,q:z.reduce((a,c)=>E.e1(+c.w||1,+c.r)>E.e1(+a.w||1,+a.r)?c:a,z[0])};
   }
   return null;
@@ -989,7 +992,7 @@ let tt;const toast=t=>{$('#toast').textContent=t;clearTimeout(tt);tt=setTimeout(
 // The best set of every session as a line: the same picture wherever an exercise is opened.
 function progress(id,width){
   const x=X[id],pts=[],load=x.t==='load'&&x.unit!=='m',c=v=>load&&kg()?v/KG:v;
-  for(const x of logged().reverse()){let b=0;for(const q of doneSets(x))if(q.sure&&q.id===id)for(const z of q.sets)b=Math.max(b,load?E.e1(+z.w||0,Math.min(12,+z.r||0)):+z.r||0);if(b)pts.push({b:Math.round(c(b)),n:x.w.n})}
+  for(const x of logged().reverse()){let b=0;for(const q of setsBy(x))if(q.id===id)for(const z of q.sets)b=Math.max(b,load?E.e1(+z.w||0,Math.min(12,+z.r||0)):+z.r||0);if(b)pts.push({b:Math.round(c(b)),n:x.w.n})}
   if(!pts.length)return '';
   if(pts.length<2)return `<h3>Progress</h3><p class="s">${load?`Estimated 1RM ${pts[0].b} ${U()}. `:''}The line starts with your second session.</p>`;
   const W0=Math.max(236,width),H=200,mx=Math.max(...pts.map(p=>p.b)),mn=Math.min(...pts.map(p=>p.b)),X0=i=>pts.length<2?W0/2:36+i*(W0-72)/(pts.length-1),Y=v=>mx===mn?H/2-10:48+(mx-v)/(mx-mn)*(H-110),un=load?' '+U():x.t==='sec'?' s':x.unit==='m'?' m':' reps',lab=[0,pts.length-1].filter((v,i,a)=>a.indexOf(v)===i),anc=i=>i?'end':pts.length<2?'middle':'start';
@@ -1184,7 +1187,7 @@ const A={
     });
     render(true);toast('Report taken back.'+(painOf(W()).length?' Your other report still protects the week.':' The plan is as it was.'));
   },
-  doToday(){const k=curK();quietly(()=>{if(L(W(),k)?.done&&!begun(L(W(),k)))edit(k,l=>{l.done=false}); // closed empty: open again
+  doToday(){const k=curK();quietly(()=>{if(L(W(),k)?.done&&!begun(L(W(),k)))edit(k,l=>{l.done=false;l.t0=Date.now();delete l.t1;delete l.mins}); // closed empty: open again
     st().update('week-'+pad(W().n),w=>{w.days[k]=gap(w.start,today())});fitWeek()});render(true);toast('Moved to today.')},
   closeNow(){edit(curK(),l=>closeLog(l));go('today');toast('Session closed. What you logged is kept.')},
   event(){
@@ -1257,7 +1260,7 @@ const A={
     view.parentNode.querySelector('.unit')?.focus({preventScroll:true});
   },
   // One sheet for an exercise, wherever it is opened: last time, the figure, the way so far.
-  how(b){const id=b.dataset.id,x=X[id],here=/^session-\d$/.test(route())?curK():null,was=x&&W()?lastSet(id,here==null?null:W(),here):null,line=was?progress(id,Math.min(460,innerWidth-32)-44):'',dr=DRILLS.find(q=>q.id===id),up=!!b.dataset.line;dialog(b.dataset.name,`${x&&W()?`<p class="last">${was?`Last time, ${inYear(was.l.date||today())}: <b>${esc(setLong(was.q,id))}</b>`:'No sets yet.'}</p>`:''}${up?line:''}<div class="big">${MOVES.svg(id,b.dataset.name)}</div>${beats(id)}${dr?`<p><b>${dr.d}.</b> ${dr.c}</p>`:''}${x?`<p>${x.c}</p>${x.side?'<p class="s">One side, then the other.</p>':''}`:''}${MOVES.muscles(id).length?`<p><b>${x||COND[id]?'Works':'Opens'}:</b> ${MOVES.muscles(id).join(', ')}.</p>`:''}${up?'':line}<p class="s">The figure shows the path of the movement, not every detail.</p><button data-a="close">Close</button>`);beat(id)},
+  how(b){const id=b.dataset.id,x=X[id],here=/^session-\d$/.test(route())?curK():null,was=x&&W()?lastSet(id,here==null?null:W(),here):null,line=was?progress(id,Math.min(460,innerWidth-32)-44):'',dr=DRILLS.find(q=>q.id===id),up=!!b.dataset.line;dialog(b.dataset.name,`${x&&W()?`<p class="last">${was?`Last time, ${inYear(was.l.date||today())}: <b>${esc(setLong(was.q,id))}</b>`:'No sets yet.'}</p>`:''}${up?line:''}<div class="big">${MOVES.svg(id,b.dataset.name)}</div>${beats(id)}${dr?`<p>${here==null?`<b>${dr.d}.</b> `:''}${dr.c}</p>`:''}${x?`<p>${x.c}</p>${x.side?'<p class="s">One side, then the other.</p>':''}`:''}${MOVES.muscles(id).length?`<p><b>${x||COND[id]?'Works':'Opens'}:</b> ${MOVES.muscles(id).join(', ')}.</p>`:''}${up?'':line}<p class="s">The figure shows the path of the movement, not every detail.</p><button data-a="close">Close</button>`);beat(id)},
   phase(b){
     const g=$('#dlg .big svg'),q=phases(b.dataset.id)[+b.dataset.i];g.dataset.held=1;MOVES.hold(g,q.at);figState(false);
     $('#dlg').querySelectorAll('.beat button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#cue').innerHTML=`<b>${q.name}.</b> ${LIB.CUES[b.dataset.id]?.[q.name]||'Look at the position, then go on.'}${LIB.CUES[b.dataset.id]?.[q.name]?'.':''}`;
