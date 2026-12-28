@@ -485,7 +485,7 @@ const effort=m=>m?`<span class="st"><span>${m} min</span><span>about ${kcal(m)} 
 let calMonth=null;
 // Something was really done: a set, a test or conditioning. Opening and closing a session is no workout.
 const trained=q=>!!q.l.done&&(doneSets(q).some(z=>z.sets.some(x=>+x.r>0&&(!z.rx?.load||+x.w>0)))||Object.values(q.l.tests||{}).some(v=>v!=null)||Object.values(q.l.cond||{}).some(c=>c?.d));
-const lastMonth=list=>[today(),...list.filter(trained).map(q=>q.l.date||''),...Object.keys(mob().days).filter(d=>/^\d{4}-\d\d-\d\d$/.test(d)&&Object.keys(mob().days[d]||{}).length)].reduce((a,b)=>a>b?a:b).slice(0,7);
+const lastMonth=list=>[today(),...list.filter(trained).map(q=>q.l.date||''),...Object.keys(mob().days).filter(d=>/^\d{4}-\d\d-\d\d$/.test(d)&&Object.keys(mob().days[d]||{}).length)].reduce((a,b)=>a>b?a:b,'').slice(0,7);
 const inYear=d=>short(d)+(d.slice(0,4)===today().slice(0,4)?'':', '+d.slice(0,4));
 function calendar(list){
   const now=today(),ym=calMonth||lastMonth(list),first=ym+'-01',[y,mo]=ym.split('-').map(Number),days=new Date(y,mo,0).getDate(),lead=(local(first).getDay()+6)%7;
