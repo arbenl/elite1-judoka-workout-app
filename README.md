@@ -10,7 +10,7 @@ A phone-first strength and conditioning log for judo. It writes 45 to 60 minute 
 |---|---|
 | `index.html`, `style.css` | Page and styling |
 | `library.js` | Standards, exercises, mobility levels, safety tables |
-| `moves.js` | The moving figures: key poses of every exercise and drill, drawn as SVG |
+| `moves.js` | The moving figures: a skeleton with real joints, seen by a three-quarter camera and drawn as SVG for every picture the screen shows. The body was drawn by Gemini |
 | `engine.js` | Writes weeks and cycles, limits loads, reads logs. No page or storage code |
 | `store.js` | Saves on the device first, then in the person's private account documents |
 | `backup.js` | Checks a backup file completely before anything is replaced |

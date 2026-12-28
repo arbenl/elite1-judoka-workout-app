@@ -25,6 +25,27 @@ test('a save reaches the account and is only then called saved',async()=>{
   s.save('log-1',log({journal:{text:'hi'}}));A.equal(s.label(),'Saving…');
   await settle(120);A.equal(s.label(),'Saved');A.equal(main(db)['log-1'].journal.text,'hi');
 });
+test('the echo of our own write is no change, not even for empty groups',async()=>{
+  const db=new Fake,{s}=device(db);await settle();
+  s.save('log-1',log({rx:{},sets:{'2.0':[]},replaced:[]}));const mine=STORE.canon(s.docs['log-1']);
+  await settle(150);A.equal(s.label(),'Saved');A.equal(STORE.canon(s.docs['log-1']),mine);
+});
+test('what another device takes back is shown at once, also when its checkpoint is late',async()=>{
+  const db=new Fake,b=device(db),c=db.client(),ls=new FakeLs,s=createStore({ls,device:'late',later:(f,ms)=>setTimeout(f,ms/10).unref()});
+  const rev=c.collection('rev'),late=q=>({...q,where:(...x)=>late(q.where(...x)),limit:n=>late(q.limit(n)),onSnapshot:(f,e)=>q.onSnapshot(v=>setTimeout(()=>f(v),slow),e)});let slow=0;
+  s.identity('me');s.connect(c.collection('main'),{...late(rev),doc:rev.doc});await settle();
+  s.save('profile',{bw:1,v:{},coach:false});await settle(250);s.update('profile',p=>{p.coach=true});await settle(250);A.equal(b.s.docs.profile.coach,true);
+  slow=200;b.s.update('profile',p=>{p.coach=false});for(let i=0;i<50&&main(db).profile.coach;i++)await settle(3);await settle(4);
+  A.equal(s.docs.profile.coach,false);await settle(400);A.equal(s.docs.profile.coach,false);A.equal(main(db).profile.coach,false);
+});
+test('another device that takes a tick back is still heard, also when all news is late',async()=>{
+  const db=new Fake,a=device(db),b=device(db);await settle();
+  a.s.save('log-1',log({rx:{'2.0':rx('bs')},sets:{'2.0':[{w:200,r:5}]}}));await settle(150);
+  a.s.update('log-1',d=>{d.sets['2.0'][0].d=1});await settle(150);A.equal(b.s.docs['log-1'].sets['2.0'][0].d,1);
+  db.slowEcho=60;b.s.update('log-1',d=>{delete d.sets['2.0'][0].d});await settle(500);
+  for(const x of [a,b]){A.equal(x.s.docs['log-1'].sets['2.0'][0].d,undefined);A.equal(x.s.recovered.length,0)}
+  A.equal(main(db)['log-1'].sets['2.0'][0].d,undefined);
+});
 test('two devices editing different parts of one session both survive',async()=>{
   const db=new Fake;main(db)['log-1']=log();
   const a=device(db),b=device(db);await settle();

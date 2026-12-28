@@ -1,8 +1,9 @@
 // A stand-in for the artifact database: same calls, last writer wins, live listeners.
 // hold(): writes started while held are applied only when released, to replay slow networks.
+// slowWrite, slowEcho: milliseconds until a write lands, and until listeners hear of it.
 const clone=v=>v===undefined?undefined:JSON.parse(JSON.stringify(v));
 class FakeDb{
-  constructor(){this.cols={};this.subs=[];this.held=null;this.fail=null;this.log=[]}
+  constructor(){this.cols={};this.subs=[];this.held=null;this.fail=null;this.log=[];this.slowWrite=this.slowEcho=0}
   coll(name){return this.cols[name]=this.cols[name]||{}}
   hold(){this.held=[]}
   async release(){const h=this.held||[];this.held=null;for(const f of h)f();await tick()}
@@ -27,10 +28,10 @@ class FakeDb{
         onSnapshot(cb){return listen(()=>run(),cb)}
       };
     };
-    const listen=(run,cb)=>{let last=null;const s=()=>{if(self.offline)return;const q=run(),k=JSON.stringify(q.docs?q.docs.map(d=>[d.id,d.data()]):[q.exists,q.data()]);if(k===last)return;last=k;setImmediate(()=>cb(q))};db.subs.push(s);s();return ()=>{db.subs=db.subs.filter(x=>x!==s)}};
+    const listen=(run,cb)=>{let last=null;const s=()=>{if(self.offline)return;const q=run(),k=JSON.stringify(q.docs?q.docs.map(d=>[d.id,d.data()]):[q.exists,q.data()]);if(k===last)return;last=k;after(db.slowEcho,()=>cb(q))};db.subs.push(s);s();return ()=>{db.subs=db.subs.filter(x=>x!==s)}};
     self.collection=c=>({...query(c),doc:id=>({id,
       async get(){await tick();guard();return snapDoc(c,id)},
-      set(v){guard0();const val=clone(v);return new Promise((ok,no)=>{const f=()=>{try{guard();if(readOnly)throw err('invalid_argument');db.coll(c)[id]=val;db.log.push([name,c,id]);db.emit();ok()}catch(e){no(e)}};if(db.held&&!readOnly)db.held.push(f);else setImmediate(f)})},
+      set(v){guard0();const val=clone(v);return new Promise((ok,no)=>{const f=()=>{try{guard();if(readOnly)throw err('invalid_argument');db.coll(c)[id]=val;db.log.push([name,c,id]);db.emit();ok()}catch(e){no(e)}};if(db.held&&!readOnly)db.held.push(f);else after(db.slowWrite,f)})},
       async delete(){await tick();guard();delete db.coll(c)[id];db.emit()},
       onSnapshot(cb){return listen(()=>snapDoc(c,id),cb)}
     })});
@@ -39,6 +40,7 @@ class FakeDb{
     return self;
   }
 }
+const after=(ms,f)=>ms?setTimeout(f,ms):setImmediate(f);
 const tick=()=>new Promise(r=>setImmediate(r));
 const settle=async(ms=60)=>{await new Promise(r=>setTimeout(r,ms))};
 class FakeLs{
