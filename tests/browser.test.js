@@ -161,8 +161,8 @@ T('a backup cannot bring text where an exercise has a number',async()=>{
   const say=await p.evaluate(()=>{const docs=JSON.parse(JSON.stringify(window.mainDocs())),file=()=>JSON.stringify({app:'judo-strength-log',format:1,complete:true,docs}),out=[BACKUP.checkBackup(file()).error??null],it=docs['week-001'].sessions[0].blocks.find(b=>b.items?.length).items[0],was={...it};
     for(const bad of [{sec:'<img src=x>',reps:5},{sec:30,reps:'<b>'},{sec:undefined,reps:undefined},{load:'<b>'}]){Object.assign(it,was,bad);out.push(BACKUP.checkBackup(file()).error??null)}
     Object.assign(it,was);const w=docs['week-001'],b=w.sessions[0].blocks.find(b=>b.items?.some(i=>i.load)),old=JSON.parse(JSON.stringify(b));docs['log-001-0']={kind:'log',n:1,k:0,born:w.born,date:w.start,sets:{},replaced:[{bi:1,key:'1.0',sets:[],block:old}]};
-    window.fine=BACKUP.checkBackup(file()).error??null;old.items.find(i=>i.load).sec=20;window.old=BACKUP.checkBackup(file()).error??null;return out});
-  A.equal(await p.evaluate(()=>window.fine),null);A.match(await p.evaluate(()=>window.old),/damaged/);
+    window.fine=BACKUP.checkBackup(file()).error??null;old.items.find(i=>i.load).sec=20;window.old=[BACKUP.checkBackup(file()).error??null];delete old.items.find(i=>i.load).sec;for(const [k,v] of [['min','<img src=x>'],['rest','<b>'],['kind','warm'],['drills',[{track:'<b>'}]]]){const was=old[k];old[k]=v;window.old.push(BACKUP.checkBackup(file()).error??null);if(was===undefined)delete old[k];else old[k]=was}return out});
+  A.equal(await p.evaluate(()=>window.fine),null);const old=await p.evaluate(()=>window.old);A.equal(old.length,5);for(const e of old)A.match(String(e),/damaged/);
   A.equal(say[0],null);for(const e of say.slice(1))A.match(String(e),/exercise that is not valid/);A.deepEqual(errors,[]);await c.close();
 });
 
@@ -575,16 +575,16 @@ T('pain that rules out every drill leaves nothing to start on Today',async()=>{
 T('figures move in the session, open large with a tap, and rest off screen',async()=>{
   const {c,p,errors,go}=await open('plain',{start:false});await p.fill('#p-bw','80');for(const [k,v] of Object.entries({bs:120,bn:90,dl:150,fs:100,pc:80,sn:55}))await p.fill('#p-'+k,String(v));await p.click('#fp .go');await p.click('text=Write week 1');await p.waitForSelector('.hero');
   for(let k=0;k<4;k++){await go('session-'+k);const n=await p.evaluate(()=>[document.querySelectorAll('.ex').length,document.querySelectorAll('.ex .fig svg').length]);A.ok(n[0]>0);A.equal(n[0],n[1])}
-  await go('session-0');await p.waitForTimeout(250);const st=await p.evaluate(()=>[...document.querySelectorAll('svg.mv')].map(s=>[s.getBoundingClientRect().top<innerHeight&&s.getBoundingClientRect().bottom>0,s.animationsPaused()]));A.ok(st.some(x=>x[0]&&!x[1]));A.ok(st.filter(x=>!x[0]).every(x=>x[1]));
+  await go('session-0');await p.waitForTimeout(250);const st=await p.evaluate(()=>[...document.querySelectorAll('svg.mv')].map(s=>[s.getBoundingClientRect().top<innerHeight&&s.getBoundingClientRect().bottom>0,!MOVES.playing(s)]));A.ok(st.some(x=>x[0]&&!x[1]));A.ok(st.filter(x=>!x[0]).every(x=>x[1]));
   await p.click('.ex .fig >> nth=0');A.equal(await p.locator('#dlg .big svg[role=img]').count(),1);await p.click('#dlg [data-a=close]');A.equal(await p.evaluate(()=>Object.keys(JSON.parse(localStorage.getItem('judo:local')).docs).some(k=>k.startsWith('log'))),false);
-  await go('mobility');A.equal(await p.locator('.track .fig').count(),4);await p.emulateMedia({reducedMotion:'reduce'});await p.reload();await p.waitForSelector('.track');A.ok((await p.evaluate(()=>[...document.querySelectorAll('svg.mv')].every(s=>s.animationsPaused()))));A.deepEqual(errors,[]);await c.close();
+  await go('mobility');A.equal(await p.locator('.track .fig').count(),4);await p.emulateMedia({reducedMotion:'reduce'});await p.reload();await p.waitForSelector('.track');A.ok((await p.evaluate(()=>[...document.querySelectorAll('svg.mv')].every(s=>!MOVES.playing(s)))));A.deepEqual(errors,[]);await c.close();
 });
 
 T('today: the week, the session card, the other sessions and mobility',async()=>{
   const {c,p,errors,go,main}=await open('account',{seed:{profile:PROFILE}});
   const set=fn=>p.evaluate(`(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001'])),d=(new Date().getDay()+6)%7;(${fn})(w,d);m['week-001']=w;window.db.emit()})()`).then(()=>p.waitForTimeout(250));
   await set('(w,d)=>{const z=new Date();z.setDate(z.getDate()-d);w.start=`${z.getFullYear()}-${String(z.getMonth()+1).padStart(2,"0")}-${String(z.getDate()).padStart(2,"0")}`;w.days=[0,1,2,3].map(i=>(d+i)%7)}');await go('plan');await go('today');
-  A.equal(await p.locator('.days button').count(),4);A.equal(await p.locator('.days .now').count(),1);A.match(await p.textContent('.hero'),/Today, session 1 of 4/);A.match(await p.textContent('.hero'),/\d × \d/);A.ok(await p.locator('.hero .who svg animate').count()>0);A.equal(await p.locator('.next1 animate,.rail animate').count(),0);
+  A.equal(await p.locator('.days button').count(),4);A.equal(await p.locator('.days .now').count(),1);A.match(await p.textContent('.hero'),/Today, session 1 of 4/);A.match(await p.textContent('.hero'),/\d × \d/);A.ok(await p.locator('.hero .who svg [data-u]').count()>0);A.equal(await p.locator('.next1 [data-u],.rail [data-u]').count(),0);
   A.equal(await p.locator('.rail button').count(),3);A.match(await p.textContent('.next1'),/Lying figure four/);await p.click('.next1 .tick');A.doesNotMatch(await p.textContent('.next1'),/Lying figure four/);
   await p.click('.hero .go');await p.waitForSelector('#live',{state:'attached'});await tickAll(p);await go('today');A.match(await p.textContent('.hero .go'),/Continue, (\d+) of \1 sets/);
   await go('session-0');await p.click('[data-a=finish]');await p.waitForTimeout(100);A.equal(await p.locator('.days .on').count(),1);A.match(await p.textContent('.days .on.now'),/\d/);A.match(await p.textContent('.hero h1'),/Off day/);A.match(await p.textContent('.rail'),/Done/);

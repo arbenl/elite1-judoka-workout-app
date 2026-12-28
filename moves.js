@@ -17,7 +17,7 @@ const shoulder=p=>add(p.h,[TORSO*Math.sin(p.t*rad),-TORSO*Math.cos(p.t*rad)]);
 function line(fx,fy,sy){const dy=fy-sy,dx=Math.sqrt(58*58-dy*dy),u=34/58,h=[fx+dx*u,fy-dy*u];return {h,t:Math.atan2(fx+dx-h[0],h[1]-sy)/rad,ln:[fx,fy,sy]}}
 const st=(o={})=>({h:[50,54],t:0,f:[50,88],...o});
 const sq=(o={})=>({h:[42,74],t:38,f:[50,88],...o});
-const hinge={h:[38,65],t:62,a:[54,82],f:[50,88]},tall={h:[52,51],t:-4,a:[54,51],f:[51,86]},catchLow={h:[46,60],t:8,r:[7,-1],f:[50,88]};
+const hinge={h:[38,65],t:62,a:[54,82],f:[50,88]},tall={h:[52,51],t:-4,a:[54,51],f:[51,86]},catchLow={h:[46,60],t:8,r:[4.8,-2.8],f:[50,88]};
 const hang=(o={})=>({h:[50,57],t:0,a:[50,10],f:[45,89],...o});
 const push=(sy,o={})=>{const l=line(10,86,sy);return {...l,f:[10,86],a:[63.5,88],...o}};
 const back=(o={})=>({h:[55,84],t:-90,f:[89,85],...o});
@@ -27,7 +27,7 @@ const bench=box(20,66,42,4)+box(26,70,3,20)+box(54,70,3,20);
 const SIDE={
   bs:{p:[st({t:4,r:[-5,3]}),sq({r:[-5,5]})],w:'bar',on:'s',e:1},
   boxsq:{p:[st({t:4,r:[-5,3]}),sq({h:[37,71],t:36,r:[-5,5]})],w:'bar',on:'s',g:box(20,73,22,17),e:1},
-  fs:{p:[st({r:[6,-1]}),sq({h:[44,75],t:16,r:[6,-2]})],w:'bar',e:1},
+  fs:{p:[st({r:[4.5,-2.5]}),sq({h:[44,75],t:16,r:[4.8,-3]})],w:'bar',e:-1},
   goblet:{p:[st({r:[9,8]}),sq({h:[44,75],t:18,r:[8,8]})],w:'kb',e:-1},
   ohs:{p:[st({r:[1,-23]}),sq({h:[43,75],t:22,r:[-7,-22]})],w:'bar'},
   dl:{p:[hinge,st({a:[53,56]})],w:'bar'},
@@ -41,13 +41,13 @@ const SIDE={
   bss:{p:[{h:[50,56],t:6,f:[58,88],f2:[22,69],r:[1,23]},{h:[45,71],t:14,f:[58,88],f2:[22,69],r:[1,23]}],w:'db',g:box(12,71,20,4)+box(20,75,3,15),k2:1},
   revlunge:{p:[{h:[57,54],t:0,f:[58,88],r:[1,23]},{h:[43,70],t:6,f:[58,88],f2:[24,86],r:[1,23]}],w:'db'},
   stepup:{p:[{h:[45,55],t:10,f:[62,70],f2:[42,88],r:[1,23]},{h:[54,44],t:8,f:[62,70],f2:[44,74],r:[1,23]},{h:[62,37],t:0,f:[62,70],f2:[61,70],r:[1,23]}],w:'db',g:box(52,72,26,18)},
-  powerclean:{p:[hinge,tall,catchLow],w:'bar',d:2.6,e:1},
-  hangclean:{p:[{h:[41,57],t:46,a:[54,68],f:[50,88]},tall,catchLow],w:'bar',d:2.4,e:1},
+  powerclean:{p:[hinge,tall,catchLow],w:'bar',d:2.6,e:-1},
+  hangclean:{p:[{h:[41,57],t:46,a:[54,68],f:[50,88]},tall,catchLow],w:'bar',d:2.4,e:-1},
   cleanpull:{p:[hinge,tall],w:'bar'},
   powersnatch:{p:[hinge,tall,{h:[50,53],t:2,a:[62,26],f:[50,88]},{h:[46,60],t:10,r:[-2,-23],f:[50,88]}],w:'bar',d:2.6},
   hangsnatch:{p:[{h:[41,57],t:46,a:[54,68],f:[50,88]},tall,{h:[50,53],t:2,a:[62,26],f:[50,88]},{h:[46,60],t:10,r:[-2,-23],f:[50,88]}],w:'bar',d:2.4},
-  pushpress:{p:[st({r:[6,-1]}),{h:[47,59],t:2,r:[6,-1],f:[50,88]},st({r:[1,-23]})],w:'bar',d:2.2,e:1},
-  dbpress:{p:[{h:[45,71],t:0,f:[27,87],f2:[60,88],r:[7,0],r2:[3,20]},{h:[45,71],t:0,f:[27,87],f2:[60,88],r:[1,-23],r2:[3,20]}],w:'db',e:1,k2:1},
+  pushpress:{p:[st({r:[4.5,-2.5]}),{h:[47,59],t:2,r:[4.5,-2.5],f:[50,88]},st({r:[1,-23]})],w:'bar',d:2.6,e:-1},
+  dbpress:{p:[{h:[45,71],t:0,f:[27,87],f2:[60,88],r:[4.5,-2],r2:[3,20]},{h:[45,71],t:0,f:[27,87],f2:[60,88],r:[1,-23],r2:[3,20]}],w:'db',e:-1,k2:1},
   kbswing:{p:[{h:[38,60],t:58,a:[42,72],f:[50,88]},st({r:[23,3]})],w:'kb',d:1.7},
   boxjump:{p:[{h:[28,54],t:0,r:[1,23],f:[28,88]},{h:[22,66],t:40,r:[-16,14],f:[28,88]},{h:[46,38],t:10,r:[14,-14],f:[50,62]},{h:[63,52],t:26,r:[16,8],f:[70,68]},{h:[70,34],t:0,r:[1,23],f:[70,68]}],g:box(56,70,30,20),d:4,one:1},
   cmj:{p:[st(),{h:[43,67],t:42,r:[-13,18],f:[50,88]},{h:[50,41],t:0,r:[2,-23],f:[50,75]}],d:2.9},
@@ -63,7 +63,7 @@ const SIDE={
   towelhang:{p:[hang({a:[50,18],h:[50,63],f:[41,86]}),hang({a:[50,18],h:[51,63],f:[44,87]})],g:rail(50,6)+'<path class="c" d="M50 6V24"/>',d:3},
   girow:{p:[{...line(8,86,69),a:[62,46],f:[8,86]},{...line(8,86,55),a:[60,46],f:[8,86]}],g:rail(62,30)+'<path class="c" d="M62 30L61 50"/>',e:1},
   dbrow:{p:[{h:[38,58],t:72,r:[-2,23],r2:[8,19],f:[42,88],f2:[30,87]},{h:[38,58],t:72,r:[-15,9],r2:[8,19],f:[42,88],f2:[30,87]}],w:'db',g:box(60,70,28,4)+box(66,74,3,16)+box(80,74,3,16),e:-1},
-  dips:{p:[{h:[50,51],t:4,a:[50,50],f:[38,76]},{h:[46,62],t:16,a:[50,50],f:[32,84]}],g:box(36,51,28,3)+box(38,54,3,36)+box(60,54,3,36),e:1},
+  dips:{p:[{h:[50,51],t:4,a:[50,50],f:[38,76]},{h:[46,62],t:16,a:[50,50],f:[32,84]}],g:box(36,51,28,3)+box(38,54,3,36)+box(60,54,3,36),e:1,twin:1},
 
 
   plank:{p:[{...line(10,86,75),a:[78,87],f:[10,86]},{...line(10,86,74.4),a:[78,87],f:[10,86]}],e:-1,d:3},
@@ -146,16 +146,29 @@ function curve(T,V,round,t){
 }
 // Applies the curve to every number inside a pose.
 const inside=(P,fn)=>typeof P[0]==='number'?fn(P):Array.isArray(P[0])?P[0].map((_,i)=>inside(P.map(p=>p[i]),fn)):Object.fromEntries(Object.keys(P[0]).map(k=>[k,inside(P.map(p=>p[k]),fn)]));
-// There and back with a short rest at both ends, round in a circle, or once with a rest and a fade.
-function frames(o,P,d){
-  const T=[],S=[],put=(t,p)=>{T.push(t);S.push(p)};
-  P.forEach((p,i)=>put(i,p));let t=P.length-1;
-  if(o.loop)put(t+1,P[0]);
-  else if(o.one)put(t+.7,P.at(-1));
-  else{put(t+=.2,P.at(-1));for(let i=P.length-2;i>=0;i--)put(++t,P[i]);put(t+.2,P[0])}
-  const end=T.at(-1),n=Math.min(o.one?120:d>5?72:96,Math.round(d*24));
-  return Array.from({length:n+1},(_,i)=>inside(S,V=>curve(T,V,!!o.loop,end*i/n)));
+// There and back, round in a circle, or once with a rest and a fade. A weight goes down slowly,
+// rests, comes up with force and rests again; a stretch sinks in, is held, and lets go.
+function beats(o,P){
+  const n=P.length,down=loadY(o,P[0])<loadY(o,P[n-1]);
+  let [go,far,back,home]=down?[1.8,.4,1.2,.8]:[1.2,.6,1.8,.6];
+  if(o.hold)[go,far,back,home]=[2,2.5,1.2,.3];
+  const T=[0],S=[P[0]],put=(t,p)=>{T.push(T.at(-1)+t);S.push(p)};
+  for(let i=1;i<n;i++)put(go/(n-1),P[i]);
+  put(far,P[n-1]);for(let i=n-2;i>=0;i--)put(back/(n-1),P[i]);put(home,P[0]);
+  return {T,S};
 }
+const loadY=(o,p)=>o.w&&p.a?p.a[1]:p.h?p.h[1]:p.c?p.c[1]:p.ln[2];
+// The movement as a curve through its poses: moment(u) is the pose at u, from 0 to 1.
+function score(o,P){
+  let T=[],S=[];const put=(t,p)=>{T.push(t);S.push(p)};
+  if(o.loop||o.one)P.forEach((p,i)=>put(i,p));
+  if(o.loop)put(P.length,P[0]);
+  else if(o.one)put(P.length-.3,P.at(-1));
+  else ({T,S}=beats(o,P));
+  const end=T.at(-1);
+  return {moment:u=>inside(S,V=>curve(T,V,!!o.loop,end*u)),when:i=>Math.min(1,T[Math.min(i,T.length-1)]/end)};
+}
+const SHOTS=48,shots=f=>Array.from({length:SHOTS+1},(_,i)=>f(i/SHOTS));
 // The values that move: hands given from the shoulder stay with it, legs that swing do so around the hip.
 function channels(o){
   const all=(k)=>o.p.every(p=>p[k]),near=o.p.every(p=>!p.a),far=o.p.every(p=>p.r2),flat=all('ln'),last={};
@@ -198,56 +211,204 @@ function sideFrame(o,p){
   const M={quad:strip(p.h,kn,.18,.86,1.5,k),ham:strip(p.h,kn,.22,.86,-1.7,k),groin:strip(p.h,kn,.12,.88,0,k),hip:[at(-.5,-2.2),at(2,-1.6)],glute:[at(-.8,-2.6),at(3,-2.4)],calf:strip(kn,an,.12,.52,-1.2,k),chest:[at(15.5,3.2),at(20,2.9)],abs:[at(4.5,2.6),at(12.5,2.9)],side:[at(5,.4),at(14,.4)],lat:[at(11.5,-2.8),at(20,-2.8)],low:[at(4,-2.6),at(10,-2.6)],delt:strip(s,el,0,.22,.4,e),bi:strip(s,el,.32,.88,-1,e),tri:strip(s,el,.3,.88,1,e),fore:strip(el,ha,.08,.78,0,e),neck:[add(s,[neck[0]*2.5,neck[1]*2.5]),add(s,[neck[0]*5,neck[1]*5])]};
   return {M,head:add(s,[neck[0]*10.6,neck[1]*10.6]),neck:[s,add(s,[neck[0]*6,neck[1]*6])],trunk:[at(-1,-3),at(9,-2.4),at(20,-3.6),at(24.5,-1.4),at(24.5,1.6),at(19,4),at(9,2.9),at(-1,2.6)],thigh:[p.h,kn],shin:[kn,an],foot:o.kneel?[an,add(an,[-3,.6])]:[an,toe(an,kn,k)],thigh2:[p.h,kn2],shin2:[kn2,an2],foot2:o.kneel?[an2,add(an2,[-3,.6])]:[an2,toe(an2,kn2,k2)],arm:[s,el],hand:[el,ha],arm2:[s,el2],hand2:[el2,ha2],belt:[at(3,-3.8),at(3,3.7)],held:o.on==='s'?add(s,[-4*Math.cos(p.t*rad)+1,-1-3*Math.sin(p.t*rad)]):o.w==='ball'?add(ha,p.x):ha,s,ha,ha2,f:an};
 }
-function anim(tag,cls,attr,list,f,dur,extra=''){
-  const v=list.map(f);
-  return v.every(x=>x===v[0])?`<${tag} class="${cls}" ${attr}="${v[0]}" ${extra}/>`:`<${tag} class="${cls}" ${attr}="${v[0]}" ${extra}><animate attributeName="${attr}" values="${v.join(';')}" dur="${dur}s" repeatCount="indefinite"/></${tag}>`;
+const r1=v=>+v.toFixed(2),N1=v=>v.map(r1).join(' '),pts=a=>a.map(N1).join(' '),same=v=>v.every(x=>x===v[0]);
+// While a figure is built, everything that moves notes here how its attribute follows from the pose.
+// The page then only sets those attributes, once for every picture the screen shows.
+let live=[];
+function follow(list,todo){
+  const now=[],marks=[];
+  for(const [name,f] of todo){
+    const v=list.map((p,i)=>f(p,i/Math.max(1,list.length-1)));now.push(`${name}="${v[0]}"`);
+    if(!same(v)){marks.push(live.length);live.push([name,f])}
+  }
+  return now.join(' ')+(marks.length?` data-u="${marks.join(' ')}"`:'');
 }
-function dot(cls,r,list,f,dur){
-  const xs=list.map(x=>+f(x)[0].toFixed(2)),ys=list.map(x=>+f(x)[1].toFixed(2)),a=(n,v)=>v.every(x=>x===v[0])?'':`<animate attributeName="${n}" values="${v.join(';')}" dur="${dur}s" repeatCount="indefinite"/>`;
-  return `<circle class="${cls}" r="${r}" cx="${xs[0]}" cy="${ys[0]}">${a('cx',xs)}${a('cy',ys)}</circle>`;
+const anim=(tag,cls,list,f)=>`<${tag} class="${cls}" ${follow(list,[['points',p=>pts(f(p))]])}/>`;
+// A soft closed outline: the points pull the curve, and it runs through the middles between them.
+function soft(p){
+  const n=p.length,mid=i=>between(p[i%n],p[(i+1)%n],.5);
+  return 'M'+N1(mid(n-1))+p.map((q,i)=>'Q'+N1(q)+' '+N1(mid(i))).join('')+'Z';
 }
-const pts=a=>a.map(N).join(' ');
+const flow=(cls,list,f)=>`<path class="${cls}" ${follow(list,[['d',p=>soft(f(p))]])}/>`;
+const bend=(cls,list,f)=>`<path class="${cls}" ${follow(list,[['d',p=>{const [a,c,b]=f(p);return `M${N1(a)}Q${N1(c)} ${N1(b)}`}]])}/>`;
+// Something rigid that travels.
+const carried=(list,f,x)=>`<g ${follow(list,[['transform',p=>`translate(${N1(f(p))})`]])}>${x}</g>`;
+const seconds=o=>{
+  if(o.hold)return 6;
+  if(!o.d)return o.loop||o.one?2.4:4.2;
+  return +(o.d*(o.loop||o.one?1:1.3)).toFixed(2);
+};
+/* ---------- the camera ---------- three quarters from the front, or from behind when the back does the work */
+const YAW=30*rad,PITCH=10*rad,CY=Math.cos(YAW),SY=Math.sin(YAW),CP=Math.cos(PITCH),SP=Math.sin(PITCH);
+// x forward, y down, z towards the viewer's side of the body
+const eye=dir=>(p,z=0)=>[50+(p[0]-50)*CY-dir*z*SY,FLOOR+(p[1]-FLOOR)*CP+(dir*(p[0]-50)*SY+z*CY)*SP];
+const BACK=['lat','low','glute','ham'];
+function facing(work){
+  const n=work.reduce((t,k,i)=>t+(BACK.includes(k)?1:-1)*(i?1:2),0);
+  return n>0?-1:1;
+}
+/* ---------- body parts ---------- */
+// A limb is drawn as a slim shape with a thick round line around it: r are the extra half widths at the
+// start, in the belly (at u) and at the end.
+function limb(a,b,r0,rb,u=.35){
+  const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1,n=[-dy/l,dx/l],m=between(a,b,u),off=(p,k)=>[p[0]+n[0]*k,p[1]+n[1]*k];
+  return [off(a,r0),off(m,rb),b,off(m,-rb),off(a,-r0)];
+}
+const spindle=(a,b,r)=>{const p=limb(a,b,0,r*1.5,.3),q=limb(a,b,0,r*1.35,.68);return [a,p[1],q[1],b,q[3],p[3]]};
+// Shapes of one depth share one outline: drawn once wider in the colour of the edge, once as they are.
+const layer=(x,cls='')=>`<g class="${cls}"><g class="rim" style="--p:url(#r§)">${x}</g><g class="in" style="--p:url(#g§)">${x}</g></g>`;
+function paints(y0,y1){
+  const g=(id,a,b)=>`<linearGradient id="${id}§" gradientUnits="userSpaceOnUse" x1="30" y1="${r1(y0)}" x2="62" y2="${r1(y1)}"><stop offset="0" class="${a}"/><stop offset="1" class="${b}"/></linearGradient>`;
+  return `<defs>${g('g','s1','s2')}${g('r','s3','s4')}${g('m','s5','s6')}</defs>`;
+}
+// How hard the muscle works in each picture: with the weight on its way up, or deep in a stretch.
+function effort(o,F,at){
+  if(o.loop)return F.map(()=>1);
+  const y=F.map(at);
+  if(o.hold){const far=F.map((_,i)=>Math.hypot(...y[i].map((v,k)=>v-y[0][k]))),top=Math.max(...far)||1;return far.map(v=>.4+.6*v/top)}
+  const up=y.map((v,i)=>Math.max(0,(y[Math.max(0,i-1)][1]-y[Math.min(y.length-1,i+1)][1]))),top=Math.max(...up);
+  if(top<.15)return F.map(()=>1);
+  const raw=up.map(v=>v/top);
+  return raw.map((_,i)=>{const w=[-2,-1,0,1,2].map(k=>raw[Math.min(raw.length-1,Math.max(0,i+k))]);return .4+.6*Math.min(1,1.25*w.reduce((a,b)=>a+b)/5)});
+}
+function glow(x,F,e){
+  if(!x)return '';
+  const at=u=>{const q=u*(e.length-1),i=Math.min(e.length-2,Math.floor(q));return e.length<2?1:+(e[i]+(e[i+1]-e[i])*(q-i)).toFixed(3)};
+  return `<g fill="url(#m§)" stroke="url(#m§)" ${F.length<2?'':follow(F,[['opacity',(_,u)=>at(u)]])}>${x}</g>`;
+}
+/* ---------- equipment ---------- */
+const disc=(r,off,dir)=>Array.from({length:20},(_,i)=>{const g=i*Math.PI/10,x=r*Math.cos(g),y=r*Math.sin(g);return [off[0]+x*CY,off[1]+y*CP+dir*x*SY*SP]});
+const poly=(c,p)=>`<polygon class="${c}" points="${pts(p)}"/>`;
+const away=(z,dir)=>[-dir*z*SY,z*CY*SP];
+// A round weight on the bar with its thickness, seen from outside.
+const plate=(r,z,w,dir)=>poly('p1',disc(r,away(z,dir),dir))+poly('p2',disc(r-.3,away(z+w,dir),dir))+poly('hub',disc(1.5,away(z+w,dir),dir));
+const shaft=(z,dir)=>{const a=away(-z,dir),b=away(z,dir);return `<path class="vbar" d="M${N1(a)}L${N1(b)}"/>`};
+const bell=dir=>shaft(3.4,dir)+plate(2.9,-4.4,1.6,dir)+plate(2.9,2.6,1.6,dir);
+function solid(x,y,w,h,dir,see,twin){
+  const thin=w<=4,z=thin?1.1:h>10?10:7.5,at=[];
+  if(thin)at.push(-6.5,6.5);else if(twin)at.push(-9.5,9.5);else at.push(0);
+  const half=twin&&!thin?1.2:z,side=dir>0?x+w:x;
+  return at.map(c=>poly('face',[see([x,y],c+half),see([x+w,y],c+half),see([x+w,y+h],c+half),see([x,y+h],c+half)])+poly('face',[see([side,y],c+half),see([side,y],c-half),see([side,y+h],c-half),see([side,y+h],c+half)])+(thin?'':poly('top',[see([x,y],c+half),see([x+w,y],c+half),see([x+w,y],c-half),see([x,y],c-half)]))).join('');
+}
+// Equipment is written down flat, as seen from the side, and gets its depth here.
+function furniture(g,dir,see,seen,twin){
+  const keep=(...p)=>{seen.push(...p);return p};
+  return g.replace(/<rect class="g" x="(-?[\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"[^>]*>/g,(_,...v)=>{const [x,y,w,h]=v.slice(0,4).map(Number);keep(see([x,y],8),see([x+w,y],-8),see([x+w,y+h],8),see([x,y+h],8));return solid(x,y,w,h,dir,see,twin)})
+    .replace(/<circle class="g" cx="([\d.]+)" cy="([\d.]+)"[^>]*>/g,(_,x,y)=>{const [a,b]=keep(see([+x,+y],-17),see([+x,+y],17));return `<path class="rod" d="M${N1(a)}L${N1(b)}"/>`})
+    .replace(/<circle class="o" cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"\/>/g,(_,x,y,r)=>{const c=see([+x,+y]);keep([c[0]+ +r,c[1]]);return poly('o',disc(+r,c,dir))})
+    .replace(/<path class="([lc])" d="([^"]+)"\/>/g,(_,c,d)=>{
+      const runs=[];let p=[0,0];
+      for(const [,k,rest] of d.matchAll(/([MLHV])([^MLHV]*)/g)){const v=rest.trim().split(/[ ,]+/).map(Number);if(k==='H')p=[v[0],p[1]];else if(k==='V')p=[p[0],v[0]];else p=v;if(k==='M')runs.push([]);runs.at(-1).push(p)}
+      return (c==='c'?[-6,6]:[0]).map(z=>runs.map(q=>`<polyline class="${c}" points="${pts(q.map(v=>see(v,z)))}"/>`).join('')).join('');
+    });
+}
 // The square that holds the whole movement, so that small pictures use their space.
 let view='';
-function crop(points,r,g=''){
-  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
-  for(const m of g.matchAll(/x="([\d.]+)" y="([\d.]+)" width="([\d.]+)"/g)){xs.push(+m[1],+m[1]+ +m[3]);ys.push(+m[2])}
-  for(const m of g.matchAll(/cx="([\d.]+)" cy="([\d.]+)"/g)){xs.push(+m[1]);ys.push(+m[2])}
-  const x0=Math.min(...xs)-r,x1=Math.max(...xs)+r,y0=Math.min(...ys)-r,size=Math.max(70,x1-x0,95-y0);
-  view=[(x0+x1)/2-size/2,95-size,size,size].map(n=>n.toFixed(1)).join(' ');
+function crop(points,r){
+  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),x0=Math.min(...xs)-r,x1=Math.max(...xs)+r,y0=Math.min(...ys)-r,y1=Math.max(...ys)+4,size=Math.max(66,x1-x0,y1-y0);
+  view=[(x0+x1)/2-size/2,y1-size,size,size].map(r1).join(' ');
+  return [y0,y1];
 }
-const fade=(o,d,one,x)=>o.one&&!one?`<g>${x}<animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.05;.95;1" dur="${d}s" repeatCount="indefinite"/></g>`:x;
-const ground=`<path class="l" d="M-30 ${FLOOR+1}H130"/>`;
+const fade=(o,F,x)=>o.one&&F.length>1?`<g ${follow(F,[['opacity',(_,u)=>+Math.min(1,u*20,(1-u)*20).toFixed(2)]]).replace('opacity="0"','opacity="1"')}>${x}</g>`:x;
+// The shadow stays on the floor under the body, and shrinks when it leaves the ground.
+const shadow=(F,f)=>`<ellipse class="shade" ${follow(F,['cx','cy','rx','ry'].map((n,k)=>[n,p=>r1(f(p)[k])]))}/>`;
+/* ---------- side view ---------- */
+const Z={hip:4.4,knee:5.4,ankle:5,toe:6,sh:8.4,el:9.4};
 function side(o,work,one){
-  const d=+((o.d||2.4)*(o.loop||o.one?1:1.3)).toFixed(2),{P,back}=channels(o),F=(one===undefined?frames(o,P,d):[P[Math.min(one,P.length-1)]]).map(p=>sideFrame(o,back(p))),L=(c,g)=>anim('polyline',c,'points',F,f=>pts(g(f)),d),A=(c,g)=>anim('polygon',c,'points',F,f=>pts(g(f)),d);
-  crop(F.flatMap(f=>[f.head,f.held,...f.thigh,...f.shin,...f.foot,...f.thigh2,...f.shin2,...f.foot2,...f.arm,...f.hand,...f.arm2,...f.hand2]),o.w==='bar'?9:7,o.g);
-  const held={bar:()=>dot('w',8,F,f=>f.held,d)+dot('wi',1.8,F,f=>f.held,d),db:()=>dot('w',5,F,f=>f.held,d),kb:()=>dot('w',5.2,F,f=>add(f.held,[0,4]),d),ball:()=>dot('w',4.8,F,f=>f.held,d),wheel:()=>dot('o',5,F,f=>f.held,d)}[o.w];
-  const band=o.band?L('n',f=>[o.band,o.bandTo==='f'?f.f:f.ha]):'',on=(...k)=>k.filter(x=>work.includes(x)).map(k=>L('m m-'+k,f=>f.M[k])).join('');
-  return (o.floor||ground)+(o.g||'')+fade(o,d,one!==undefined,L('b2 th',f=>f.thigh2)+L('b2 sh',f=>f.shin2)+L('b2 ft',f=>f.foot2)+L('b2 ar',f=>f.arm2)+L('b2 ha',f=>f.hand2)+band+(o.on==='s'?held():'')
-    +L('b nk',f=>f.neck)+A('b tr',f=>f.trunk)+on('neck','chest','abs','side','lat','low')+L('b th',f=>f.thigh)+L('b sh',f=>f.shin)+L('b ft',f=>f.foot)+on('quad','ham','groin','calf','glute','hip')+L('z',f=>f.belt)+dot('h',5.4,F,f=>f.head,d)+(held&&o.on!=='s'?held():'')+L('b ar',f=>f.arm)+L('b ha',f=>f.hand)+on('delt','bi','tri','fore'));
+  const {P,back}=channels(o),{moment,when}=score(o,P),full=p=>{const q=back(p);return {...sideFrame(o,q),t:q.t,h:q.h}},pose=u=>full(moment(u)),F=one===undefined?shots(pose):[full(P[Math.min(one,P.length-1)])];
+  const dir=facing(work),see=eye(dir),grip={bar:9.5,kb:2,ball:2.5,wheel:3}[o.w]??(o.twin?9.5:7.5),seen=[],A=(c,g)=>anim('polygon',c,F,g),B=(c,g)=>flow(c,F,g),L=(c,g)=>anim('polyline',c,F,g);
+  const at=(f,u,v,z)=>{const a=f.t*rad;return see([f.h[0]+Math.sin(a)*u+Math.cos(a)*v,f.h[1]-Math.cos(a)*u+Math.sin(a)*v],z)};
+  const leg=(k,s)=>A('vb vth',f=>limb(see(f['thigh'+k][0],s*Z.hip),see(f['thigh'+k][1],s*Z.knee),1.5,1.7))+A('vb vsh',f=>limb(see(f['shin'+k][0],s*Z.knee),see(f['shin'+k][1],s*Z.ankle),.8,1.5,.3))+L('vb vft',f=>[see(f['foot'+k][0],s*Z.ankle),see(f['foot'+k][1],s*Z.toe)]);
+  const arm=(k,s)=>A('vb var',f=>limb(see(f['arm'+k][0],s*Z.sh),see(f['arm'+k][1],s*Z.el),.9,.9))+A('vb vha',f=>limb(see(f['hand'+k][0],s*Z.el),see(f['hand'+k][1],s*grip),.6,.9,.25));
+  // muscles: on the limbs near and far, on the trunk where they can be seen
+  const on=k=>work.includes(k),e=effort(o,F,f=>o.hold?[...f.h,...f.s,...f.thigh[1],...f.thigh2[1],f.t/3]:o.w&&o.on!=='s'?f.held:o.fixed==='feet'?f.s:f.h),pick=[];
+  const limbs=(k,s)=>['quad','ham','groin','calf'].filter(on).map(n=>B('m m-'+n,f=>{const calf=n==='calf',q=f[(calf?'shin':'thigh')+k],[u,v]=calf?[.08,.6]:[.14,.9],off={quad:1.3,ham:-1.5,groin:0,calf:-1}[n],p=strip(q[0],q[1],u,v,off,o.k??1);return spindle(see(p[0],s*(calf?Z.knee:Z.hip+.4)),see(p[1],s*(calf?Z.ankle:Z.knee)),calf?1.1:1.5)})).join('');
+  const arms=(k,s)=>['delt','bi','tri','fore'].filter(on).map(n=>B('m m-'+n,f=>{const low=n==='fore',q=f[(low?'hand':'arm')+k],[u,v,off,r]={delt:[-.06,.34,0,1.7],bi:[.3,.92,-.8,1],tri:[.24,.92,.8,1],fore:[.06,.8,0,.9]}[n],p=strip(q[0],q[1],u,v,off,o.e??-1);return spindle(see(p[0],s*(low?Z.el:Z.sh+.3)),see(p[1],s*(low?grip:Z.el)),r)})).join('');
+  const PATCH={chest:[1,2.8,[[21.5,1],[22.5,6.6],[18,7.2],[15.6,2.4]]],abs:[1,2.8,[[13.5,.7],[13.5,3],[5,2.7],[5,.7]]],hip:[1,2.6,[[3,2],[2.6,5.4],[-2.2,5.6],[-1.6,2.4]]],lat:[-1,2.8,[[20.5,1],[21.5,6.8],[14.5,6.6],[9,1.2]]],low:[-1,2.8,[[9.5,.7],[9.5,2.6],[2.8,2.6],[2.8,.7]]],glute:[-1,3,[[2.6,.9],[3,4.8],[-1.8,5.2],[-2.8,1.4]]],side:[0,0,[[15,1.6],[14,-1.6],[5,-1.8],[5,1.8]]]};
+  for(const n of Object.keys(PATCH).filter(on)){
+    const [sign,v,q]=PATCH[n];
+    if(n==='side')pick.push(B('m',f=>q.map(([u,w])=>at(f,u,w,7.2))));
+    else for(const s of sign===dir?[1,-1]:[1])pick.push(B('m m-'+n,f=>q.map(([u,w])=>at(f,u,sign*v,s*w))));
+  }
+  if(on('neck'))pick.push(L('m',f=>[see(add(f.s,between(f.neck[0],f.neck[1],.2).map((x,i)=>x-f.s[i]))),see(between(f.neck[0],f.neck[1],.95))]));
+  const trunk=B('vb vtr',f=>[at(f,22.8,0,Z.sh-1),at(f,25,0,3),at(f,25,0,-3),at(f,22.8,0,1-Z.sh),at(f,10,0,-4.4),at(f,-.5,0,-4.4),at(f,-.5,0,4.4),at(f,10,0,4.4)])+L('vb vnk',f=>f.neck.map(p=>see(p)))+L('vb vh',f=>[see(between(f.s,f.head,.84)),see(between(f.s,f.head,1.1))]);
+  const belt=bend('z',F,f=>[at(f,3.4,0,6.9),at(f,2.4,dir*6.6,0),at(f,3.4,0,-6.9)])+(dir<0?'':L('tail',f=>[[-2.2,3],[2.9,.4],[-2.6,-1.4]].map(([u,z])=>at(f,u,dir*3.7,z))));
+  // what is carried
+  const c0=f=>see(f.held),far=[],mid=[],near=[],ride=x=>carried(F,c0,x);
+  if(o.w==='bar'){far.push(ride(plate(7.6,-18.4,2.2,dir)));((o.on==='s')===(dir>0)?far:mid).push(ride(shaft(20,dir)));near.push(`<g class="near">${ride(plate(7.6,15.6,2.2,dir))}</g>`)}
+  if(o.w==='db'){near.push(carried(F,f=>see(f.ha,grip),bell(dir)));if(!o.p.some(p=>p.a2||p.r2)||o.both)far.push(carried(F,f=>see(f.ha2,-grip),bell(dir)))}
+  const front=dir>0?mid:far;
+  if(o.w==='kb')front.push(ride(`<path class="vbar" d="M-2.4 3L-1.8 0H1.8L2.4 3"/><circle class="p2" cy="5" r="4.2"/>`));
+  if(o.w==='ball')front.push(ride('<circle class="p2" r="5"/><path class="vbar" d="M-3.4 -2.4Q0 0 3.4 -2.4" stroke-width="1"/>'));
+  if(o.w==='wheel')front.push(ride(shaft(6,dir)+plate(5,-1.4,2.8,dir)));
+  if(o.band)far.push(L('n',f=>[see(o.band),see(o.bandTo==='f'?f.f:f.ha)]));
+  seen.push(...F.flatMap(f=>[see(f.head),...['thigh','shin','foot','thigh2','shin2','foot2','arm','hand','arm2','hand2'].flatMap(k=>f[k].map(p=>see(p,k.endsWith('2')?-6:6)))]));
+  if(o.w==='bar')seen.push(...F.flatMap(f=>[see(f.held,18),see(f.held,-18)]).flatMap(p=>[[p[0]-3,p[1]-2],[p[0]+3,p[1]+3]]));
+  const things=furniture((o.floor||'')+(o.g||''),dir,see,seen,o.twin),low=f=>Math.max(...[f.foot,f.foot2,f.shin].flat().map(p=>p[1]),f.h[1]+3,f.s[1]+3);
+  const [y0,y1]=crop(seen,o.w==='bar'?6:6.5);
+  const shade=o.floor?'':shadow(F,f=>{const xs=[f.foot[0][0],f.foot2[0][0],f.h[0]],x=(Math.min(...xs)+Math.max(...xs))/2,lift=Math.max(.45,1-Math.max(0,FLOOR-low(f))/45),w=(12+(Math.max(...xs)-Math.min(...xs))*.35)*lift,p=see([x,FLOOR+.5]);return [p[0],p[1],w,w*.24]});
+  return {pose,rest:when(o.best??1),svg:paints(y0,y1)+shade+things+fade(o,F,far.join('')+layer(leg('2',-1)+arm('2',-1),'dim')+glow(limbs('2',-1),F,e.map(v=>v*.6))
+    +layer(leg('',1)+trunk)+glow(pick.join('')+limbs('',1),F,e)+belt+mid.join('')+layer(arm('',1))+glow(arms('',1),F,e)+near.join(''))};
 }
+/* ---------- front view ---------- */
 // Hands that come towards the viewer grow.
-function fist(o,F,mid,d){
-  const w=F.map(p=>(p.e[0][0]-F[0].e[0][0])/((o.p[1].e[0][0]-o.p[0].e[0][0])||1)),r=F.length>1?w.map(u=>(o.fist[0]+(o.fist[1]-o.fist[0])*u).toFixed(2)):[o.fist[1]],[x,y]=mid(F[0]);
-  return `<circle class="k" cx="${x}" cy="${y}" r="${r[0]}">${r.length>1?`<animate attributeName="r" values="${r.join(';')}" dur="${d}s" repeatCount="indefinite"/>`:''}</circle>`;
+function fist(o,F,mid){
+  const from=o.p[0].e[0][0],way=(o.p[1].e[0][0]-from)||1,[x,y]=mid(F[0]);
+  return `<circle class="p2" cx="${x}" cy="${y}" ${follow(F,[['r',p=>r1(o.fist[0]+(o.fist[1]-o.fist[0])*(p.e[0][0]-from)/way)]])}/>`;
 }
 function front(o,work,one){
-  const d=+((o.d||3)*(o.loop?1:1.25)).toFixed(2),F=one===undefined?frames(o,o.p,d):[o.p[Math.min(one,o.p.length-1)]],L=(c,g)=>anim('polyline',c,'points',F,p=>pts(g(p)),d),A=(c,g)=>anim('polygon',c,'points',F,p=>pts(g(p)),d);
-  const S=(p,i)=>[p.n[0]+(i?1:-1)*p.s,p.n[1]+4],Q=(p,i)=>[p.b[0]+(i?1:-1)*p.q,p.b[1]],C=(p,u,x)=>{const n=[p.n[0],p.n[1]+3];return [n[0]+(p.b[0]-n[0])*u+x,n[1]+(p.b[1]-n[1])*u]};
-  crop(F.flatMap(p=>[p.c,...p.k,...p.f,...p.e,...p.a]).concat(o.pull?[o.pull]:[]),7,(o.g||'')+(o.g0||''));
-  const mid=p=>between(p.a[0],p.a[1],.5),held=(o.band?L('n',p=>[p.a[0],p.a[1]]):'')+(o.pull?L('n',p=>[o.pull,mid(p)]):'')+(o.fist?fist(o,F,mid,d):'')+(o.rod?L('r',p=>[o.rod,mid(p)]):'')+(o.ball?dot('w',5,F,mid,d):''),two=f=>f(0)+f(1),on=(k,f)=>work.includes(k)?f():'';
-  const leg=i=>L('fb th',p=>[Q(p,i),p.k[i]])+L('fb sh',p=>[p.k[i],p.f[i]])+L('fb ft',p=>[p.f[i],p.f[i]])+(work.some(k=>['groin','quad'].includes(k))?L('m m-groin',p=>strip(Q(p,i),p.k[i],.1,.88,0,1)):'')+on('hip',()=>L('m m-hip',p=>strip(Q(p,i),p.k[i],0,.34,0,1)))+on('calf',()=>L('m m-calf',p=>strip(p.k[i],p.f[i],.1,.55,0,1)));
-  return ground+(o.g0||'')+L('fb nk',p=>[p.n,p.c])+A('fb tr',p=>[S(p,0),S(p,1),Q(p,1),Q(p,0)])+on('side',()=>two(i=>L('m m-side',p=>[C(p,.42,i?5:-5),C(p,.82,i?4:-4)])))+on('abs',()=>L('m m-abs',p=>[C(p,.45,0),C(p,.8,0)]))+on('lat',()=>two(i=>L('m m-lat',p=>[C(p,.2,i?6:-6),C(p,.5,i?5:-5)])))+leg(1)+leg(0)+L('z',p=>[add(Q(p,0),[-3,-3]),add(Q(p,1),[3,-3])])+(o.g||'')+dot('h',5.4,F,p=>p.c,d)+two(i=>L('fb ar',p=>[S(p,i),p.e[i]])+L('fb ha',p=>[p.e[i],p.a[i]])+on('delt',()=>L('m m-delt',p=>strip(S(p,i),p.e[i],0,.25,0,1))))+held;
+  const {moment:pose,when}=score(o,o.p),F=one===undefined?shots(pose):[o.p[Math.min(one,o.p.length-1)]],A=(c,g)=>anim('polygon',c,F,g),B=(c,g)=>flow(c,F,g),L=(c,g)=>anim('polyline',c,F,g),seen=F.flatMap(p=>[p.c,...p.k,...p.f,...p.e,...p.a]).concat(o.pull?[o.pull]:[]);
+  const S=(p,i)=>[p.n[0]+(i?1:-1)*(p.s-1),p.n[1]+4],Q=(p,i)=>[p.b[0]+(i?1:-1)*(p.q-.6),p.b[1]-1],C=(p,u,x)=>{const n=[p.n[0],p.n[1]+3];return [n[0]+(p.b[0]-n[0])*u+x,n[1]+(p.b[1]-n[1])*u]};
+  const flat=p=>p,things=furniture((o.g0||''),1,flat,seen),[y0,y1]=crop(seen,6.5),mid=p=>between(p.a[0],p.a[1],.5),on=(k,x)=>work.includes(k)?x():'';
+  const e=effort(o,F,p=>o.hold?[...p.c,...p.k.flat(),...p.f.flat()]:p.a[0]),two=f=>f(0)+f(1);
+  const leg=i=>A('vb vth',p=>limb(Q(p,i),p.k[i],1.5,1.6))+A('vb vsh',p=>limb(p.k[i],p.f[i],.7,1.4,.3))+L('vb vft',p=>[p.f[i],p.f[i]]);
+  const hot=i=>(work.some(k=>['groin','quad'].includes(k))?B('m m-groin',p=>spindle(...strip(Q(p,i),p.k[i],.1,.9,0,1),1.6)):'')+on('hip',()=>B('m m-hip',p=>spindle(...strip(Q(p,i),p.k[i],-.02,.5,0,1),2)))+on('calf',()=>B('m m-calf',p=>spindle(...strip(p.k[i],p.f[i],.08,.6,0,1),1.2)));
+  const patch=(k,q)=>on(k,()=>two(i=>B('m m-'+k,p=>q.map(([u,x])=>C(p,u,(i?1:-1)*x)))));
+  const held=(o.band?L('n',p=>[p.a[0],p.a[1]]):'')+(o.pull?L('n',p=>[o.pull,mid(p)]):'')+(o.fist?fist(o,F,mid):'')+(o.rod?L('rod',p=>[o.rod,mid(p)]):'')+(o.ball?carried(F,mid,'<circle class="p2" r="5"/>'):'');
+  const trunk=B('vb vtr',p=>[S(p,0),[p.n[0]-3,p.n[1]+2],[p.n[0]+3,p.n[1]+2],S(p,1),C(p,.62,p.q-.4),Q(p,1),Q(p,0),C(p,.62,.4-p.q)])+L('vb vnk',p=>[p.n,p.c])+L('vb vh',p=>[between(p.n,p.c,.84),between(p.n,p.c,1.16)]);
+  const ground=shadow(F,p=>{const xs=[...p.k,...p.f].map(q=>q[0]);return [(Math.min(...xs)+Math.max(...xs))/2,FLOOR+.5,(Math.max(...xs)-Math.min(...xs))/2+5,3.2]});
+  return {pose,rest:when(1),svg:paints(y0,y1)+(o.floor?'':ground)+(o.g0?things:'')+layer(trunk)+glow(patch('abs',[[.42,.7],[.42,3],[.82,2.6],[.82,.7]])+patch('lat',[[.12,2],[.12,7],[.42,6],[.6,2]])+patch('side',[[.4,4],[.4,6],[.84,5],[.84,3.4]]),F,e)
+    +layer(leg(1))+glow(hot(1),F,e)+layer(leg(0))+glow(hot(0),F,e)+L('z',p=>[add(Q(p,0),[-2.8,-2.6]),add(Q(p,1),[2.8,-2.6])])+furniture(o.g||'',1,flat,seen)
+    +layer(two(i=>A('vb var',p=>limb(S(p,i),p.e[i],.9,.9))+A('vb vha',p=>limb(p.e[i],p.a[i],.6,.9,.25))))+glow(on('delt',()=>two(i=>B('m m-delt',p=>spindle(...strip(S(p,i),p.e[i],-.06,.34,0,1),1.7)))),F,e)+held};
 }
 // The pose that tells the most, for lists.
 const BEST={dl:0,trap:0,cleanpull:0,powerclean:2,hangclean:2,powersnatch:3,hangsnatch:3,pushpress:2,boxjump:2,cmj:2,broad:2,depth:4,kbswing:0,negpull:0,getup:4,run:0,hill:0};
+const drills=new Set(Object.values(DRILL).flat());
 const has=id=>Object.hasOwn(SIDE,id)||Object.hasOwn(FRONT,id),made=new Map();
+let serial=0;
 function svg(id,name='',fixed=false){
   if(!has(id))return '';
   const key=id+(fixed?'!':'');
-  if(!made.has(key)){const one=fixed?BEST[id]??1:undefined,work=(WORK[id]||'').split(' '),body=Object.hasOwn(SIDE,id)?side(SIDE[id],work,one):front(FRONT[id],work,one);made.set(key,[view,body])}
-  const [box,body]=made.get(key),label=String(name).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  return `<svg class="mv" viewBox="${box}" ${name?`role="img" aria-label="${label}, moving picture"`:'aria-hidden="true"'}>${body}</svg>`;
+  if(!made.has(key)){
+    const work=(WORK[id]||'').split(' '),plane=Object.hasOwn(SIDE,id),o={...(plane?SIDE:FRONT)[id],hold:drills.has(id),best:BEST[id]};
+    live=[];const got=(plane?side:front)(o,work,fixed?BEST[id]??1:undefined);made.set(key,{...got,view,live,time:seconds(o)*1000,from:o.one?.05:0});
+  }
+  const it=made.get(key),label=String(name).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  return `<svg class="mv" viewBox="${it.view}" ${fixed?'':`data-mv="${id}"`} ${name?`role="img" aria-label="${label}, moving picture"`:'aria-hidden="true"'}>${it.svg.replaceAll('§',String(++serial))}</svg>`;
 }
-globalThis.MOVES={svg,has,muscles,DRILL,ids:[...Object.keys(SIDE),...Object.keys(FRONT)]};
+/* ---------- playing ---------- one clock for all figures on screen, in step with the display */
+const playing=new Map(),parts=new WeakMap();
+function show(el,u){
+  const it=made.get(el.dataset.mv);if(!it)return;
+  if(!parts.has(el))parts.set(el,[...el.querySelectorAll('[data-u]')].map(n=>[n,n.dataset.u.split(' ').map(Number)]));
+  const pose=it.pose(u),value=it.live.map(([,f])=>f(pose,u));
+  for(const [n,list] of parts.get(el))for(const k of list)n.setAttribute(it.live[k][0],value[k]);
+}
+function turn(now){
+  for(const [el,t] of playing){
+    if(!el.isConnected){playing.delete(el);continue}
+    t.at??=now-t.u*t.time;t.u=((now-t.at)/t.time)%1;show(el,t.u);
+  }
+  if(playing.size)requestAnimationFrame(turn);
+}
+function play(el){
+  const it=made.get(el?.dataset.mv);if(!it||playing.has(el))return;
+  playing.set(el,{u:+(el.dataset.at||it.from),time:it.time});if(playing.size===1)requestAnimationFrame(turn);
+}
+function stop(el){const t=playing.get(el);if(t){el.dataset.at=t.u;playing.delete(el)}}
+// For people who prefer less motion: the pose that tells the most.
+function still(el){stop(el);const it=made.get(el.dataset.mv);if(it)show(el,it.rest)}
+// The skeleton through one round of the movement, for tests: joints in the plane of the movement.
+function film(id,n=SHOTS){svg(id);const it=made.get(id);return Array.from({length:n+1},(_,i)=>it.pose(i/n))}
+globalThis.MOVES={svg,has,muscles,film,play,stop,still,show,playing:el=>playing.has(el),DRILL,ids:[...Object.keys(SIDE),...Object.keys(FRONT)]};
 }

@@ -604,7 +604,7 @@ function block(w,k,bi){
   const s=w.sessions[k],b=s.blocks[bi],min=`<small>${Math.round(E.blockMin(b))} min</small>`;
   if(b.kind==='warm'){
     const on=!!l.warm?.[bi];
-    return `<details class="card" ${on||bi?'':'open'}><summary>${title(b)} <small>${b.min} min</small>${on?' <span class="pill d">Done</span>':''}</summary><p>${esc(b.how)}</p>${(b.drills||[]).map(q=>{const d=drill(q.track,q.level);return `<div class="dr">${drillFig(q.track,Math.min(q.level,M.find(m=>m.id===q.track).lv.length-1),d.n)}<p><b>${d.n}</b>, 45 s each side or 90 s in all. <span class="s">${d.c}</span></p></div>`}).join('')}<button data-a="warm" data-b="${bi}">${on?'Not done yet':'Done'}</button></details>`;
+    return `<details class="card" ${on||bi?'':'open'}><summary>${title(b)} <small>${+b.min} min</small>${on?' <span class="pill d">Done</span>':''}</summary><p>${esc(b.how)}</p>${(b.drills||[]).map(q=>{const d=drill(q.track,q.level);return `<div class="dr">${drillFig(q.track,Math.min(q.level,M.find(m=>m.id===q.track).lv.length-1),d.n)}<p><b>${d.n}</b>, 45 s each side or 90 s in all. <span class="s">${d.c}</span></p></div>`}).join('')}<button data-a="warm" data-b="${bi}">${on?'Not done yet':'Done'}</button></details>`;
   }
   if(b.kind==='test'){
     const q=std[b.std],v=l.tests?.[b.std];
@@ -670,7 +670,7 @@ function nowBar(){
   const x=nextStep(w,k),l=L(w,k)||{};
   if(!x){el.innerHTML='<div><small>Everything is logged</small><b>Add a word in the journal if you like</b></div><button class="go" data-a="finish">Finish</button>';return}
   const b=w.sessions[k].blocks[x.bi],name=x.act==='round'?left(l,b,x.bi,x.j).map(ii=>esc(X[b.items[ii].id].n)).join(' + '):title(b);
-  let small=b.min?b.min+' min':'Next';if(x.act==='round')small=`Round ${x.j+1} of ${x.n}: ${esc(roundText(l,b,x.bi,x.j))}`;
+  let small=b.min?+b.min+' min':'Next';if(x.act==='round')small=`Round ${x.j+1} of ${x.n}: ${esc(roundText(l,b,x.bi,x.j))}`;
   if(x.act==='toBlock')small=x.go==='Enter'?'Result to enter':'Sets to confirm';
   el.innerHTML=`<button class="at" data-a="toBlock" data-b="${x.bi}" aria-label="Show ${name}"><small>${small}</small><b>${name}</b></button><button class="skip" data-a="skipStep" data-b="${x.bi}">Skip</button><button class="go" data-a="${x.act}" data-b="${x.bi}" data-bar="1" ${x.j===undefined?'':`data-j="${x.j}"`} aria-pressed="false" aria-label="${x.go}: ${name}${x.act==='round'?', round '+(x.j+1):''}">${x.go}</button>`;
 }
@@ -733,9 +733,9 @@ function render(keep){
   }
 }
 // Figures move only while they are on screen, and not at all for people who prefer less motion.
-const calm=matchMedia('(prefers-reduced-motion: reduce)'),onScreen='IntersectionObserver' in self?new IntersectionObserver(a=>a.forEach(e=>{if(e.isIntersecting&&!calm.matches)e.target.unpauseAnimations();else e.target.pauseAnimations()})):null;
+const calm=matchMedia('(prefers-reduced-motion: reduce)'),onScreen='IntersectionObserver' in self?new IntersectionObserver(a=>a.forEach(e=>{if(e.isIntersecting&&!calm.matches)MOVES.play(e.target);else MOVES.stop(e.target)})):null;
 function figures(root){
-  for(const g of root.querySelectorAll('svg.mv')){if(!g.querySelector('animate'))continue;if(!g.dataset.on){g.dataset.on=1;g.setCurrentTime(.4)}if(calm.matches){g.pauseAnimations();g.setCurrentTime(1)}else{onScreen?.unobserve(g);onScreen?.observe(g)}}
+  for(const g of root.querySelectorAll('svg[data-mv]')){if(calm.matches)MOVES.still(g);else if(onScreen){onScreen.unobserve(g);onScreen.observe(g)}else MOVES.play(g)}
 }
 calm.addEventListener?.('change',()=>figures(document));
 function draw(keep){

@@ -8,7 +8,7 @@ const KINDS=['warm','cond','test','complex','superset','giant','straight'],AREA=
 const goodRx=r=>obj(r)&&Object.hasOwn(X,r.id)&&int(r.rounds,1,20)&&(r.load==null||num(r.load,0,1200))&&(r.reps==null||num(r.reps,0,500))&&(r.sec==null||num(r.sec,0,3600));
 const goodItem=i=>obj(i)&&Object.hasOwn(X,i.id)&&(i.reps!=null||i.sec!=null)&&(i.reps==null||num(i.reps,1,500))&&(i.sec==null||num(i.sec,1,3600))&&(X[i.id].t==='load'?i.sec==null&&num(i.load,1,1200):i.load==null||num(i.load,0,1200));
 // The block as it was before a swap: Undo swap puts it into the plan again.
-const goodOld=b=>obj(b)&&KINDS.includes(b.kind)&&text(b.label,200)&&int(b.rounds,1,60)&&(b.how===undefined||text(b.how,2000))&&Array.isArray(b.items)&&b.items.length>0&&b.items.every(goodItem);
+const goodOld=b=>obj(b)&&KINDS.includes(b.kind)&&!['warm','cond','test'].includes(b.kind)&&text(b.label,200)&&int(b.rounds,1,60)&&num(b.rest,0,900)&&(b.min===undefined||num(b.min,0,120))&&['how','drills','std','work','off'].every(k=>b[k]===undefined)&&Array.isArray(b.items)&&b.items.length>0&&b.items.every(goodItem);
 const goodSets=a=>Array.isArray(a)&&a.length<=60&&a.every(s=>obj(s)&&['w','r'].every(k=>s[k]===undefined||s[k]===''||num(s[k],0,5000)));
 const CHECK={
   profile(d){

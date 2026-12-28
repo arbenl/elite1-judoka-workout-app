@@ -138,15 +138,20 @@ test('a max-out week written by version 1 can be picked up again, and half-done 
  const again=E.testWeek(P(),{},{which:[0],had:['vj']});A.deepEqual(again[0].blocks.filter(b=>b.std).map(b=>b.std),['bj','bs','pu'])});
 test('every exercise, drill, test and conditioning block has a moving figure',()=>{
  require('../moves.js');const need=[...Object.keys(X),...Object.values(LIB.TEST_ITEM),'run','bike','hill',...LIB.M.flatMap(m=>{A.equal(MOVES.DRILL[m.id].length,m.lv.length);return MOVES.DRILL[m.id]})];
- for(const id of need){A.ok(MOVES.has(id),id);const v=MOVES.svg(id,'a<b');A.ok(v.includes('<animate'),id+' does not move');A.doesNotMatch(v,/NaN|undefined|Infinity/);A.ok(v.includes('a&lt;b'));A.ok(v.length<60000,id+v.length);const q=MOVES.svg(id,'',true);A.ok(!q.includes('<animate')&&!/NaN|undefined/.test(q),id)}
+ for(const id of need){A.ok(MOVES.has(id),id);const v=MOVES.svg(id,'a<b');A.ok(v.includes('data-u='),id+' does not move');A.doesNotMatch(v,/NaN|undefined|Infinity|§/);A.ok(v.includes('a&lt;b'));A.ok(v.length<12000,id+v.length);const q=MOVES.svg(id,'',true);A.ok(!/data-(u|mv)=/.test(q)&&!/NaN|undefined/.test(q),id)}
+ const ids=v=>[...v.matchAll(/ id="([^"]+)"/g)].map(m=>m[1]),two=[...ids(MOVES.svg('bs')),...ids(MOVES.svg('bs'))];A.equal(new Set(two).size,two.length); // two pictures on a page never share a colour
  A.equal(MOVES.svg('constructor'),'')});
-const paths=id=>[...MOVES.svg(id).matchAll(/class="([^"]*)" points="[^"]*" ?><animate attributeName="points" values="([^"]*)"/g)].map(m=>({c:m[1],f:m[2].split(';').map(q=>{const n=q.trim().split(/\s+/).map(Number);return n.reduce((a,x,i)=>(i%2?a[a.length-1].push(x):a.push([x]),a),[])})}));
+const PARTS=['thigh','shin','arm','hand','thigh2','shin2','arm2','hand2'];
 test('limbs keep their length through every movement',()=>{
- for(const id of Object.keys(X))for(const {c,f} of paths(id))if(/^b2? (th|sh|ar|ha)$/.test(c)){const l=f.map(p=>Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1]));A.ok(Math.max(...l)-Math.min(...l)<.1,id+' '+c)}});
+ for(const id of Object.keys(X)){const f=MOVES.film(id);if(!f[0].thigh)continue;for(const k of PARTS){const l=f.map(p=>Math.hypot(p[k][0][0]-p[k][1][0],p[k][0][1]-p[k][1][1]));A.ok(Math.max(...l)-Math.min(...l)<.1,id+' '+k)}}});
+const spots=p=>p.thigh?[...PARTS.flatMap(k=>p[k]),p.head]:[p.c,p.n,p.b,...p.k,...p.f,...p.e,...p.a];
 test('movement is smooth: no jumps between pictures, and it ends where it starts or fades',()=>{
- for(const id of MOVES.ids){const v=MOVES.svg(id),once=v.includes('attributeName="opacity"');for(const {c,f} of paths(id))f[0].forEach((_,j)=>{const go=i=>Math.hypot(f[i+1][j][0]-f[i][j][0],f[i+1][j][1]-f[i][j][1]);for(let i=0;i<f.length-1;i++)A.ok(go(i)<9,`${id} ${c} jumps ${go(i)}`);if(!once)A.ok(Math.hypot(f[0][j][0]-f.at(-1)[j][0],f[0][j][1]-f.at(-1)[j][1])<.1,id+' '+c)})}});
+ for(const id of MOVES.ids){const f=MOVES.film(id,240).map(spots),once=['boxjump','broad','depth','medball','negpull'].includes(id),far=(a,b)=>Math.max(...a.map((q,j)=>Math.hypot(q[0]-b[j][0],q[1]-b[j][1])));for(let i=1;i<f.length;i++)A.ok(far(f[i],f[i-1])<5,`${id} jumps ${far(f[i],f[i-1])}`);if(!once)A.ok(far(f[0],f.at(-1))<.1,id)}});
 test('jumps never go backwards off a box, the neck hold keeps the head still, every exercise names its muscles',()=>{
- for(const id of ['boxjump','depth','broad']){A.ok(MOVES.svg(id).includes('attributeName="opacity"'));const x=paths(id).find(p=>p.c==='b sh').f.map(p=>p[1][0]);x.forEach((v,i)=>A.ok(!i||v>=x[i-1]-.1,id))}
- A.doesNotMatch(MOVES.svg('neck'),/class="h"[^>]*><animate/);for(const id of MOVES.ids)A.ok(MOVES.muscles(id).length&&!MOVES.muscles(id).includes(undefined),id)});
+ for(const id of ['boxjump','depth','broad']){const x=MOVES.film(id).map(p=>p.shin[1][0]);x.forEach((v,i)=>A.ok(!i||v>=x[i-1]-.1,id))}
+ const h=MOVES.film('neck').map(p=>p.head);for(const q of h)A.ok(Math.hypot(q[0]-h[0][0],q[1]-h[0][1])<.01);for(const id of MOVES.ids)A.ok(MOVES.muscles(id).length&&!MOVES.muscles(id).includes(undefined),id)});
+test('a weight goes down slower than it comes up, and a stretch is held',()=>{
+ for(const id of ['bs','bn','dl','pullup']){const y=MOVES.film(id,200).map(p=>id==='pullup'?p.h[1]:p.held[1]),down=y.filter((v,i)=>i&&v>y[i-1]+.02).length,up=y.filter((v,i)=>i&&v<y[i-1]-.02).length;A.ok(down>up,`${id} ${down} ${up}`)}
+ const k=MOVES.film('butterfly',200).map(p=>p.k[0][1]),top=Math.max(...k);A.ok(k.filter(v=>v>top-.2).length>70)});
 test('a tested lift stays tested when training raised its number',()=>{const v=P().v,p={...P(),v:{...v,bs:350},v0:v,est:{}};A.ok(E.view(p).un.bs);A.ok(!E.view({...p,tested:{bs:1}}).un.bs);A.equal(E.view({...p,tested:{bs:1}}).v.bs,350)});
 if(process.argv[2]==='show'){const w=wk({base:['bj','gi','cp']});for(const s of w.sessions){console.log('\n'+s.name,s.min);for(const b of s.blocks)console.log(' ',b.label,b.rounds+'x',E.blockMin(b).toFixed(1),b.items.map(i=>X[i.id].n+' '+(i.reps||i.sec+'s')+(i.load?'@'+i.load:'')).join(' + ')||b.how)}}
