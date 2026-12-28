@@ -321,14 +321,9 @@ today(){
   const next=[...open].sort((a,b)=>w.days[a]-w.days[b])[0],hold=next!=null?testWait(w,next):null;
   let h=weekStrip(w)+notices(w);
   if(due(w))h+=`<div class="call"><h2 style="margin:0 0 6px">Weekly check-in</h2><p>Two minutes on how last week went, and the next one gets written.</p><button data-go="check-in">Start check-in</button></div>`;
-  const real=w.sessions.map((_,i)=>i).filter(i=>!w.sessions[i].rest),ease=eased(w),why=w.why?.length?`<details class="why" ${ease?'open':''}><summary>Why this week ${ease?'holds back':'looks like this'}</summary>${w.why.map(t=>`<p>${esc(t)}</p>`).join('')}</details>`:'';
-  if(k!=null){
-    const s=safe(w,k).s,l=L(w,k),m=mainOf(s),c=setCount(s,l),n=real.indexOf(k)+1,count=s.blocks.reduce((t,b)=>t+(b.items?.length||0),0),moves=s.blocks.filter(b=>b.std||b.kind==='cond').length;
-    h+=`<div class="hero"><div class="say"><small>${w.days[k]===dow()&&inWeek?'Today':l?'In progress':'Next'}${n?`, session ${n} of ${real.length}`:''}</small><h1 tabindex="-1">${esc(s.name)}</h1>${m?`<p class="lift1"><b>${esc(X[m.it.id].n)}</b><span>${m.b.rounds} × ${amount(m.it)}</span>${m.it.load?`<span>${shownLoad(m.it)}</span>`:''}</p>`:`<ul>${s.blocks.filter(b=>b.kind!=='warm').slice(0,3).map(b=>`<li>${title(b)}</li>`).join('')}</ul>`}<small>${s.min} min${count?`, ${count} exercises`:moves?`, ${moves} ${moves===1?'part':'parts'}`:''}</small></div><div class="who">${MOVES.svg(mainMove(s))}</div><button class="go wide" data-go="session-${k}">${l?`Continue${c.want?`, ${c.did} of ${c.want} sets`:' session'}`:'Start session'}</button></div>${ease?why:''}${others(w,k)}${mobRow()}${ease?'':why}<details class="full"><summary>Everything in this session</summary>${preview(s)}</details>`;
-  }else{
-    const s=next!=null?safe(w,next).s:null,m=mobNext(),none=!drillsNow().length,all=realDone(w)===real.length;
-    h+=`<div class="hero"><div class="say"><small>${open.length?'Recovery':all?'All sessions done':`${realDone(w)} of ${real.length} sessions with enough work`}</small><h1 tabindex="-1">${!open.length?(all?'Week complete':'Week finished'):none?'Rest day':rest?'Rest day: mobility':'Off day: mobility'}</h1><p>${s&&hold?`Rest first. Test sessions need a full rest day between them: ${esc(s.name)} opens in ${hold} ${hold===1?'day':'days'}.`:s?`Next: ${esc(s.name)} on ${DAYL[w.days[next]]}${today()<w.start?', '+nice(plus(w.start,w.days[next])).split(', ')[1]:''}, about ${s.min} minutes.`:'Recover well. The next week is written after your check-in.'}</p></div><div class="who">${m?MOVES.svg(m.fig):mat(!none)}</div>${none?'':'<button class="go wide" data-a="mobStart">Start mobility</button>'}${s&&!hold?`<button class="wide" data-go="session-${next}">Do ${esc(s.name)} today</button>`:''}</div>${ease?why:''}${others(w)}<h2>Mobility</h2><div id="flow">${flow()}</div>${ease?'':why}`;
-  }
+  const real=w.sessions.map((_,i)=>i).filter(i=>!w.sessions[i].rest),ease=eased(w),why=whyBox(w,ease),above=ease?why:'',below=ease?'':why;
+  if(k!=null)h+=trainCard(w,k,real,inWeek)+above+others(w,k)+mobRow()+below+`<details class="full"><summary>Everything in this session</summary>${preview(safe(w,k).s)}</details>`;
+  else h+=restCard(w,{open,next,hold,rest,real})+above+others(w)+`<h2>Mobility</h2><div id="flow">${flow()}</div>`+below;
   return h},
 session(k){
   const w=W(),s=w.sessions[k];if(!s)return V.today();
@@ -420,6 +415,53 @@ function lostTests(w){
 /* the parts of Today */
 // The week was made easier, repeated or its max-outs put off to protect the person. Read from the answers, never from the wording: then the reasons stay open.
 const eased=w=>{const q=w.survey||{};return !!w.held||!!w.pain?.length||q.feel==='hard'||+q.sore>=4||(+q.sore>=3&&!!q.areas?.length)||w.source==='coach'};
+function whyBox(w,ease){
+  if(!w.why?.length)return '';
+  const list=w.why.map(t=>'<p>'+esc(t)+'</p>').join('');
+  return `<details class="why" ${ease?'open':''}><summary>Why this week ${ease?'holds back':'looks like this'}</summary>${list}</details>`;
+}
+const plural=(n,word)=>`${n} ${word}${n===1?'':'s'}`;
+// The main lift with its load, or what the session is made of when it has none.
+function cardLift(s,m){
+  if(!m)return '<ul>'+s.blocks.filter(b=>b.kind!=='warm').slice(0,3).map(b=>'<li>'+title(b)+'</li>').join('')+'</ul>';
+  const load=m.it.load?'<span>'+shownLoad(m.it)+'</span>':'';
+  return `<p class="lift1"><b>${esc(X[m.it.id].n)}</b><span>${m.b.rounds} × ${amount(m.it)}</span>${load}</p>`;
+}
+function cardSize(s){
+  const count=s.blocks.reduce((t,b)=>t+(b.items?.length||0),0),parts=s.blocks.filter(b=>b.std||b.kind==='cond').length;
+  if(count)return `${s.min} min, ${count} exercises`;
+  return `${s.min} min`+(parts?', '+plural(parts,'part'):'');
+}
+function cardButton(s,l){
+  if(!l)return 'Start session';
+  const c=setCount(s,l);
+  return c.want?`Continue, ${c.did} of ${c.want} sets`:'Continue session';
+}
+function trainCard(w,k,real,inWeek){
+  const s=safe(w,k).s,l=L(w,k),n=real.indexOf(k)+1;
+  let when=l?'In progress':'Next';if(inWeek&&w.days[k]===dow())when='Today';
+  if(n)when+=`, session ${n} of ${real.length}`;
+  return `<div class="hero"><div class="say"><small>${when}</small><h1 tabindex="-1">${esc(s.name)}</h1>${cardLift(s,mainOf(s))}<small>${cardSize(s)}</small></div><div class="who">${MOVES.svg(mainMove(s))}</div><button class="go wide" data-go="session-${k}">${cardButton(s,l)}</button></div>`;
+}
+function restTitle(w,{open,rest,real},none){
+  if(!open.length){
+    const did=realDone(w);
+    return did===real.length?['All sessions done','Week complete']:[`${did} of ${real.length} sessions with enough work`,'Week finished'];
+  }
+  if(none)return ['Recovery','Rest day'];
+  return ['Recovery',rest?'Rest day: mobility':'Off day: mobility'];
+}
+function restText(w,s,{next,hold}){
+  if(!s)return 'Recover well. The next week is written after your check-in.';
+  if(hold)return `Rest first. Test sessions need a full rest day between them: ${esc(s.name)} opens in ${plural(hold,'day')}.`;
+  const date=today()<w.start?', '+nice(plus(w.start,w.days[next])).split(', ')[1]:'';
+  return `Next: ${esc(s.name)} on ${DAYL[w.days[next]]}${date}, about ${s.min} minutes.`;
+}
+function restCard(w,o){
+  const s=o.next!=null?safe(w,o.next).s:null,m=mobNext(),none=!drillsNow().length,[small,head]=restTitle(w,o,none);
+  const start=none?'':'<button class="go wide" data-a="mobStart">Start mobility</button>',early=s&&!o.hold?`<button class="wide" data-go="session-${o.next}">Do ${esc(s.name)} today</button>`:'';
+  return `<div class="hero"><div class="say"><small>${small}</small><h1 tabindex="-1">${head}</h1><p>${restText(w,s,o)}</p></div><div class="who">${m?MOVES.svg(m.fig):mat(!none)}</div>${start}${early}</div>`;
+}
 const doneSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" aria-hidden="true"><path d="M4 13l5 5L20 6"/></svg>';
 // Seven days: what is planned, what is done. A session done on another day shows on the day it was done.
 function weekStrip(w){
