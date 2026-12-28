@@ -329,7 +329,7 @@ function effort(o,F,at){
   const up=y.map((v,i)=>Math.max(0,(y[Math.max(0,i-1)][1]-y[Math.min(y.length-1,i+1)][1]))),top=Math.max(...up);
   if(top<.15)return F.map(()=>1);
   const raw=up.map(v=>v/top);
-  return raw.map((_,i)=>{const w=[-2,-1,0,1,2].map(k=>raw[Math.min(raw.length-1,Math.max(0,i+k))]);return .4+.6*Math.min(1,1.25*w.reduce((a,b)=>a+b)/5)});
+  return raw.map((_,i)=>{const w=[-2,-1,0,1,2].map(k=>raw[Math.min(raw.length-1,Math.max(0,i+k))]);return .4+.6*Math.min(1,1.25*w.reduce((a,b)=>a+b,0)/5)});
 }
 function glow(x,F,e){
   if(!x)return '';
@@ -376,7 +376,7 @@ const shadow=(F,f)=>`<ellipse class="shade" fill="url(#sh§)" ${follow(F,['cx','
 const Z={hip:4.4,knee:5.4,ankle:5,toe:6,sh:8.4,el:9.4};
 function side(o,work,one){
   const {P,back}=channels(o),{moment,when}=score(o,P),full=p=>{const q=back(p);return {...sideFrame(o,q),t:q.t,h:q.h}},pose=u=>full(moment(u)),F=one===undefined?shots(pose):[full(P[Math.min(one,P.length-1)])];
-  const dir=facing(work),see=eye(dir),grip={bar:9.5,kb:2,ball:2.5,wheel:3}[o.w]??(o.twin?9.5:7.5),seen=[],A=(c,g)=>anim('polygon',c,F,g),B=(c,g)=>flow(c,F,g),L=(c,g)=>anim('polyline',c,F,g);
+  const dir=facing(work),see=eye(dir),grip={bar:9.5,kb:2,ball:2.5,wheel:3}[o.w]??(o.twin?9.5:7.5),seen=[],B=(c,g)=>flow(c,F,g),L=(c,g)=>anim('polyline',c,F,g);
   const at=(f,u,v,z)=>{const a=f.t*rad;return see([f.h[0]+Math.sin(a)*u+Math.cos(a)*v,f.h[1]-Math.cos(a)*u+Math.sin(a)*v],z)};
   const leg=(k,s)=>{
     const ks=k?(o.k2??o.k??1):(o.k??1);
@@ -388,7 +388,7 @@ function side(o,work,one){
     return th+sh+ft+over(shrt+acc);
   };
   const arm=(k,s)=>{
-    const es=-(o.e??-1),clench=!!((o.w&&o.w!=='ball')||o.twin||(o.g&&o.g.includes('<circle')));
+    const bend1=o.e??-1,es=bend1*-1,clench=!!((o.w&&o.w!=='ball')||o.twin||o.g?.includes('<circle'));
     const ar=B('vb var',f=>sculpt(see(f['arm'+k][0],s*Z.sh),see(f['arm'+k][1],s*Z.el),[[.04,3.2,3.3],[.24,2.7,2.9],[.56,2.9,2.8],[.94,1.9,1.8]],es));
     const ha=B('vb vha',f=>forearmHand(see(f['hand'+k][0],s*Z.el),see(f['hand'+k][1],s*grip),es,clench));
     const acc=k?'':over(lineB('dt jnt',F,f=>jointArc(see(f.arm[0],s*Z.sh),see(f.arm[1],s*Z.el),see(f.hand[1],s*grip),-es,1.7)));
@@ -467,7 +467,7 @@ function fist(o,F,mid){
   return `<circle class="p2" cx="${x}" cy="${y}" ${follow(F,[['r',p=>r1(o.fist[0]+(o.fist[1]-o.fist[0])*(p.e[0][0]-from)/way)]])}/>`;
 }
 function front(o,work,one){
-  const {moment:pose,when}=score(o,o.p),F=one===undefined?shots(pose):[o.p[Math.min(one,o.p.length-1)]],A=(c,g)=>anim('polygon',c,F,g),B=(c,g)=>flow(c,F,g),L=(c,g)=>anim('polyline',c,F,g),seen=F.flatMap(p=>[p.c,...p.k,...p.f,...p.e,...p.a]).concat(o.pull?[o.pull]:[]);
+  const {moment:pose,when}=score(o,o.p),F=one===undefined?shots(pose):[o.p[Math.min(one,o.p.length-1)]],B=(c,g)=>flow(c,F,g),L=(c,g)=>anim('polyline',c,F,g),seen=F.flatMap(p=>[p.c,...p.k,...p.f,...p.e,...p.a]).concat(o.pull?[o.pull]:[]);
   const S=(p,i)=>[p.n[0]+(i?1:-1)*(p.s-1),p.n[1]+4],Q=(p,i)=>[p.b[0]+(i?1:-1)*(p.q-.6),p.b[1]-1],C=(p,u,x)=>{const n=[p.n[0],p.n[1]+3];return [n[0]+(p.b[0]-n[0])*u+x,n[1]+(p.b[1]-n[1])*u]};
   const flat=p=>p,things=furniture((o.g0||''),1,flat,seen),[y0,y1]=crop(seen,6.5),mid=p=>between(p.a[0],p.a[1],.5),on=(k,x)=>work.includes(k)?x():'';
   const e=effort(o,F,p=>o.hold?[...p.c,...p.k.flat(),...p.f.flat()]:p.a[0]),two=f=>f(0)+f(1);
