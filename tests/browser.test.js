@@ -156,6 +156,13 @@ T('max-out sessions keep their rest day, by every route',async()=>{
   await go('session-1');A.match(await p.textContent('main'),/opens in 2 days/);A.equal(await p.locator('[data-a=test]').count(),0);await go('session-0');A.ok(await p.locator('[data-a=test]').count()>0);A.deepEqual(errors,[]);await c.close();
 });
 
+T('a backup cannot bring text where an exercise has a number',async()=>{
+  const {c,p,errors}=await open('account',{seed:{profile:PROFILE}});
+  const say=await p.evaluate(()=>{const docs=JSON.parse(JSON.stringify(window.mainDocs())),file=()=>JSON.stringify({app:'judo-strength-log',format:1,complete:true,docs}),out=[BACKUP.checkBackup(file()).error??null],it=docs['week-001'].sessions[0].blocks.find(b=>b.items?.length).items[0],was={...it};
+    for(const bad of [{sec:'<img src=x>',reps:5},{sec:30,reps:'<b>'},{sec:undefined,reps:undefined},{load:'<b>'}]){Object.assign(it,was,bad);out.push(BACKUP.checkBackup(file()).error??null)}return out});
+  A.equal(say[0],null);for(const e of say.slice(1))A.match(String(e),/exercise that is not valid/);A.deepEqual(errors,[]);await c.close();
+});
+
 T('backup and restore, and bad files change nothing',async()=>{
   const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('session-0');await tickAll(p);await p.fill('#jt','keep me');await p.click('[data-a=finish]');await settle();
   await go('profile');await p.click('[data-a=backup]');await p.waitForSelector('#bt');const t=await p.inputValue('#bt');A.equal(JSON.parse(t).complete,true);await p.click('#dlg [data-a=close]');const before=await main();
@@ -461,10 +468,36 @@ T('minutes in a recovered part are put back',async()=>{
   await go('profile');A.match(await p.textContent('main'),/undone on another device/);await p.evaluate(()=>{for(const d of document.querySelectorAll('details'))d.open=true});await p.locator('details',{hasText:'"own": 45'}).locator('[data-a=putBack]').click();await settle(1500);const all=await main(),old=Object.entries(all).filter(([k,l])=>k.startsWith('log-old-')&&l.own===45);A.equal(old.length,1);A.ok(old[0][1].born!==all['week-001'].born);A.equal(all['log-001-0']?.own,undefined);await go('log');A.match(await p.textContent('main'),/45 min/);A.deepEqual(errors,[]);await c.close();
 });
 
+T('minutes for a week without a mark stay apart also when its replacement is older than the copy',async()=>{
+  // a week that version 1 wrote: it never had a mark, so nothing puts one back
+  const first=await open('account',{seed:{profile:PROFILE}}),docs=await first.main();await first.c.close();delete docs['week-001'].born;
+  const {c,p,errors,go,main,settle}=await open('account',{seed:docs,start:false});await p.waitForSelector('.hero');await go('session-0');await p.focus('#mins');await p.keyboard.type('45');
+  // written on another device a minute ago, and arriving only now
+  await p.evaluate(()=>{const m=window.mainDocs(),born=Date.now()-60000;m['week-001']={...JSON.parse(JSON.stringify(m['week-001'])),born};m['log-001-0']={kind:'log',n:1,k:0,born,date:m['week-001'].start,own:45,sets:{}};for(const d of Object.values(window.db.coll('data/users/tester/lists/rev')))if(/^(week|log)-001/.test(d.of))d.e=[];window.db.emit()});await settle(1500);
+  await go('profile');await p.evaluate(()=>{for(const d of document.querySelectorAll('details'))d.open=true});A.ok(await p.evaluate(()=>Object.entries(localStorage).some(([k,v])=>/rec$/.test(k)&&JSON.parse(v).some(r=>r.part&&r.data.own===45&&!r.data.born))),'the copy has no mark');const mine=p.locator('details',{hasText:'"own": 45'}).locator('[data-a=putBack]');A.ok(await mine.count()>0);await mine.first().click();await settle(1500);
+  const all=await main();A.equal(Object.entries(all).filter(([k,l])=>k.startsWith('log-old-')&&l.own===45).length,1);A.equal(all['log-001-0'].own,45);A.deepEqual(errors,[]);await c.close();
+});
+
+T('a session whose only sets were done before a swap counts as a workout',async()=>{
+  const {c,p,errors,go,settle}=await open('account',{seed:{profile:PROFILE}});
+  await p.evaluate(()=>{const m=window.mainDocs(),w=m['week-001'],log=(k,sets)=>({kind:'log',n:1,k,born:w.born,date:w.start,done:1,own:30,sets:{},replaced:[{key:'1.0',rx:{id:'bs',rounds:4,reps:5,load:200},sets,at:1}]});m['log-001-0']=log(0,[{d:1,w:200,r:5}]);m['log-001-1']=log(1,[{d:0,w:200,r:5},{d:1,w:0,r:5}]);window.db.emit()});await settle(400);
+  await go('log');const t=await p.textContent('#ll');A.match(t,/1 workout(?!s)/);A.match(t,/30 min/);A.doesNotMatch(t,/60 min/);A.deepEqual(errors,[]);await c.close();
+});
+
+T('minutes of a week from version 1 never merge into the week that replaced it',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});
+  await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));delete w.born;m['week-001']=w;window.db.emit()});await p.waitForTimeout(500);await go('plan');await go('session-0');await p.focus('#mins');await p.keyboard.type('45');
+  await p.evaluate(()=>{const m=window.mainDocs();window.keep=JSON.parse(JSON.stringify(m['week-001']));m['week-001']={kind:'gone'};for(const d of Object.values(window.db.coll('data/users/tester/lists/rev')))if(d.of==='week-001')d.e=[];window.db.emit()});await settle(1500);
+  await p.evaluate(()=>{const m=window.mainDocs(),born=Date.now()+5;m['week-001']={...window.keep,born};m['log-001-0']={kind:'log',n:1,k:0,born,date:window.keep.start,own:45,sets:{}};window.db.emit()});await settle(1200);
+  await go('profile');await p.evaluate(()=>{for(const d of document.querySelectorAll('details'))d.open=true});const mine=p.locator('details',{hasText:'"own": 45'}).locator('[data-a=putBack]');A.ok(await mine.count()>0);await mine.first().click();await settle(1500);
+  A.equal(Object.entries(await main()).filter(([k,l])=>k.startsWith('log-old-')&&l.own===45).length,1);A.deepEqual(errors,[]);await c.close();
+});
+
 T('pain that rules out every drill leaves nothing to start on Today',async()=>{
   const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE}});
-  await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001'])),d=(new Date().getDay()+6)%7;w.pain=['back'];w.days=[0,1,2,3].map(i=>(d+1+i)%7);m['week-001']=w;window.db.emit()});await p.waitForTimeout(300);await go('plan');await go('today');
-  A.equal(await p.locator('[data-a=mobStart]').count(),0);A.equal(await p.locator('.hero svg.mv').count(),0);A.match(await p.textContent('.hero h1'),/^Rest day$/);A.match(await p.textContent('main'),/Rest today/);A.deepEqual(errors,[]);await c.close();
+  await p.waitForTimeout(1500);A.equal(await p.locator('.why[open]').count(),0);
+  await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001'])),d=(new Date().getDay()+6)%7;w.pain=['back'];w.why=['New cycle written.','Sharp pain in: back.'];w.days=[0,1,2,3].map(i=>(d+1+i)%7);m['week-001']=w;window.db.emit()});await p.waitForTimeout(300);await go('plan');await go('today');
+  A.equal(await p.locator('[data-a=mobStart]').count(),0);A.equal(await p.locator('.hero svg.mv').count(),0);A.match(await p.textContent('.hero h1'),/^Rest day$/);A.match(await p.textContent('main'),/Rest today/);A.match(await p.textContent('.why[open]'),/Sharp pain in: back/);A.deepEqual(errors,[]);await c.close();
 });
 
 T('figures move in the session, open large with a tap, and rest off screen',async()=>{

@@ -44,7 +44,7 @@ const CHECK={
         need(b.kind!=='test'||Object.hasOwn(std,b.std),id+' tests something unknown');
         need(b.kind!=='cond'||(num(b.work,0,3600)&&num(b.off,0,3600)),id+' has damaged conditioning');
         need((b.drills||[]).every(q=>M.some(m=>m.id===q.track)&&int(q.level,0,20)),id+' has an unknown drill');
-        need((b.items||[]).every(i=>obj(i)&&Object.hasOwn(X,i.id)&&(i.reps!=null||i.sec!=null)&&(i.reps==null||num(i.reps,1,500))&&(i.sec==null||num(i.sec,1,3600))&&(X[i.id].t==='load'||i.load!=null?num(i.load,1,1200):true)),id+' has an exercise that is not valid');
+        need((b.items||[]).every(i=>obj(i)&&Object.hasOwn(X,i.id)&&(i.reps!=null||i.sec!=null)&&(i.reps==null||num(i.reps,1,500))&&(i.sec==null||num(i.sec,1,3600))&&(X[i.id].t==='load'?num(i.load,1,1200):i.load==null||num(i.load,0,1200))),id+' has an exercise that is not valid');
         need(['warm','cond','test'].includes(b.kind)||(b.items?.length>0&&num(b.rest,0,900)),id+' has an empty block');
       }
     }

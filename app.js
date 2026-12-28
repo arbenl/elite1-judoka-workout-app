@@ -113,6 +113,11 @@ function asidePlace(l){
   let to=base;for(let n=2;taken(to);n++)to=base+'-'+n;
   return to;
 }
+// Is a recovered part of the week that is there now? True as well when neither week nor log is left.
+function sameWeek(part,log){
+  const week=real.docs['week-'+pad(part.n)],there=[log?.kind==='log'?log:null,week?.kind==='week'?week:null].filter(Boolean);
+  return there.every(x=>x.born!=null&&x.born===part.born);
+}
 function moveLog(id,l){save(asidePlace(l),l);st().remove(id)}
 const hasWork=l=>Object.keys(l.sets||{}).length>0||!!l.own||!!l.journal?.text||!!l.journal?.mood||!!l.journal?.rpe||!!l.replaced?.length||Object.keys(l.tests||{}).length>0||Object.keys(l.cond||{}).length>0||Object.keys(l.warm||{}).length>0;
 function finishWeek(w,days,extra={}){
@@ -485,7 +490,7 @@ function weeksInRow(){
   }
   return n;
 }
-const mainOf=s=>{const b=s.blocks.find(x=>x.items?.some(i=>i.main))||s.blocks.find(x=>x.items?.length&&isFocus(x))||s.blocks.find(x=>x.items?.length);return b?{b,it:b.items.find(i=>i.main)||b.items[0]}:null};
+const mainOf=s=>{const b=s.blocks.find(x=>x.items?.some(i=>i.main))||s.blocks.find(x=>x.items?.length&&isFocus(x))||s.blocks.find(x=>x.items?.length&&x.items[0].load&&!LIB.OLYMPIC.includes(x.items[0].id))||s.blocks.find(x=>x.items?.length);return b?{b,it:b.items.find(i=>i.main)||b.items[0]}:null};
 function setCount(s,l){
   let did=0,want=0;
   s.blocks.forEach((b,bi)=>{if(!['warm','cond','test'].includes(b.kind)&&b.items?.length){want+=b.rounds*b.items.length;b.items.forEach((_,ii)=>{did+=Math.min(b.rounds,(l?.sets?.[bi+'.'+ii]||[]).filter(q=>q?.d).length)})}});
@@ -528,7 +533,9 @@ const kcal=m=>Math.round(m*6*3.5*(prof().bw/KG)/200/5)*5;
 const effort=m=>m?`<span class="st"><span>${m} min</span><span>about ${kcal(m)} kcal</span></span>`:'';
 let calMonth=null;
 // Something was really done: a set, a test or conditioning. Opening and closing a session is no workout.
-const trained=q=>!!q.l.done&&(doneSets(q).some(z=>z.sets.some(x=>+x.r>0&&(!z.rx?.load||+x.w>0)))||Object.values(q.l.tests||{}).some(v=>v!=null)||Object.values(q.l.cond||{}).some(c=>c?.d));
+const lifted=(rx,sets)=>sets.some(x=>x?.d&&+x.r>0&&(!rx?.load||+x.w>0));
+// Sets moved aside by a swap were done all the same.
+const trained=q=>!!q.l.done&&(doneSets(q).some(z=>lifted(z.rx,z.sets))||(q.l.replaced||[]).some(z=>lifted(z.rx,z.sets||[]))||Object.values(q.l.tests||{}).some(v=>v!=null)||Object.values(q.l.cond||{}).some(c=>c?.d));
 const lastMonth=list=>[today(),...list.filter(trained).map(q=>q.l.date||''),...Object.keys(mob().days).filter(d=>/^\d{4}-\d\d-\d\d$/.test(d)&&Object.keys(mob().days[d]||{}).length)].reduce((a,b)=>a>b?a:b,'').slice(0,7);
 const inYear=d=>short(d)+(d.slice(0,4)===today().slice(0,4)?'':', '+d.slice(0,4));
 function calendar(list){
@@ -574,7 +581,7 @@ function flow(full){
   const m=mob(),t=today(),pain=W()?.pain||[],list=drillsNow();
   return (list.length<M.length?`<div class="note"><b>Some drills are out while your ${esc(pain.map(a=>E.AREA_N[a]).join(' and '))} hurts.</b><p>${list.length?'Skip anything that pinches.':'Rest today. Have it checked before you load it.'}</p></div>`:'')+list.map(k=>{
     const lv=Math.min(m.lv[k.id]||0,k.lv.length-1),d=k.lv[lv],days=Object.values(m.days).filter(x=>x[k.id]===lv).length,on=m.days[t]?.[k.id]!=null;
-    return `<section class="track"><div class="row sp" style="flex-wrap:nowrap">${drillFig(k.id,lv,d.n)}<div style="flex:1"><h2 style="margin:0;font-size:1.4rem">${d.n}</h2><small>${k.n}, level ${lv+1} of ${k.lv.length}</small></div><button class="tick" aria-pressed="${on}" aria-label="Done today: ${d.n}" data-a="mob" data-id="${k.id}">${tickSvg}</button></div><div class="steps" aria-hidden="true">${k.lv.map((_,i)=>`<i class="${i<lv?'d':i===lv?'n':''}"></i>`).join('')}</div><p><b>${d.d}.</b> ${d.c}</p>${full?`<p class="s">${k.why}</p><p class="s">Move up when: ${d.p}, on three different days. Practised on ${days} ${days===1?'day':'days'} at this level.</p><div class="row">${lv<k.lv.length-1?`<button class="${days>=3?'go':''}" data-a="lv" data-id="${k.id}" data-d="1">${days>=3?'I meet this, move up':'Already easy? Move up'}</button>`:''}${lv?`<button data-a="lv" data-id="${k.id}" data-d="-1">Go back a level</button>`:''}</div>${lv<k.lv.length-1?`<p class="s" style="margin-top:8px">Next: ${k.lv.slice(lv+1).map(x=>x.n).join(', ')}</p>`:''}`:''}</section>`}).join('');
+    return `<section class="track"><div class="row sp" style="flex-wrap:nowrap">${drillFig(k.id,lv,d.n,!full)}<div style="flex:1"><h2 style="margin:0;font-size:1.4rem">${d.n}</h2><small>${k.n}, level ${lv+1} of ${k.lv.length}</small></div><button class="tick" aria-pressed="${on}" aria-label="Done today: ${d.n}" data-a="mob" data-id="${k.id}">${tickSvg}</button></div><div class="steps" aria-hidden="true">${k.lv.map((_,i)=>`<i class="${i<lv?'d':i===lv?'n':''}"></i>`).join('')}</div><p><b>${d.d}.</b> ${d.c}</p>${full?`<p class="s">${k.why}</p><p class="s">Move up when: ${d.p}, on three different days. Practised on ${days} ${days===1?'day':'days'} at this level.</p><div class="row">${lv<k.lv.length-1?`<button class="${days>=3?'go':''}" data-a="lv" data-id="${k.id}" data-d="1">${days>=3?'I meet this, move up':'Already easy? Move up'}</button>`:''}${lv?`<button data-a="lv" data-id="${k.id}" data-d="-1">Go back a level</button>`:''}</div>${lv<k.lv.length-1?`<p class="s" style="margin-top:8px">Next: ${k.lv.slice(lv+1).map(x=>x.n).join(', ')}</p>`:''}`:''}</section>`}).join('');
 }
 
 /* ---------- session blocks, logged round by round ---------- */
@@ -928,9 +935,10 @@ const A={
   async putBack(b){
     const r=real.recovered.find(q=>q.key===b.dataset.key);if(!r)return;
     if(r.of==='*'){await restoreNow({docs:r.data,gen:real.gen});return}
-    real.refresh();const now0=real.docs[r.of],week=real.docs['week-'+pad(r.data.n)],own1=[now0?.kind==='log'?now0.born:null,week?.kind==='week'?week.born:null].find(x=>x!=null);
-    // Written for a week that was undone since: it gets a place of its own, not the new week's session.
-    if(r.part&&r.data.born&&own1!=null&&own1!==r.data.born){real.save(asidePlace(r.data),{date:iso(new Date(r.at)),...r.data});real.forget(r.key);toast('Put back under History, Sessions without a plan.');render(true);return}
+    real.refresh();const now0=real.docs[r.of];
+    // A part joins the present session only when their marks prove that both are of one week. Anything
+    // else, also a part or a week of version 1 without a mark, gets a place of its own in History.
+    if(r.part&&!sameWeek(r.data,now0)){real.save(asidePlace(r.data),{date:iso(new Date(r.at)),...r.data});real.forget(r.key);toast('Put back under History, Sessions without a plan.');render(true);return}
     const has=now0?.own;if(r.part&&r.data.own&&has&&has!==r.data.own)real.note({of:r.of,why:'What was here before you put a copy back',data:real.docs[r.of]});
     if(r.part)real.update(r.of,x=>{const l=x?.kind==='log'?x:{kind:'log',n:r.data.n,k:r.data.k,...(r.data.born?{born:r.data.born}:{}),sets:{}},t=r.data.journal?.text;if(t)l.journal={...l.journal,text:[l.journal?.text,t].filter(Boolean).join('\n')};for(const c in r.data.cond||{}){l.cond=l.cond||{};l.cond[c]={...l.cond[c],t:[l.cond[c]?.t,r.data.cond[c].t].filter(Boolean).join('; ')}}if(r.data.own)l.own=r.data.own;for(const key in r.data.sets)(l.replaced=l.replaced||[]).push({key,rx:r.data.rx?.[key]||null,sets:r.data.sets[key],at:Date.now()});return l});
     else{real.note({of:r.of,why:'What was here before you put a copy back',data:real.docs[r.of]});real.save(r.of,r.data)}real.forget(r.key);toast('Put back.');render(true);
