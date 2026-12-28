@@ -707,14 +707,15 @@ function taper(s,near,has={}){
   return t;
 }
 const steady=v=>JSON.stringify(v,(k,o)=>o&&typeof o==='object'&&!Array.isArray(o)?Object.fromEntries(Object.entries(o).sort(([a],[b])=>a<b?-1:1)):o);
-// Swaps made in a shortened session are kept by exercise, not by place: [{from,item}].
+// Swaps made in a shortened session are kept by exercise, not by place: [{from,n,item}],
+// n: which one, when the session has the exercise more than once.
 function swapped(s,sw,p,pain){
   if(!Array.isArray(sw)||!sw.length||s.rest)return s;
   const t=clone(s);
   for(const q of sw){
     const item=soundItem(q?.item);if(!item||!allowed(item.id,p,pain)||tooHeavy(item,p))continue;
-    const b=t.blocks.find(b=>LIFTS.has(b.kind)&&b.items.some(i=>i.id===q.from));if(!b)continue;
-    b.items[b.items.findIndex(i=>i.id===q.from)]=clone(item);if(b.kind==='complex')b.kind='superset';
+    const all=t.blocks.flatMap(b=>LIFTS.has(b.kind)?b.items.map((i,ii)=>[b,ii]).filter(([b,ii])=>b.items[ii].id===q.from):[]),[b,ii]=all[q.n||0]||all.at(-1)||[];if(!b)continue;
+    b.items[ii]=clone(item);if(b.kind==='complex')b.kind='superset';
   }
   finalize(t,p);
   return t;

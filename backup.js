@@ -13,7 +13,7 @@ const goodItem=i=>obj(i)&&has(X,i.id)&&(i.reps!=null||i.sec!=null)&&(i.reps==nul
 const goodOld=b=>obj(b)&&KINDS.includes(b.kind)&&!['warm','cond','test'].includes(b.kind)&&text(b.label,200)&&int(b.rounds,1,60)&&num(b.rest,0,900)&&(b.min===undefined||num(b.min,0,120))&&['how','drills','std','work','off'].every(k=>b[k]===undefined)&&Array.isArray(b.items)&&b.items.length>0&&b.items.every(goodItem);
 const goodSets=a=>Array.isArray(a)&&a.length<=60&&a.every(s=>obj(s)&&['w','r'].every(k=>s[k]===undefined||s[k]===''||num(s[k],0,5000)));
 function goodSession(s,id){
-  need(s?.sw===undefined||(Array.isArray(s.sw)&&s.sw.length<=40&&s.sw.every(q=>obj(q)&&has(X,q.from)&&goodItem(q.item))),id+' has a swap that is not valid');
+  need(s?.sw===undefined||(Array.isArray(s.sw)&&s.sw.length<=1000&&s.sw.every(q=>obj(q)&&has(X,q.from)&&goodItem(q.item))),id+' has a swap that is not valid');
   need(obj(s)&&text(s.name,200)&&num(s.min,0,300)&&Array.isArray(s.blocks)&&s.blocks.length<=20,id+' has a damaged session');
   for(const b of s.blocks){
     need(obj(b)&&KINDS.includes(b.kind)&&text(b.label,200)&&int(b.rounds,1,60)&&(b.how===undefined||text(b.how,2000)),id+' has a damaged block');
@@ -70,7 +70,7 @@ const CHECK={
     need(d.replaced===undefined||(Array.isArray(d.replaced)&&d.replaced.every(q=>obj(q)&&goodSets(q.sets||[])&&(!q.rx||goodRx(q.rx))&&(!q.block||goodOld(q.block))&&(q.text===undefined||text(q.text,2000)))),id+' is damaged');
     for(const k in d.tests||{})need(has(std,k)&&num(d.tests[k],0,6000),id+' has a test result that is not valid');
     need((d.mins==null||num(d.mins,-1e7,1e7))&&(d.own==null||num(d.own,1,300)),id+' has a duration that is not valid');need(d.t1==null||num(d.t1,0,1e14),id+' has a time that is not valid');
-    need(d.stopped===undefined||date(d.stopped),id+' has no valid date');need(d.hurt===undefined||(obj(d.hurt)&&Object.keys(d.hurt).every(AREA)),id+' is damaged');
+    need(d.stopped===undefined||date(d.stopped),id+' has no valid date');need(d.hurt===undefined||(obj(d.hurt)&&Object.keys(d.hurt).every(k=>/^\d{1,15}$/.test(k)&&obj(d.hurt[k])&&Object.keys(d.hurt[k]).every(AREA))),id+' is damaged');
     const j=d.journal;need(j===undefined||(obj(j)&&(j.text===undefined||text(j.text,50000))&&(j.rpe==null||num(j.rpe,1,10))),id+' has a damaged journal');
   },
   std(d,id){need(has(std,d.id)&&num(d.raw,0,6000)&&num(d.one,0,6000)&&date(d.date),id+' is not valid')}
