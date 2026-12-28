@@ -251,10 +251,11 @@ test('an exercise put into a warm-up of an old week earns no maximum attempt',()
  const it={id:'bn',reps:5,load:45,main:1},b={kind:'warm',label:'W',min:7,rounds:1,items:[it],drills:[]},real={kind:'straight',label:'Bench',rounds:1,rest:60,items:[it]},l={done:true,rx:{'0.0':E.rxOf(b,0)},sets:{'0.0':[{w:45,r:5,d:1}]}},four=b=>Array.from({length:4},()=>[{sessions:[{name:'S',blocks:[b]}]},[l]]);
  A.deepEqual(E.liftWeeks(four(b)),{});A.deepEqual(E.liftWeeks(four(real)),{bn:4})});
 test('doing exactly what the screen says is neither a miss nor a gain, in both units',()=>{
- const kg=2.20462,shown=lb=>+(Math.max(2.5,Math.floor(lb/kg/2.5+1e-6)*2.5)*kg).toFixed(2),read=(load,set)=>{const it={id:'bn',load,reps:5,main:1},b={kind:'straight',label:'x',rounds:3,rest:60,items:[it]};return E.readLogs({sessions:[{name:'s',blocks:[b]}]},[{done:true,rx:{'0.0':E.rxOf(b,0)},sets:{'0.0':[1,2,3].map(()=>({r:5,d:1,...set}))}}]).lifts.bn};
- for(let lb=5;lb<=600;lb+=5){const s=shown(lb);A.equal(read(lb,{w:s,s}),0,lb+' lb in kilos');A.equal(read(lb,{w:lb}),0,lb+' lb');
-  A.equal(read(lb,{w:s,s,r:3}),-1);A.equal(read(lb,{w:s,s,r:7}),1);A.equal(read(lb,{w:s*1.03,s}),1);A.equal(read(lb,{w:s*.9,s}),-1)}
- A.equal(read(100,{w:20,s:20}),-1,'a load that no screen showed does not count')});
+ const kg=2.20462,read=(load,set)=>{const it={id:'bn',load,reps:5,main:1},b={kind:'straight',label:'x',rounds:3,rest:60,items:[it]};return E.readLogs({sessions:[{name:'s',blocks:[b]}]},[{done:true,rx:{'0.0':E.rxOf(b,0)},sets:{'0.0':[1,2,3].map(()=>({r:5,d:1,...set}))}}]).lifts.bn};
+ for(let lb=5;lb<=600;lb+=5){const s=+(+E.kilos(lb).toFixed(1)*kg).toFixed(2);A.equal(read(lb,{w:s}),0,lb+' lb in kilos');A.equal(read(lb,{w:lb}),0,lb+' lb');
+  for(const w of [s,lb]){A.equal(read(lb,{w,r:3}),-1);A.equal(read(lb,{w,r:7}),1)}
+  A.equal(read(lb,{w:lb*1.03+.6}),1,lb+' and more');A.equal(read(lb,{w:Math.min(s,lb)*.9}),-1,lb+' and less')}
+ A.equal(read(55,{w:50}),-1);A.equal(read(55,{w:44.09}),-1);A.equal(read(55,{w:55.12}),0);A.equal(read(50,{w:46,s:45}),-1)});
 test('a maximum lift is offered in a test session only',()=>{
  const p=P(),s=wk().sessions[0],own=E.safeSession(s,p).s,odd={...own,blocks:[own.blocks[0],{label:'Snatch',kind:'test',rounds:1,items:[],std:'sn',min:10,how:''},...own.blocks.slice(1)]};
  const r=E.safeSession(odd,p);A.equal(r.changed,true);A.ok(!r.s.blocks.some(b=>b.std==='sn'));A.ok(r.s.blocks.length);

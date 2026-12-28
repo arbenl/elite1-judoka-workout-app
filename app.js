@@ -89,7 +89,7 @@ const testWait=(w,k)=>w.sessions[k].test?E.testWait(today(),testDates(lid(w.n,k)
 // The unit the page was drawn in. What is typed into it is read in that unit, whatever arrives meanwhile.
 let pageKg=false;
 const kg=()=>pageKg,U=()=>kg()?'kg':'lb',trim=n=>String(+n.toFixed(1));
-const show=lb=>kg()?trim(lb/KG):trim(lb),target=lb=>kg()?trim(Math.max(2.5,Math.floor(lb/KG/2.5+1e-6)*2.5)):trim(lb),toLb=n=>kg()?+(n*KG).toFixed(2):n;
+const show=lb=>kg()?trim(lb/KG):trim(lb),target=lb=>kg()?trim(E.kilos(lb)):trim(lb),toLb=n=>kg()?+(n*KG).toFixed(2):n;
 const fmt=(id,v)=>{const k=std[id].kind;return v==null?'–':k==='load'?`${Math.round(kg()?v/KG:v)} ${U()}`:k==='cm'?Math.round(v)+' cm':k==='m'?Math.round(v).toLocaleString('en-US')+' m':k==='sec'?mmss(v):Math.round(v)+' reps'};
 // Text a person typed for a standard, in stored units; NaN when it cannot be right.
 function parse(id,t){
@@ -863,13 +863,7 @@ function edit(k,fn,w=W()){
 const leftover=(l,b,bi,ii)=>{const key=bi+'.'+ii,a=l.sets?.[key];return !!a?.length&&!a.some(q=>q?.d)&&!E.rxSame(l.rx?.[key],E.rxOf(b,ii))};
 // Writes one set, and with the first one the prescription it was done under.
 // Done as planned, unless other numbers were typed.
-// The load as this page shows it, kept with the set when it differs from the plan in pounds.
-function seenLoad(q,it){
-  const s=it.load?toLb(+target(it.load)):0;
-  if(s&&s!==it.load)q.s=s;else delete q.s;
-}
 function tickSet(q,it){
-  seenLoad(q,it);
   if(q.r===undefined||q.r==='')q.r=it.sec||it.reps;
   if(it.load&&(q.w===undefined||q.w===''))q.w=toLb(+target(it.load));
   q.d=1;
@@ -1189,7 +1183,7 @@ document.addEventListener('input',e=>{
     }
     quietly(()=>{
       keepSet(k,w,bi,ii,+d.j,d.p,v);
-      edit(k,l=>putSet(l,b,bi,ii,+d.j,q=>{q[d.p]=v;if(d.p==='w'&&q.d)seenLoad(q,b.items[ii]);seen[mark(d.p)]=v;if(q[other]===undefined&&!Number.isNaN(m))seen[mark(other)]=q[other]=ov}),w);if(numAtFocus?.at===t.id)numAtFocus.last=v;nowBar();
+      edit(k,l=>putSet(l,b,bi,ii,+d.j,q=>{q[d.p]=v;seen[mark(d.p)]=v;if(q[other]===undefined&&!Number.isNaN(m))seen[mark(other)]=q[other]=ov}),w);if(numAtFocus?.at===t.id)numAtFocus.last=v;nowBar();
     });
   }
   else if(d.c){const w=W(),k=curK(),v=t.value;typing(()=>quietly(()=>writeText(k,w,d.c,v)))}

@@ -11,7 +11,7 @@ const goodRx=r=>obj(r)&&has(X,r.id)&&int(r.rounds,1,20)&&(r.load==null||num(r.lo
 const goodItem=i=>obj(i)&&has(X,i.id)&&(i.reps!=null||i.sec!=null)&&(i.reps==null||num(i.reps,1,500))&&(i.sec==null||num(i.sec,1,3600))&&(X[i.id].t==='load'?i.sec==null&&num(i.load,1,1200):i.load==null||i.load===0);
 // The block as it was before a swap: Undo swap puts it into the plan again.
 const goodOld=b=>obj(b)&&KINDS.includes(b.kind)&&!['warm','cond','test'].includes(b.kind)&&text(b.label,200)&&int(b.rounds,1,60)&&num(b.rest,0,900)&&(b.min===undefined||num(b.min,0,120))&&['how','drills','std','work','off'].every(k=>b[k]===undefined)&&Array.isArray(b.items)&&b.items.length>0&&b.items.every(goodItem);
-const goodSets=a=>Array.isArray(a)&&a.length<=60&&a.every(s=>obj(s)&&['w','r','s'].every(k=>s[k]===undefined||s[k]===''||num(s[k],0,5000)));
+const goodSets=a=>Array.isArray(a)&&a.length<=60&&a.every(s=>obj(s)&&['w','r'].every(k=>s[k]===undefined||s[k]===''||num(s[k],0,5000)));
 const CHECK={
   profile(d){
     need(num(d.bw,60,560),'the bodyweight is out of range');need(obj(d.v),'the profile has no numbers');

@@ -51,7 +51,9 @@ function view(p,stds=[]){
   return q;
 }
 // The lightest weight the app ever shows: 5 lb, or 2.5 kg, which is a little more. It can already be too much.
-const LIGHTEST=2.5*2.20462;
+const KG=2.20462,LIGHTEST=2.5*KG;
+// A planned load as it is shown in kilos: the next 2.5 kg below, never less than one step.
+const kilos=lb=>Math.max(2.5,Math.floor(lb/KG/2.5+1e-6)*2.5);
 // The most anyone may lift for these reps.
 function mostLoad(id,reps,p){
   const e=X[id];
@@ -340,9 +342,9 @@ function evidence(s,l){
   return s.blocks.some((b,bi)=>(b.kind==='cond'&&l.cond?.[bi]?.d)||(b.std&&l.tests?.[b.std]!=null));
 }
 const isDone=(s,l)=>!!l?.done&&evidence(s,l);
-// What the plan asked of a set, as the person saw it. In kilos a load is shown a little lower or, for the
-// lightest, higher (q.s, in pounds). Sets of earlier versions do not say, and are held to the plan itself.
-const asked=(q,rx)=>q.s>0&&Math.abs(q.s-rx.load)<=LIGHTEST?q.s:rx.load;
+// What the plan asked of a set. Exactly the load that kilos show for the plan is that load, not less or
+// more; any other weight is held to the plan itself.
+const asked=(q,rx)=>rx.load&&Math.abs(q.w-kilos(rx.load)*KG)<.02?+q.w:rx.load;
 function readLogs(week,logs){
   const r={done:0,of:0,rpe:null,lifts:{},best:{},unsure:0,lifted:{}},rs=[];
   week.sessions.forEach((s,k)=>{
@@ -669,5 +671,5 @@ function judge(s,p,pain,known){
   lighten(t,p,pain);finalize(t,p);fit(t,pain);
   return {s:t,changed:true,left:validate({sessions:[t]},p,pain)};
 }
-globalThis.ENG={mostLoad,testNo,mayTest,easeTo,safeSession,worked,parseNum,inRange,implausible,view,capLoad,banned,allowed,swapOptions,swapIn,validate,finalize,spacedDays,testWait,rxOf,rxSame,evidence,isDone,strength,liftWeeks,testReady,testsLeft,slotFor,noHarder,AREAS,AREA_N,BLOCK,C,CAP,FLOOR,HEAVY,WORK,e1,fromOne,goal,shown,ratio,blockMin,sessionMin,build,testWeek,itemKey,readLogs,autoAdjust,clampAdj,swapItem,cycleLen,makeWeek,nextSlot,advance,rankGaps,writeCycle,finishCycle,clampCycle,fit};
+globalThis.ENG={kilos,mostLoad,testNo,mayTest,easeTo,safeSession,worked,parseNum,inRange,implausible,view,capLoad,banned,allowed,swapOptions,swapIn,validate,finalize,spacedDays,testWait,rxOf,rxSame,evidence,isDone,strength,liftWeeks,testReady,testsLeft,slotFor,noHarder,AREAS,AREA_N,BLOCK,C,CAP,FLOOR,HEAVY,WORK,e1,fromOne,goal,shown,ratio,blockMin,sessionMin,build,testWeek,itemKey,readLogs,autoAdjust,clampAdj,swapItem,cycleLen,makeWeek,nextSlot,advance,rankGaps,writeCycle,finishCycle,clampCycle,fit};
 }
