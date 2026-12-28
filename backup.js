@@ -55,7 +55,7 @@ const CHECK={
     need(d.left===undefined||(Array.isArray(d.left)&&d.left.every(n=>int(n,0,3))),id+' is damaged');
     need(d.why===undefined||(Array.isArray(d.why)&&d.why.every(t=>text(t,2000))),id+' is damaged');
     for(const s of d.sessions){goodSession(s,id);if(s.full!==undefined)goodSession(s.full,id)}
-    need(d.hurt===undefined||(obj(d.hurt)&&int(d.hurt.k,0,3)&&Array.isArray(d.hurt.areas)&&d.hurt.areas.every(AREA)&&(d.hurt.was===undefined||(Array.isArray(d.hurt.was)&&d.hurt.was.every(AREA)))&&Array.isArray(d.hurt.sessions)&&d.hurt.sessions.length===d.sessions.length),id+' is damaged');
+    need(d.hurt===undefined||(obj(d.hurt)&&(d.hurt.was===undefined||(Array.isArray(d.hurt.was)&&d.hurt.was.every(AREA)))&&Array.isArray(d.hurt.sessions)&&d.hurt.sessions.length===d.sessions.length),id+' is damaged');
     for(const s of d.hurt?.sessions||[]){goodSession(s,id);if(s.full!==undefined)goodSession(s.full,id)}
   },
   log(d,id,all){
@@ -67,7 +67,7 @@ const CHECK={
     need(d.sets===undefined||obj(d.sets),id+' is damaged');
     for(const k in d.sets||{})need(at(k)&&goodSets(d.sets[k]),id+' has sets that fit no exercise');
     for(const k in d.rx||{})need(goodRx(d.rx[k]),id+' has a damaged prescription');
-    need(d.replaced===undefined||(Array.isArray(d.replaced)&&d.replaced.every(q=>obj(q)&&goodSets(q.sets||[])&&(!q.rx||goodRx(q.rx))&&(!q.block||goodOld(q.block)))),id+' is damaged');
+    need(d.replaced===undefined||(Array.isArray(d.replaced)&&d.replaced.every(q=>obj(q)&&goodSets(q.sets||[])&&(!q.rx||goodRx(q.rx))&&(!q.block||goodOld(q.block))&&(q.text===undefined||text(q.text,2000)))),id+' is damaged');
     for(const k in d.tests||{})need(has(std,k)&&num(d.tests[k],0,6000),id+' has a test result that is not valid');
     need((d.mins==null||num(d.mins,-1e7,1e7))&&(d.own==null||num(d.own,1,300)),id+' has a duration that is not valid');need(d.t1==null||num(d.t1,0,1e14),id+' has a time that is not valid');
     need(d.stopped===undefined||date(d.stopped),id+' has no valid date');need(d.hurt===undefined||(Array.isArray(d.hurt)&&d.hurt.every(AREA)),id+' is damaged');

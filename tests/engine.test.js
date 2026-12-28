@@ -271,6 +271,9 @@ test('a session before a competition is always worked out from the whole one',()
   const back=E.sessionFor(JSON.parse(JSON.stringify(easy)),p,pain,{},null);A.ok(back.changed);A.deepEqual(back.s,s)}
  const t=E.testWeek(p)[0],calm=E.sessionFor(t,p,[],{},near('calm',12)).s;A.equal(calm.rest,true);A.deepEqual(E.testsLeft({test:true,sessions:[calm]},[]),[0]);
  const hurt=E.sessionFor({...E.sessionFor(wk().sessions[0],p,[],{},near('half',7)).s},p,['legs'],{},near('half',7)).s;A.deepEqual(E.validate({sessions:[hurt]},p,['legs']),[]);A.ok(!items({sessions:[hurt]}).some(i=>E.banned(i.id,['legs'])))});
+test('tests taken out for pain are still owed, and come back with the area',()=>{
+ const p=P(),all=E.testWeek(p),cut=all.map(s=>JSON.parse(JSON.stringify(E.sessionFor(s,p,E.AREAS,{},null).s)));A.ok(cut.every(s=>s.rest&&s.full));
+ A.deepEqual(E.testsLeft({test:true,sessions:cut},[]),[0,1,2,3]);cut.forEach((s,i)=>{A.equal(E.sessionFor(s,p,E.AREAS,{},null).changed,false);const back=E.sessionFor(s,p,[],{},null);A.ok(back.changed);A.deepEqual(back.s,all[i])})});
 test('pain reported during the week changes the warm-up too, once',()=>{
  for(const s of wk().sessions)for(const area of E.AREAS){const r=E.safeSession(s,P(),[area]);A.equal(r.changed,true);A.doesNotMatch(r.s.blocks[0].how,/squats|push-ups|jumps/);A.equal(E.safeSession(r.s,P(),[area]).changed,false)}});
 test('a maximum lift is offered in a test session only',()=>{

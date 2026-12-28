@@ -710,10 +710,10 @@ const steady=v=>JSON.stringify(v,(k,o)=>o&&typeof o==='object'&&!Array.isArray(o
 // The session for one day. It is always worked out from the whole session (full), so a date that
 // moves or goes away gives the plan back, and nothing is halved twice.
 function sessionFor(s,p,pain,known,near){
-  if(!near&&!s.full)return safeSession(s,p,pain,known);
+  if(!near&&!s.full&&!s.test)return safeSession(s,p,pain,known);
   const {full,near:_,...bare}=s,base=whole0(s)===s?bare:clone(full);delete base.full;delete base.near;
-  const r=safeSession(base,p,pain,known),t=near?taper(r.s,near):r.s,want=steady(t)===steady(r.s)?r.s:{...t,full:base,near:near.phase};
+  const r=safeSession(base,p,pain,known),t=near?taper(r.s,near):r.s,cut=near&&steady(t)!==steady(r.s),want=cut?{...t,full:base,near:near.phase}:base.test&&r.changed?{...r.s,full:base}:r.s; // a test taken out is still owed
   return {s:want,changed:steady(want)!==steady(s),left:[]};
 }
-globalThis.ENG={nearEvent,sessionFor,kilos,mostLoad,testNo,mayTest,easeTo,safeSession,worked,parseNum,inRange,implausible,view,capLoad,banned,allowed,swapOptions,swapIn,validate,finalize,spacedDays,testWait,rxOf,rxSame,evidence,isDone,strength,liftWeeks,testReady,testsLeft,slotFor,noHarder,AREAS,AREA_N,BLOCK,C,CAP,FLOOR,HEAVY,WORK,e1,fromOne,goal,shown,ratio,blockMin,sessionMin,build,testWeek,itemKey,readLogs,autoAdjust,clampAdj,swapItem,cycleLen,makeWeek,nextSlot,advance,rankGaps,writeCycle,finishCycle,clampCycle,fit};
+globalThis.ENG={whole:whole0,nearEvent,sessionFor,kilos,mostLoad,testNo,mayTest,easeTo,safeSession,worked,parseNum,inRange,implausible,view,capLoad,banned,allowed,swapOptions,swapIn,validate,finalize,spacedDays,testWait,rxOf,rxSame,evidence,isDone,strength,liftWeeks,testReady,testsLeft,slotFor,noHarder,AREAS,AREA_N,BLOCK,C,CAP,FLOOR,HEAVY,WORK,e1,fromOne,goal,shown,ratio,blockMin,sessionMin,build,testWeek,itemKey,readLogs,autoAdjust,clampAdj,swapItem,cycleLen,makeWeek,nextSlot,advance,rankGaps,writeCycle,finishCycle,clampCycle,fit};
 }

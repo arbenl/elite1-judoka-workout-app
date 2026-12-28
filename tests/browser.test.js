@@ -588,9 +588,64 @@ T('a competition date leads the plan, and taking it away gives it back',async()=
   await go('session-0');await p.waitForSelector('#live',{state:'attached'});await settle(900);let s=(await main())['week-001'].sessions[0];A.equal(s.near,'half');A.ok(!s.blocks.some(b=>b.kind==='cond'));A.deepEqual(s.full,whole.sessions[0]);
   await p.locator('.tick').first().click();await settle(900);
   await go('today');await p.click('[data-a=event]');await p.click('[data-a=eventDrop]');await p.click('[data-a=event]');await p.fill('#evd',await day(1));await p.click('#fv .go');A.match(await p.textContent('main'),/No lifting today/);
-  await go('session-0');A.equal(await p.locator('#live').count(),1,'a started session is not taken away');await go('session-1');await settle(900);A.equal((await main())['week-001'].sessions[1].rest,true);
+  await go('session-0');A.match(await p.textContent('main'),/Stop here: competition tomorrow/);await p.click('[data-a=closeNow]');await settle(900);A.ok(Object.values((await main())['log-001-0'].sets).flat().some(q=>q.d));await go('session-1');await settle(900);A.equal((await main())['week-001'].sessions[1].rest,true);
   await go('today');await p.click('[data-a=event]');await p.click('[data-a=eventDrop]');await go('session-1');await settle(1200);const m=await main();A.deepEqual(m['week-001'].sessions[1],whole.sessions[1]);A.equal(m.profile.events,undefined);
   A.deepEqual((await p.evaluate(()=>window.toasts)).filter(t=>/another device/.test(t)),[]);await go('profile');await p.click('[data-a=backup]');await p.waitForSelector('#bt');A.equal(await p.evaluate(t=>BACKUP.checkBackup(t).error??null,await p.inputValue('#bt')),null);A.deepEqual(errors,[]);await c.close();
+});
+const DAY=(p,n)=>p.evaluate(n=>{const d=new Date();d.setDate(d.getDate()+n);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`},n);
+const hurts=async(p,go,k,...at)=>{await go('session-'+k);await p.click('[data-a=pain]');for(const a of at)await p.click(`#fh >> text="${a}"`);await p.click('#fh .go');await p.waitForTimeout(150)};
+const event=async(p,n)=>{await p.click('[data-a=event]');await p.fill('#evd',await DAY(p,n));await p.click('#fv .go');await p.waitForTimeout(100)};
+const broken=(p,pain)=>p.evaluate(pain=>{const m=window.mainDocs(),w=m['week-001'];return w.sessions.flatMap((s,k)=>m['log-001-'+k]?.done?[]:ENG.validate({sessions:[s]},ENG.view(m.profile),pain))},pain);
+T('two pain reports: taking back the last keeps the first; the check-in hears both, also past an old answer',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await go('check-in');await p.click('#fc >> text="Challenging"');await p.click('label:has(#hurt-no)');await p.waitForTimeout(100);
+  await hurts(p,go,0,'Legs');await hurts(p,go,1,'Chest and shoulders');await settle(1500);A.deepEqual(await broken(p,['legs','push']),[]);
+  await go('check-in');for(const i of ['hurt-yes','pain-legs','pain-push','feel-ok'])A.equal(await p.isChecked('#'+i),true,i);
+  await go('today');await p.click('[data-a=painUndo]');await settle(1500);const m=await main();A.deepEqual(m['week-001'].pain,['legs']);A.deepEqual(await broken(p,['legs']),[]);A.match(await p.textContent('main'),/Protecting your legs/);A.deepEqual(errors,[]);await c.close();
+});
+T('pain reported on two devices protects both areas',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await hurts(p,go,0,'Legs');await settle(1200);
+  await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));w.pain=['push'];w.sessions=w.hurt.sessions;m['week-001']=w;m['log-001-1']={kind:'log',n:1,k:1,born:w.born,date:w.start,t1:Date.now(),done:true,stopped:w.start,hurt:['push'],sets:{}};window.db.emit()});await p.waitForTimeout(900);
+  await go('today');A.match(await p.textContent('main'),/Protecting your legs, chest and shoulders/);for(const k of [2,3]){await go('session-'+k);await settle(900)}A.deepEqual(await broken(p,['legs','push']),[]);A.deepEqual(errors,[]);await c.close();
+});
+T('a warm-up alone does not hold a competition off',async()=>{
+  const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE}});await go('session-0');await p.click('[data-a=warm]');await go('today');await event(p,1);await go('session-0');A.equal(await p.locator('.tick,#now .go:visible').count(),0);A.match(await p.textContent('main'),/No lifting on the day/);A.deepEqual(errors,[]);await c.close();
+});
+T('a session moved to another day follows the competition on that day at once',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}}),start=(await main())['week-001'].start,day=await p.evaluate(s=>Math.round((new Date(s+'T12:00')-new Date(new Date().setHours(12,0,0,0)))/864e5),start);
+  await event(p,Math.max(0,day+7));await go('plan');for(const to of [6,0,3]){
+    await p.evaluate(()=>document.querySelectorAll('details').forEach(d=>{d.open=true}));await p.selectOption('#day2',String(to));await settle(900);
+    const m=await main(),w=m['week-001'],want=await p.evaluate(()=>{const m=window.mainDocs(),w=m['week-001'],d=new Date(w.start+'T12:00');d.setDate(d.getDate()+w.days[2]);const t=new Date();t.setHours(12,0,0,0);const q=d<t?t:d,day=`${q.getFullYear()}-${String(q.getMonth()+1).padStart(2,'0')}-${String(q.getDate()).padStart(2,'0')}`;return ENG.nearEvent(day,Object.keys(m.profile.events))?.phase||null});
+    A.equal(w.days[2],to);A.equal(w.sessions[2].near??null,want);A.equal(await p.locator('details:has(#day2) [data-go=session-2]').count(),w.sessions[2].rest?0:1)}
+  A.deepEqual(errors,[]);await c.close();
+});
+T('a competition taken away elsewhere leaves no false day of rest behind',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});const whole=(await main())['week-001'].sessions;
+  await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));for(const k of [1,2,3])w.sessions[k]=JSON.parse(JSON.stringify(ENG.sessionFor(w.sessions[k],ENG.view(m.profile),[],{},{phase:'off',d:0,date:w.start}).s));m['week-001']=w;window.db.emit()});await p.waitForTimeout(150);
+  await go('session-0');await tickAll(p);await p.click('section [data-a=finish]');await go('check-in');A.match(await p.textContent('main'),/1 of 4 sessions/);await checkIn(p);await p.waitForSelector('h1:has-text("Week 2")');await settle(1200);const m=await main();
+  A.deepEqual(m['week-001'].sessions.slice(1),whole.slice(1));A.equal(m['week-002'].held,true);A.deepEqual(errors,[]);await c.close();
+});
+T('results of conditioning and tests stay what they were when pain rewrites the session',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});const bi=(await main())['week-001'].sessions[3].blocks.findIndex(b=>b.kind==='cond'),name=(await main())['week-001'].sessions[3].blocks[bi].label;
+  await go('session-3');await p.locator(`#b${bi} input`).first().fill('125 kcal');await settle(1000);await hurts(p,go,0,'Grip and forearms');await settle(1200);await go('log');await p.evaluate(()=>document.querySelectorAll('details').forEach(d=>{d.open=true}));
+  const t=await p.textContent('main');A.ok(t.includes(name+': 125 kcal'),t.slice(0,900));A.doesNotMatch(t,/Easy run: 125/);
+  await go('profile');await p.click('[data-a=backup]');await p.waitForSelector('#bt');A.equal(await p.evaluate(t=>BACKUP.checkBackup(t).error??null,await p.inputValue('#bt')),null);A.deepEqual(errors,[]);await c.close();
+});
+T('twenty dates at most, so that every backup can be restored',async()=>{
+  const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE}});for(let i=0;i<20;i++)await event(p,30+i);await p.click('[data-a=event]');await p.fill('#evd',await DAY(p,90));await p.click('#fv .go');A.match(await p.textContent('#eve'),/Twenty/);await p.click('#dlg >> text=Close');
+  await go('profile');await p.click('[data-a=backup]');await p.waitForSelector('#bt');A.equal(await p.evaluate(t=>BACKUP.checkBackup(t).error??null,await p.inputValue('#bt')),null);A.deepEqual(errors,[]);await c.close();
+});
+T('a competition in a max-out week: tests wait, are owed for every version, and come back',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001']));w.test=true;w.sessions=ENG.testWeek(ENG.view(m.profile));w.days=[0,2,4,6];m['week-001']=w;window.db.emit()});await p.waitForTimeout(150);
+  const all=(await main())['week-001'].sessions;await go('today');await event(p,7);await settle(1200);let w=(await main())['week-001'];A.ok(w.sessions.every(s=>s.rest||!s.blocks.some(b=>b.std)));A.deepEqual([...w.left].sort(),[0,1,2,3]);
+  await p.click('[data-a=event]');await p.click('[data-a=eventDrop]');await settle(1200);w=(await main())['week-001'];A.deepEqual(w.sessions,all);A.equal(w.left,undefined);
+  await go('session-0');const id=await p.getAttribute('[data-a=test] >> nth=0','data-id');await p.fill('#t-'+id,'70');await p.click('[data-a=test] >> nth=0');await p.click('section [data-a=finish]');await go('session-0');A.equal(await p.locator('[data-a=pain]').count(),1,'open tests keep the Pain button');
+  await go('today');await event(p,1);await go('session-0');A.match(await p.textContent('main'),/Maximal tests wait/);A.equal(await p.locator('[data-a=test]').count(),0);A.deepEqual(errors,[]);await c.close();
+});
+T('a new block does not start in front of a competition',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await p.evaluate(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001'])),c=m['cycle-1'],n=ENG.makeWeek({p:ENG.view(m.profile),cycle:c,n:1,b:0,wk:c.blocks[0].len-1,ph:3,count:4});m['week-001']={...w,...n};window.db.emit()});await p.waitForTimeout(150);
+  await go('today');await event(p,14);for(const k of [0,1,2,3]){await go('session-'+k);await tickAll(p);await p.click('section [data-a=finish]').catch(()=>{})}
+  await go('check-in');await checkIn(p,{feel:'Easy'});await p.waitForSelector('h1:has-text("Week 2")');await settle(1200);const m=await main(),load=w=>{const o={};for(const s of w.sessions)for(const b of (s.full||s).blocks)for(const i of b.items||[])if(i.load)o[i.id]=Math.max(o[i.id]||0,i.load);return o},a=load(m['week-001']),b=load(m['week-002']);
+  A.equal(m['week-002'].b,0);for(const k in b)A.ok(!a[k]||b[k]<=a[k],`${k} ${a[k]} ${b[k]}`);A.deepEqual(errors,[]);await c.close();
 });
 T('no max-outs and no heavier week in front of a competition',async()=>{
   const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});await p.click('[data-a=event]');await p.fill('#evd',await p.evaluate(()=>{const d=new Date();d.setDate(d.getDate()+16);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}));await p.click('#fv .go');

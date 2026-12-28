@@ -7,6 +7,7 @@ Three things can be put back separately: the published page, the account data an
 | `v1.0.0` | The exact files published before the upgrade, compared by SHA-256 |
 | `v2.0.0` | The first professional version, tagged after release |
 | `v2.1.0` | Calendar history, moving figures, new Today screen |
+| `v2.2.0` | Pain button, competition dates, figures that stop at each phase, start with three answers |
 
 ## Go back to version 1
 
@@ -23,6 +24,13 @@ What version 1 does not understand:
 - **Open test sessions.** It starts a new cycle after a max-out week. Version 2 later offers to finish the open ones.
 - **Swapped exercises.** Sets logged again after a swap in version 1 are marked "not confirmed" in version 2, and count only after a tap.
 - **Kilos.** Version 1 shows pounds.
+
+## Go back from version 2.2 to 2.1 or 2.0
+
+Same way, with that tag's files. The log, competition dates and pain reports stay stored, but the older version does not act on them by itself:
+- The present week was already fitted when the date or the pain was entered, and stays fitted. Later weeks are written without looking at the competition.
+- Tests that a competition or pain put off are kept as open test sessions.
+- A session that was halved or taken out stays so until version 2.2 is back, which then gives the whole one again.
 
 ## Go forward again
 
