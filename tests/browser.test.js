@@ -1062,7 +1062,13 @@ T('a session prepared by a swap is dated by its first set, and more repetitions 
   const seed=JSON.parse(JSON.stringify(await seedOf())),old=seed['log-002-0'],w=seed['week-003'],key=Object.keys(old.sets)[0],bi=key.split('.')[0],y=new Date();y.setDate(y.getDate()-(process.env.SHIFT?-process.env.SHIFT:0)-3);
   const date=y.toISOString().slice(0,10);old.sets[key]=[{w:100,r:12,d:1},{w:100,r:20,d:1}];seed['log-003-0']={kind:'log',n:3,k:0,born:w.born,date,t0:1,sets:{},replaced:[{bi:0,key:'9.0',rx:null,sets:[],at:1}]};
   const {c,p,errors,go,main,settle}=await open('account',{seed,start:false});await p.waitForSelector('.hero');await go('session-0');A.match(await p.textContent(`#b${bi} .ex p`),/Last time 100 × 20/);
-  await p.click('[data-a=warm]');await settle(900);A.equal((await main())['log-003-0'].date,date);await p.locator(`#b${bi} .tick`).first().click();await settle(900);const l=(await main())['log-003-0'];A.equal(l.date,await p.evaluate(()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}));A.ok(l.t0>1);A.deepEqual(errors,[]);await c.close();
+  await p.click(`#b${bi} .tgt`);await p.fill(`#b${bi} .ed input[data-p=w]`,'60');await settle(900);A.equal((await main())['log-003-0'].date,date,'a number without a tick is no training');
+  await p.click('[data-a=warm]');await settle(900);const t0=(await main())['log-003-0'].t0;A.ok(t0>1);await p.locator(`#b${bi} .tick`).first().click();await settle(900);const l=(await main())['log-003-0'];A.equal(l.t0,t0,'the minutes run from the warm-up');A.equal(l.date,await p.evaluate(()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}));A.ok(l.t0>1);A.deepEqual(errors,[]);await c.close();
+});
+T('a weight prepared without a tick does not keep a session whole before a competition',async()=>{
+  const {c,p,errors,go,main,settle}=await open('account',{seed:{profile:PROFILE}});const i=(await main())['week-001'].sessions[0].blocks.findIndex(b=>b.items.some(x=>x.main)),n=(await main())['week-001'].sessions[0].blocks[i].rounds;
+  await go('session-0');await p.click(`#b${i} .tgt`);await p.fill(`#b${i} .ed input[data-p=w]`,'111');await settle(900);await go('today');await event(p,7);await settle(900);
+  const m=await main(),s=m['week-001'].sessions[0];A.equal(s.near,'half');A.equal(s.blocks.find(b=>b.items.some(x=>x.main)).rounds,Math.ceil(n/2));A.match(JSON.stringify(m['log-001-0']),/111/,'the number is kept');A.deepEqual(errors,[]);await c.close();
 });
 T('a competition does not hide sets from before a swap',async()=>{
   const {c,p,errors,go,main}=await open('account',{seed:{profile:PROFILE}});const i=(await main())['week-001'].sessions[0].blocks.findIndex(b=>b.items.some(x=>x.main));await go('session-0');await p.locator(`#b${i} .tick`).first().click();await p.click(`#b${i} [data-a=swap]`);await p.click('#dlg [data-id=boxsq]');

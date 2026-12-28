@@ -92,8 +92,9 @@ const dayFor=(w,k)=>planned(w,k)<today()?today():planned(w,k);
 const reports=w=>(w?.sessions||[]).flatMap((_,k)=>Object.entries(L(w,k)?.hurt||{}).flatMap(([at,q])=>E.AREAS.filter(a=>q?.[a]).map(area=>({k,area,at:+at||0}))));
 // day: only what was known by then, for a session that should have been done on that day.
 const painOf=(w,day)=>{const all=new Set([...(day&&w?.hurt?w.hurt.was||[]:w?.pain||[]),...reports(w).filter(q=>!day||iso(new Date(q.at))<=day).map(q=>q.area)]);return E.AREAS.filter(a=>all.has(a))};
-// Work was logged: a ticked warm-up or a word in the journal is not work yet.
-const begun=l=>!!l&&(Object.values(l.sets||{}).some(a=>a?.some?.(held))||Object.keys(l.tests||{}).length>0||Object.values(l.cond||{}).some(q=>q?.d||q?.t)||(l.replaced||[]).some(q=>q?.moved));
+// Work was logged: a ticked warm-up, a word in the journal or a number without its tick is not work yet.
+const begun=l=>!!l&&(Object.values(l.sets||{}).some(a=>a?.some?.(q=>q?.d))||Object.keys(l.tests||{}).length>0||Object.values(l.cond||{}).some(q=>q?.d||q?.t)||(l.replaced||[]).some(q=>q?.moved&&q.sets?.some(z=>z?.d)));
+const warmed=l=>Object.keys(l?.warm||{}).length>0;
 const safeNow=(w,k,day=dayFor(w,k),pain=painOf(w))=>{
   const s=w.sessions[k],l=L(w,k),known=s.test?E.liftWeeks(pairs()):{};
   // Work already in it: only pain and new numbers change it, a competition found it as it is. A stopped test
@@ -1027,8 +1028,8 @@ const curK=()=>{const m=/^session-(\d)$/.exec(route());if(m)lastK=+m[1];return l
 function edit(k,fn,w=W()){
   const there=D()[lid(w.n,k)];
   if(there?.kind==='log'&&!ofWeek(there,w))moveLog(lid(w.n,k),there);
-  st().update(lid(w.n,k),d=>{const l=d?.kind==='log'?d:{kind:'log',n:w.n,k,date:today(),t0:Date.now(),sets:{},...(w.born?{born:w.born}:{})};l.sets=l.sets||{};const was=begun(l);fn(l);
-    if(!was&&!l.done&&l.date!==today()&&begun(l)){l.date=today();l.t0=Date.now()} // prepared on another day, for example by a swap: trained today
+  st().update(lid(w.n,k),d=>{const l=d?.kind==='log'?d:{kind:'log',n:w.n,k,date:today(),t0:Date.now(),sets:{},...(w.born?{born:w.born}:{})};l.sets=l.sets||{};const was=begun(l)||warmed(l);fn(l);
+    if(!was&&!l.done&&(begun(l)||warmed(l))){l.date=today();l.t0=Date.now()} // the training starts here, not with a swap or a number prepared before
     return l})}
 // Numbers without a tick that belong to another prescription than the one planned now.
 const leftover=(l,b,bi,ii)=>{const key=bi+'.'+ii,a=l.sets?.[key];return !!a?.length&&!a.some(q=>q?.d)&&!E.rxSame(l.rx?.[key],E.rxOf(b,ii))};
