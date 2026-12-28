@@ -394,7 +394,7 @@ T('a remote plan change closes the swap dialog; a unit switched during a pending
 T('Today shows no maximum attempts on a required rest day',async()=>{
   const {c,p,errors,go}=await open('account',{seed:{profile:{...PROFILE,est:{}}}});
   await p.evaluate(()=>{const f=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,d=new Date(),wd=(d.getDay()+6)%7,mon=new Date(d);mon.setDate(d.getDate()-wd);const y=new Date(d);y.setDate(d.getDate()-1);const m=window.mainDocs(),w=ENG.makeWeek({p:ENG.view(m.profile),cycle:m['cycle-1'],n:13,b:1,wk:6,ph:0,test:true,days:[0,2,4]});w.start=f(mon);w.why=[];w.days=[wd,wd,wd];m['week-013']=w;m['log-013-0']={kind:'log',n:13,k:0,date:f(y),tdate:f(y),done:true,sets:{},tests:{vj:66,bj:220,bs:310,pu:8}};window.db.emit()});await p.waitForTimeout(200);
-  await go('today');const t=await p.textContent('main');A.match(t,/Rest first/);A.match(t,/opens in 1 day/);A.doesNotMatch(t,/attempts|Two misses/);A.equal(await p.locator('[data-go^=session]').count(),0);A.deepEqual(errors,[]);await c.close();
+  await go('today');const t=await p.textContent('main');A.match(t,/Rest first/);A.match(t,/opens in 1 day/);A.doesNotMatch(t,/attempts|Two misses/);for(const k of [1,2])A.equal(await p.locator(`[data-go=session-${k}]`).count(),0);A.match(t,/After a rest day/);A.deepEqual(errors,[]);await c.close();
 });
 
 T('history: calendar, streaks, weeks, minutes and calories',async()=>{
@@ -450,6 +450,24 @@ T('figures move in the session, open large with a tap, and rest off screen',asyn
   await go('session-0');await p.waitForTimeout(250);const st=await p.evaluate(()=>[...document.querySelectorAll('svg.mv')].map(s=>[s.getBoundingClientRect().top<innerHeight&&s.getBoundingClientRect().bottom>0,s.animationsPaused()]));A.ok(st.some(x=>x[0]&&!x[1]));A.ok(st.filter(x=>!x[0]).every(x=>x[1]));
   await p.click('.ex .fig >> nth=0');A.equal(await p.locator('#dlg .big svg[role=img]').count(),1);await p.click('#dlg [data-a=close]');A.equal(await p.evaluate(()=>Object.keys(JSON.parse(localStorage.getItem('judo:local')).docs).some(k=>k.startsWith('log'))),false);
   await go('mobility');A.equal(await p.locator('.track .fig').count(),4);await p.emulateMedia({reducedMotion:'reduce'});await p.reload();await p.waitForSelector('.track');A.ok((await p.evaluate(()=>[...document.querySelectorAll('svg.mv')].every(s=>s.animationsPaused()))));A.deepEqual(errors,[]);await c.close();
+});
+
+T('today: the week, the session card, the other sessions and mobility',async()=>{
+  const {c,p,errors,go,main}=await open('account',{seed:{profile:PROFILE}});
+  const set=fn=>p.evaluate(`(()=>{const m=window.mainDocs(),w=JSON.parse(JSON.stringify(m['week-001'])),d=(new Date().getDay()+6)%7;(${fn})(w,d);m['week-001']=w;window.db.emit()})()`).then(()=>p.waitForTimeout(250));
+  await set('(w,d)=>{const z=new Date();z.setDate(z.getDate()-d);w.start=`${z.getFullYear()}-${String(z.getMonth()+1).padStart(2,"0")}-${String(z.getDate()).padStart(2,"0")}`;w.days=[0,1,2,3].map(i=>(d+i)%7)}');await go('plan');await go('today');
+  A.equal(await p.locator('.days button').count(),4);A.equal(await p.locator('.days .now').count(),1);A.match(await p.textContent('.hero'),/Today, session 1 of 4/);A.match(await p.textContent('.hero'),/\d × \d/);A.equal(await p.locator('.hero .who svg animate').first().count(),1);
+  A.equal(await p.locator('.rail button').count(),3);A.match(await p.textContent('.next1'),/Lying figure four/);await p.click('.next1 .tick');A.doesNotMatch(await p.textContent('.next1'),/Lying figure four/);
+  await p.click('.hero .go');await p.waitForSelector('#live',{state:'attached'});await tickAll(p);await go('today');A.match(await p.textContent('.hero .go'),/Continue, (\d+) of \1 sets/);
+  await go('session-0');await p.click('[data-a=finish]');await p.waitForTimeout(100);A.equal(await p.locator('.days .on').count(),1);A.match(await p.textContent('.days .on.now'),/\d/);A.match(await p.textContent('.hero h1'),/Off day/);A.match(await p.textContent('.rail'),/Done/);
+  await p.click('.days .on');A.equal(await p.evaluate(()=>location.hash),'#session-0');A.deepEqual(errors,[]);await c.close();
+});
+
+T('weeks in a row: an unfinished current week never breaks it, a gap does',async()=>{
+  const {c,p,errors,go}=await open('account',{seed:{profile:PROFILE}});
+  const shown=async gap=>{await p.evaluate(gap=>{const m=window.mainDocs(),w0=JSON.parse(JSON.stringify(m['week-001'])),day=n=>{const z=new Date();z.setDate(z.getDate()-(z.getDay()+6)%7+n);return `${z.getFullYear()}-${String(z.getMonth()+1).padStart(2,'0')}-${String(z.getDate()).padStart(2,'0')}`};
+    [1,2,3].forEach(n=>{const w={...w0,n,start:day((n-3)*7-(gap&&n<3?7:0))};m['week-00'+n]=w;if(n<3)w.sessions.forEach((s,k)=>{const l={kind:'log',n,k,born:w.born,date:w.start,done:true,sets:{},rx:{}};s.blocks.forEach((x,bi)=>(x.items||[]).forEach((it,ii)=>{l.rx[bi+'.'+ii]=ENG.rxOf(x,ii);l.sets[bi+'.'+ii]=Array.from({length:x.rounds},()=>({w:it.load||undefined,r:it.reps||it.sec,d:1}))}));m['log-00'+n+'-'+k]=JSON.parse(JSON.stringify(l))})});window.db.emit()},gap);await p.waitForTimeout(400);await go('plan');await go('today');return p.textContent('.week')};
+  A.match(await shown(false),/2 full weeks in a row/);A.doesNotMatch(await shown(true),/in a row/);A.deepEqual(errors,[]);await c.close();
 });
 
 for(const [name,size,scheme] of [['320 px light',{width:320,height:640},'light'],['390 px dark',{width:390,height:844},'dark'],['430 px light',{width:430,height:932},'light'],['desktop dark',{width:1200,height:800},'dark']])T(`layout, ${name}`,async()=>{

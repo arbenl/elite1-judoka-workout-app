@@ -6,6 +6,7 @@ Three things can be put back separately: the published page, the account data an
 |---|---|
 | `v1.0.0` | The exact files published before the upgrade, compared by SHA-256 |
 | `v2.0.0` | The first professional version, tagged after release |
+| `v2.1.0` | Calendar history, moving figures, new Today screen |
 
 ## Go back to version 1
 
