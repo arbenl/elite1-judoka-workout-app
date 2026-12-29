@@ -86,7 +86,7 @@ const coachOn=()=>!!sample&&agreed(prof())&&(!sand||agreed(real.docs.profile));
 const testDates=(not)=>weeks().flatMap(w=>w.sessions.map((s,k)=>{const l=L(w,k);return s.test&&l?.tests&&lid(w.n,k)!==not?l.tdate||l.date:null})).filter(Boolean);
 // The session as it may be done today. changed: the stored one breaks a present safety rule.
 // Work already logged is never cut for a competition date; everything else follows the day it is done on.
-const events=()=>Object.keys(prof()?.events||{}).filter(d=>/^\d{4}-\d\d-\d\d$/.test(d)).sort(),planned=(w,k)=>plus(w.start,w.days[k]);
+const events=()=>Object.keys(prof()?.events||{}).filter(d=>/^\d{4}-\d\d-\d\d$/.test(d)).sort((a,b)=>a.localeCompare(b)),planned=(w,k)=>plus(w.start,w.days[k]);
 const dayFor=(w,k)=>planned(w,k)<today()?today():planned(w,k);
 // Every pain reported in this week counts, on whichever device and in however many reports.
 const reports=w=>(w?.sessions||[]).flatMap((_,k)=>Object.entries(L(w,k)?.hurt||{}).flatMap(([at,q])=>E.AREAS.filter(a=>q?.[a]).map(area=>({k,area,at:+at||0}))));
@@ -129,7 +129,7 @@ function oweTests(w){
     const t=E.testNo(E.whole(s)),has=L(w,k)?.tests||{};
     if(E.whole(s).blocks.some(b=>b.std&&has[b.std]==null&&!s.blocks.some(x=>x.std===b.std)))left.add(t);else if(s.full||w.sessions[k].blocks.some(b=>b.std))left.delete(t);
   });
-  return [...left].sort();
+  return [...left].sort((a,b)=>a-b);
 }
 // For lists: a finished session is history and stays as it was done.
 const safe=(w,k)=>fin(w,k)?{s:w.sessions[k],changed:false}:safeNow(w,k);
@@ -359,39 +359,52 @@ function leaveLocal(docs,mine){
   if(real.bringCopies('local',unkept?.copies)&&real.localOk){real.clearLocal('local');for(const n of keys)lset(from(n),null);unkept=null}
   else toast('There is no room for everything on this device, so the earlier log stays where it is.');
 }
+const rxAt=(s,key)=>{const [bi,ii]=key.split('.').map(Number),b=s.blocks[bi];return b?.items?.[ii]?E.rxOf(b,ii):null};
+// The same work, however many rounds of it.
+const sameWork=(rx,now)=>!!rx&&!!now&&E.rxSame({...rx,rounds:now.rounds},now);
+// Sets whose place now asks for something else are set aside. Numbers prepared for the same work stay when
+// only the count of rounds changes.
+function fitSets(l,key,old,s){
+  const bi=key.split('.')[0],here=old.blocks[bi]?.label===s.blocks[bi]?.label,now=here?rxAt(s,key):null,rx=l.rx[key]||null,sets=l.sets[key];
+  if(now&&E.rxSame(rx,now))return;
+  const stay=sameWork(rx,now)&&!sets.some(q=>q?.d),aside=stay?sets.map((q,j)=>j<now.rounds?{}:q):sets;
+  if(aside.some(held))l.replaced.push({key,rx,sets:aside,at:Date.now(),moved:1});
+  if(stay){l.sets[key]=sets.slice(0,now.rounds);l.rx[key]=now}
+  else{delete l.sets[key];delete l.rx[key]}
+}
+// Sets come back when their work does. Prepared numbers come back to every free round of it.
+function bringBack(l,q,s){
+  const now=q.key?rxAt(s,q.key):null,ticked=q.sets.some(z=>z?.d),there=l.sets[q.key],gone=()=>l.replaced.splice(l.replaced.indexOf(q),1);
+  if(ticked){
+    if(there||!E.rxSame(q.rx,now))return;
+    l.sets[q.key]=q.sets;l.rx[q.key]=q.rx;gone();
+    return;
+  }
+  if(!sameWork(q.rx,now)||(there&&!E.rxSame(l.rx[q.key],now)))return;
+  const a=there||[],free=(z,j)=>held(z)&&j<now.rounds&&!held(a[j]),back=q.sets.map(free);
+  l.sets[q.key]=a;l.rx[q.key]=now;
+  back.forEach((yes,j)=>{if(!yes)return;while(a.length<=j)a.push({});a[j]=q.sets[j]});
+  q.sets=q.sets.map((z,j)=>back[j]?{}:z);
+  if(!q.sets.some(held))gone();
+}
+// Results of earlier versions get the name of their work before it moves.
+function nameWork(l,bi,q,n){
+  if(!q||!n)return;
+  if(q.t&&textOf(q)==null){keepOld(l,bi,q);q.tn=[n,q.t]}
+  if(q.d&&q.dn==null)q.dn=n;
+}
 function makeSafe(k,day){
   const w=cp(W()),n=safeNow(w,k,day);if(!n.changed)return;
   const old=w.sessions[k];w.sessions[k]=n.s;
   const moved=canon(old.blocks.map(b=>b.kind+b.items?.length))!==canon(n.s.blocks.map(b=>b.kind+b.items?.length));
   if(L(w,k))edit(k,l=>{
-    if(moved)for(const r of l.replaced||[])if(r.block){delete r.block;r.did=1} // an undo would land in the wrong place
-    for(const key of Object.keys(l.sets)){
-      const [bi,ii]=key.split('.').map(Number),b=n.s.blocks[bi],same=b?.items?.[ii]&&old.blocks[bi]?.label===b.label&&E.rxSame(l.rx?.[key],E.rxOf(b,ii));
-      if(same)continue;
-      // Numbers prepared for the same work stay when only the count of rounds changes.
-      const rx=l.rx?.[key],now=b?.items?.[ii]&&old.blocks[bi]?.label===b.label?E.rxOf(b,ii):null;
-      if(rx&&now&&!l.sets[key].some(q=>q?.d)&&E.rxSame({...rx,rounds:now.rounds},now)){
-        const more=l.sets[key].map((q,j)=>j<now.rounds?{}:q);l.sets[key]=l.sets[key].slice(0,now.rounds);l.rx[key]=now;
-        if(more.some(held))(l.replaced=l.replaced||[]).push({key,rx,sets:more,at:Date.now(),moved:1});
-        continue;
-      }
-      if(l.sets[key].some(held))(l.replaced=l.replaced||[]).push({key,rx:l.rx?.[key]||null,sets:l.sets[key],at:Date.now(),moved:1});
-      delete l.sets[key];if(l.rx)delete l.rx[key];
-    }
-    for(const q of [...(l.replaced||[])]){
-      const [bi,ii]=q.key?.split?.('.').map(Number)||[],b=n.s.blocks[bi];if(!q.moved||!q.rx||!b?.items?.[ii])continue;
-      const now=E.rxOf(b,ii),ticked=q.sets.some(z=>z?.d);
-      if(ticked){if(l.sets[q.key]||!E.rxSame(q.rx,now))continue;l.sets[q.key]=q.sets;(l.rx=l.rx||{})[q.key]=q.rx;l.replaced.splice(l.replaced.indexOf(q),1);continue}
-      // Prepared numbers come back to every free round of the same work, however many rounds there are now.
-      if(!E.rxSame({...q.rx,rounds:now.rounds},now)||(l.sets[q.key]&&!E.rxSame(l.rx?.[q.key],now)))continue;
-      const a=l.sets[q.key]=l.sets[q.key]||[];(l.rx=l.rx||{})[q.key]=now;
-      const rest=q.sets.map((z,j)=>{if(!held(z)||j>=now.rounds||held(a[j]))return z;while(a.length<=j)a.push({});a[j]=z;return {}});
-      if(rest.some(held))q.sets=rest;else l.replaced.splice(l.replaced.indexOf(q),1);
-    }
-    for(const [bi,q] of Object.entries(l.cond||{})){ // results of earlier versions get the name of their work before it moves
-      const n=old.blocks[bi]?.label;if(!q||!n)continue;
-      if(q.t&&textOf(q)==null){keepOld(l,bi,q);q.tn=[n,q.t]}if(q.d&&q.dn==null)q.dn=n;
-    }
+    l.replaced=l.replaced||[];l.rx=l.rx||{};
+    if(moved)l.replaced.filter(r=>r.block).forEach(r=>{delete r.block;r.did=1}); // an undo would land in the wrong place
+    for(const key of Object.keys(l.sets))fitSets(l,key,old,n.s);
+    for(const q of l.replaced.filter(z=>z.moved&&z.rx))bringBack(l,q,n.s);
+    for(const [bi,q] of Object.entries(l.cond||{}))nameWork(l,bi,q,old.blocks[bi]?.label);
+    if(!l.replaced.length)delete l.replaced;
+    if(!Object.keys(l.rx).length)delete l.rx;
   });
   if(old.test){const left=oweTests(w);if(left.length)w.left=left;else delete w.left}
   save('week-'+pad(w.n),w);
@@ -511,7 +524,7 @@ plan(){
   const w=W(),c=cyc(w.cycle),free=clean(w),order=w.sessions.map((s,k)=>k).sort((a,b)=>w.days[a]-w.days[b]),next=order.find(k=>!resting(w,k)&&!fin(w,k));
   return `${notices(w)}${due(w)?'<div class="call row sp"><h2 style="margin:0">Ready for the next week</h2><button data-go="check-in">Start check-in</button></div>':''}<h1 tabindex="-1">${w.test?'Max-out week':'Week '+w.n}</h1>
   <div class="note"><b>${w.source==='coach'?'What Claude eased this week':'Why this week looks like this'}</b><ul>${(w.why||[]).map(t=>`<li>${esc(t)}</li>`).join('')}</ul>${w.rules&&w.undo?.after&&free?'<button class="link" data-a="rules">Use the standard rules instead</button>':''}</div>
-  ${order.map(k=>{const s=safe(w,k).s,done=fin(w,k),halt=L(w,k)?.stopped||barred(w,k);return `<div class="prow"><select id="day${k}" data-day="${k}" aria-label="Day of ${esc(s.name)}">${DAY.map((d,i)=>`<option value="${i}" ${w.days[k]===i?'selected':''}>${d}</option>`).join('')}</select><details><summary><span class="day"><span class="sum">${esc(s.name)}<small>${s.rest?'Rest':s.min+' minutes'}</small></span>${done?'<span class="pill d">Done</span>':L(w,k)?.done?'<span class="pill q">Partly</span>':k===next?'<span class="pill">Next</span>':''}</span></summary>${halt?`<p>Stopped${L(w,k)?.stopped?'':' for the competition'}. What you logged is kept.</p>`:preview(s)}${s.rest||halt?'':`<div class="row" style="padding:10px 0"><button class="go" data-go="session-${k}">Open</button></div>`}</details></div>`}).join('')}
+  ${order.map(k=>planRow(w,k,next)).join('')}
   <p style="margin-top:12px">${due(w)?'':'<button class="link" data-go="check-in">Finish this week early and check in</button><br>'}${w.undo?.after&&free?'<button class="link" data-a="undoWeek">Undo the last check-in</button>':''}</p>
   <h2>Cycle ${c.n}: ${esc(names(c).toLowerCase())}</h2><p>${c.blocks.map(b=>`${b.len} weeks ${E.BLOCK[b.type].toLowerCase()}`).join(', then ')}${c.test?', then a max-out week.':'. Too soon after the last max-out for another, so the next cycle uses your best training sets.'}</p>
   <div class="note"><b>Why this cycle</b><ul>${c.why.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>
@@ -519,7 +532,7 @@ plan(){
   ${c.blocks.map((b,i)=>`<label class="f">Block ${i+1}${i<w.b?' (finished)':i===w.b?' (current)':''}<select id="eb${i}" ${i<w.b||w.test?'disabled':''}>${Object.entries(E.BLOCK).map(([k,n])=>`<option value="${k}" ${b.type===k?'selected':''}>${n}</option>`).join('')}</select></label>`).join('')}
   ${c.blocks.length===2?`<label class="f">Weeks per block<select id="el" ${w.b>0||w.test?'disabled':''}>${[4,5,6].map(n=>`<option ${c.blocks[0].len===n?'selected':''} ${n<w.wk+1?'disabled':''}>${n}</option>`).join('')}</select></label>`:''}<div style="align-self:center"><button class="go">Save changes</button><p><small>${free&&!w.test?'Rewrites this week too, since nothing is logged yet.':'Takes effect at your next check-in.'}</small></p></div></form></details>`},
 log(){
-  const list=logged(),loose=orphans(),looseHtml=loose.length?`<h2>Sessions without a plan</h2><p class="s">Logged for a week that was undone, for example on another device. They are kept but do not count.</p>${loose.map(l=>`<details><summary><span class="sum">Week ${l.n}, session ${l.k+1}<small>${l.date?nice(l.date):''}</small></span></summary>${l.journal?.text?`<p>${esc(l.journal.text)}</p>`:''}<p class="s">${looseLines(l)||'No sets logged.'}${l.own?` ${minsOf(l)} min.`:''}</p></details>`).join('')}`:'';
+  const list=logged(),loose=orphans(),looseHtml=looseList(loose);
   const top=`<div class="row sp"><h1 tabindex="-1">History</h1>${dl&&list.length?'<button data-a="csv">Export CSV</button>':''}</div>${finder()}`;
   if(!list.length)return `${top}<div id="calbox">${calendar(list)}</div>${loose.length?looseHtml:'<p>Your finished sessions, sets and journal entries collect here. Start with today’s session.</p><button class="go" data-go="today">Go to today</button>'}`;
   const groups=[];
@@ -568,6 +581,17 @@ function lostTests(w){
     return E.testWeek(P(),{},{which:left,known:E.liftWeeks(pairs()),had}).length?{n:x.n,left}:null;
   }
   return null;
+}
+/* a session in the plan: its day, its state and what is in it */
+function rowState(w,k,next){
+  if(fin(w,k))return '<span class="pill d">Done</span>';
+  if(L(w,k)?.done)return '<span class="pill q">Partly</span>';
+  return k===next?'<span class="pill">Next</span>':'';
+}
+function planRow(w,k,next){
+  const s=safe(w,k).s,stopped=!!L(w,k)?.stopped,halt=stopped||barred(w,k),days=DAY.map((d,i)=>'<option value="'+i+'"'+(w.days[k]===i?' selected':'')+'>'+d+'</option>').join('');
+  const inside=halt?para(`Stopped${stopped?'':' for the competition'}. What you logged is kept.`):preview(s),open=s.rest||halt?'':'<div class="row" style="padding:10px 0"><button class="go" data-go="session-'+k+'">Open</button></div>';
+  return `<div class="prow"><select id="day${k}" data-day="${k}" aria-label="Day of ${esc(s.name)}">${days}</select><details><summary><span class="day"><span class="sum">${esc(s.name)}<small>${s.rest?'Rest':s.min+' minutes'}</small></span>${rowState(w,k,next)}</span></summary>${inside}${open}</details></div>`;
 }
 /* the parts of Today */
 // The week was made easier, repeated or its max-outs put off to protect the person. Read from the answers, never from the wording: then the reasons stay open.
@@ -748,6 +772,11 @@ function doneSets(q){
 }
 // Logged sessions whose plan is gone, for example undone on another device meanwhile.
 const orphans=()=>Object.entries(D()).filter(([id,l])=>{if(l?.kind!=='log'||!hasWork(l))return false;const w=D()['week-'+pad(l.n)];return !(id===lid(l.n,l.k)&&w?.kind==='week'&&w.sessions[l.k]&&ofWeek(l,w))}).map(([,l])=>l);
+function looseList(list){
+  if(!list.length)return '';
+  const one=l=>`<details><summary><span class="sum">Week ${l.n}, session ${l.k+1}<small>${l.date?nice(l.date):''}</small></span></summary>${para(esc(l.journal?.text))}`+para((looseLines(l)||'No sets logged.')+(l.own?' '+minsOf(l)+' min.':''),'s')+'</details>';
+  return '<h2>Sessions without a plan</h2>'+para('Logged for a week that was undone, for example on another device. They are kept but do not count.','s')+list.map(one).join('');
+}
 function looseLines(l){
   const some=held,show1=(z,x)=>esc(setTxt(z,x))+(z.d?'':' (not ticked)');
   const one=(rx,sets)=>(rx?esc(X[rx.id].n):'Exercise not known')+': '+sets.filter(some).map(z=>show1(z,rx&&X[rx.id])).join(', ');
@@ -774,6 +803,28 @@ let ui={open:{},edit:{},skip:{}};
 // A set without a repetition is no lift.
 const setsBy=q=>[...doneSets(q).filter(z=>z.sure),...(q.l.replaced||[]).filter(r=>(r.block||r.moved||r.did)&&r.rx&&X[r.rx.id]).map(r=>({id:r.rx.id,rx:r.rx,sets:r.sets||[]}))].map(z=>({id:z.id,sets:z.sets.filter(x=>lifted(z.rx,[x]))})).filter(z=>z.sets.length);
 // What reported pain rules out now, as words; empty when nothing does.
+const para=(text,cls='')=>text?`<p${cls?' class="'+cls+'"':''}>${text}</p>`:'';
+const painNote=no=>no?`<div class="note"><b>Not now: pain in ${esc(no)}.</b><p>Leave this out, and have it checked before you load it again.</p></div>`:'';
+function lastLine(id,here){
+  const was=lastSet(id,here==null?null:W(),here);
+  if(was)return para(`Last time, ${inYear(was.l.date||today())}: <b>${esc(setLong(was.q,id))}</b>`,'last');
+  return para(here==null?'No sets yet.':'No sets before this session.','last');
+}
+// What to watch for. A warm-up in a session gives its own dose, so there the drill names none.
+function advice(id,here){
+  const x=X[id],drill=DRILLS.find(q=>q.id===id),dose=drill&&here==null?'<b>'+drill.d+'.</b> ':'';
+  return (drill?para(dose+drill.c):'')+(x?para(x.c)+(x.side?para('One side, then the other.','s'):''):'');
+}
+function worksLine(id){
+  const list=MOVES.muscles(id),word=X[id]||COND[id]?'Works':'Opens';
+  return list.length?para(`<b>${word}:</b> ${list.join(', ')}.`):'';
+}
+// One sheet for an exercise, wherever it is opened: last time, the figure, the way so far.
+function sheet(id,name,lineFirst){
+  const here=/^session-\d$/.test(route())?curK():null,known=!!X[id]&&!!W(),no=ruledOut(id),line=known?progress(id,Math.min(460,innerWidth-32)-44):'',figure='<div class="big">'+MOVES.svg(id,name,!!no)+'</div>'+(no?'':beats(id)+advice(id,here))+worksLine(id);
+  dialog(name,painNote(no)+(known?lastLine(id,here):'')+(lineFirst?line+figure:figure+line)+para('The figure shows the path of the movement, not every detail.','s')+'<button data-a="close">Close</button>');
+  if(!no)beat(id);
+}
 function ruledOut(id){
   const pain=W()?painOf(W()):[],m=M.find(q=>MOVES.DRILL[q.id].includes(id)),out=m?!drillsNow().includes(m):!!X[id]&&E.banned(id,pain);
   return pain.length&&out?pain.map(a=>E.AREA_N[a]).join(' and '):'';
@@ -808,6 +859,13 @@ function putCond(l,b,bi,v){
 const condLines=(l,name)=>Object.entries(l.cond||{}).flatMap(([bi,q])=>{
   const out={},at=n=>n??name(bi);if(q?.d)out[at(q.dn)]='done';if(q?.t)out[at(textOf(q))]=q.t;
   return Object.entries(out).map(([n,t])=>`${esc(n)}: ${esc(t)}`)});
+// What stands in the field of a test: what was typed, in the unit shown now, or the saved result.
+function testText(q,v,d){
+  if(d)return q.kind==='load'&&d.kg!==kg()?inUnit({value:d.v,dataset:{load:1}},kg()?1/KG:KG):d.v;
+  if(v==null)return '';
+  if(q.kind==='sec')return mmss(v);
+  return q.kind==='load'?show(v):v;
+}
 // A result typed but not saved yet waits here while the person looks something up.
 const testDraft={},draftKey=(id,k=curK())=>[sand?mode:'real',W()?.n,W()?.born,k,id].join();
 const setOf=(l,bi,ii,j)=>l.sets?.[bi+'.'+ii]?.[j]||{};
@@ -821,7 +879,7 @@ function block(w,k,bi){
   if(laterTest(b,l))return `<section class="blk"><h2 style="margin:0">${title(b)}</h2><p>Waits until after your competition.</p></section>`;
   if(b.kind==='test'){
     const q=std[b.std],v=l.tests?.[b.std],d=testDraft[draftKey(b.std)];
-    return `<section class="blk"><header><h2 style="margin:0">${title(b)}</h2>${min}</header><div class="dr">${fig(LIB.TEST_ITEM[b.std]||'run',q.n)}<p>${esc(b.how)}</p></div><div class="row" style="align-items:end"><label class="f" style="margin:0">${HINT(q)}<input id="t-${b.std}" ${q.kind==='load'?'data-load':''} autocomplete="off" inputmode="${q.kind==='sec'?'text':'decimal'}" value="${esc(d?(q.kind==='load'&&d.kg!==kg()?inUnit({value:d.v,dataset:{load:1}},kg()?1/KG:KG):d.v):v==null?'':q.kind==='sec'?mmss(v):q.kind==='load'?show(v):v)}"></label><button data-a="test" data-b="${bi}" data-id="${b.std}">${v==null||d?'Save result':'Saved, change it'}</button></div><p class="err" id="te-${b.std}" role="alert"></p></section>`;
+    return `<section class="blk"><header><h2 style="margin:0">${title(b)}</h2>${min}</header><div class="dr">${fig(LIB.TEST_ITEM[b.std]||'run',q.n)}<p>${esc(b.how)}</p></div><div class="row" style="align-items:end"><label class="f" style="margin:0">${HINT(q)}<input id="t-${b.std}" ${q.kind==='load'?'data-load':''} autocomplete="off" inputmode="${q.kind==='sec'?'text':'decimal'}" value="${esc(testText(q,v,d))}"></label><button data-a="test" data-b="${bi}" data-id="${b.std}">${v==null||d?'Save result':'Saved, change it'}</button></div><p class="err" id="te-${b.std}" role="alert"></p></section>`;
   }
   if(b.kind==='cond'){
     const q=condOf(l,b,bi);
@@ -1014,13 +1072,25 @@ function adoptCard(){
 }
 let tt;const toast=t=>{$('#toast').textContent=t;clearTimeout(tt);tt=setTimeout(()=>{$('#toast').textContent=''},5500)};
 // The best set of every session as a line: the same picture wherever an exercise is opened.
+const measured=(x,load)=>{
+  if(load)return ' '+U();
+  if(x.t==='sec')return ' s';
+  return x.unit==='m'?' m':' reps';
+};
+function bestOf(q,id,load){
+  const all=setsBy(q).filter(z=>z.id===id).flatMap(z=>z.sets).map(z=>load?E.e1(+z.w||0,Math.min(12,+z.r||0)):+z.r||0);
+  return Math.max(0,...all);
+}
 function progress(id,width){
-  const x=X[id],pts=[],load=x.t==='load'&&x.unit!=='m',c=v=>load&&kg()?v/KG:v;
-  for(const x of logged().reverse()){let b=0;for(const q of setsBy(x))if(q.id===id)for(const z of q.sets)b=Math.max(b,load?E.e1(+z.w||0,Math.min(12,+z.r||0)):+z.r||0);if(b)pts.push({b:Math.round(c(b)),n:x.w.n})}
+  const x=X[id],load=x.t==='load'&&x.unit!=='m',un=measured(x,load),pts=logged().reverse().map(q=>({b:bestOf(q,id,load),n:q.w.n})).filter(q=>q.b).map(q=>({b:Math.round(load&&kg()?q.b/KG:q.b),n:q.n}));
   if(!pts.length)return '';
-  if(pts.length<2)return `<h3>Progress</h3><p class="s">${load?'Estimated 1RM':'Best set'} ${pts[0].b}${load?' '+U():x.t==='sec'?' s':x.unit==='m'?' m':' reps'}. The line starts with your second session.</p>`;
-  const W0=Math.max(236,width),H=200,mx=Math.max(...pts.map(p=>p.b)),mn=Math.min(...pts.map(p=>p.b)),X0=i=>pts.length<2?W0/2:36+i*(W0-72)/(pts.length-1),Y=v=>mx===mn?H/2-10:48+(mx-v)/(mx-mn)*(H-110),un=load?' '+U():x.t==='sec'?' s':x.unit==='m'?' m':' reps',lab=[0,pts.length-1].filter((v,i,a)=>a.indexOf(v)===i),anc=i=>i?'end':pts.length<2?'middle':'start';
-  return `<h3>Progress</h3><small>${load?'Estimated 1RM from your best set each session':'Best set each session'}</small><svg class="hist" viewBox="0 0 ${W0} ${H}" role="img" aria-label="${esc(x.n)} from ${pts[0].b} to ${pts.at(-1).b}${un}"><path d="M16 ${H-34}H${W0-16}" stroke="var(--edge)"/><path d="M16 48H${W0-16}M16 ${(48+H-34)/2}H${W0-16}" stroke="var(--edge)" stroke-dasharray="3 4" opacity=".6"/><polyline fill="none" stroke="var(--mark)" stroke-width="3" points="${pts.map((p,i)=>X0(i)+','+Y(p.b)).join(' ')}"/>${pts.map((p,i)=>`<circle cx="${X0(i)}" cy="${Y(p.b)}" r="4.5" fill="${i===pts.length-1?'var(--red)':'var(--mark)'}"><title>Week ${p.n}: ${p.b}${un}</title></circle>`).join('')}${lab.map(i=>`<text class="v" x="${X0(i)}" y="${Y(pts[i].b)-13}" text-anchor="${anc(i)}">${pts[i].b}${un}</text><text x="${X0(i)}" y="${H-12}" text-anchor="${anc(i)}">Week ${pts[i].n}</text>`).join('')}</svg>`;
+  const what=load?'Estimated 1RM':'Best set';
+  if(pts.length<2)return '<h3>Progress</h3>'+para(`${what} ${pts[0].b}${un}. The line starts with your second session.`,'s');
+  const all=pts.map(q=>q.b),mx=Math.max(...all),mn=Math.min(...all),W0=Math.max(236,width),H=200,end=pts.length-1;
+  const X0=i=>36+i*(W0-72)/end,Y=v=>mx===mn?H/2-10:48+(mx-v)/(mx-mn)*(H-110);
+  const dots=pts.map((q,i)=>`<circle cx="${X0(i)}" cy="${Y(q.b)}" r="4.5" fill="var(--${i===end?'red':'mark'})"><title>Week ${q.n}: ${q.b}${un}</title></circle>`).join('');
+  const names=[0,end].map(i=>`<text class="v" x="${X0(i)}" y="${Y(pts[i].b)-13}" text-anchor="${i?'end':'start'}">${pts[i].b}${un}</text><text x="${X0(i)}" y="${H-12}" text-anchor="${i?'end':'start'}">Week ${pts[i].n}</text>`).join('');
+  return `<h3>Progress</h3><small>${load?what+' from your best set':what} each session</small><svg class="hist" viewBox="0 0 ${W0} ${H}" role="img" aria-label="${esc(x.n)} from ${pts[0].b} to ${pts[end].b}${un}"><path d="M16 ${H-34}H${W0-16}" stroke="var(--edge)"/><path d="M16 48H${W0-16}M16 ${(48+H-34)/2}H${W0-16}" stroke="var(--edge)" stroke-dasharray="3 4" opacity=".6"/><polyline fill="none" stroke="var(--mark)" stroke-width="3" points="${pts.map((q,i)=>X0(i)+','+Y(q.b)).join(' ')}"/>${dots}${names}</svg>`;
 }
 
 /* ---------- rest timer ---------- */
@@ -1285,8 +1355,7 @@ const A={
     for(const [id,k,v] of open){const el=document.getElementById(id);if(el)el[k]=v}
     view.parentNode.querySelector('.unit')?.focus({preventScroll:true});
   },
-  // One sheet for an exercise, wherever it is opened: last time, the figure, the way so far.
-  how(b){const id=b.dataset.id,x=X[id],here=/^session-\d$/.test(route())?curK():null,was=x&&W()?lastSet(id,here==null?null:W(),here):null,line=x&&W()?progress(id,Math.min(460,innerWidth-32)-44):'',dr=DRILLS.find(q=>q.id===id),up=!!b.dataset.line,no=ruledOut(id);dialog(b.dataset.name,`${no?`<div class="note"><b>Not now: pain in ${esc(no)}.</b><p>Leave this out, and have it checked before you load it again.</p></div>`:''}${x&&W()?`<p class="last">${was?`Last time, ${inYear(was.l.date||today())}: <b>${esc(setLong(was.q,id))}</b>`:here!=null?'No sets before this session.':'No sets yet.'}</p>`:''}${up?line:''}<div class="big">${MOVES.svg(id,b.dataset.name,!!no)}</div>${no?'':beats(id)}${dr&&!no?`<p>${here==null?`<b>${dr.d}.</b> `:''}${dr.c}</p>`:''}${x&&!no?`<p>${x.c}</p>${x.side?'<p class="s">One side, then the other.</p>':''}`:''}${MOVES.muscles(id).length?`<p><b>${x||COND[id]?'Works':'Opens'}:</b> ${MOVES.muscles(id).join(', ')}.</p>`:''}${up?'':line}<p class="s">The figure shows the path of the movement, not every detail.</p><button data-a="close">Close</button>`);if(!no)beat(id)},
+  how(b){sheet(b.dataset.id,b.dataset.name,!!b.dataset.line)},
   phase(b){
     const g=$('#dlg .big svg'),q=phases(b.dataset.id)[+b.dataset.i];g.dataset.held=1;MOVES.hold(g,q.at);figState(false);
     $('#dlg').querySelectorAll('.beat button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#cue').innerHTML=`<b>${q.name}.</b> ${LIB.CUES[b.dataset.id]?.[q.name]||'Look at the position, then go on.'}${LIB.CUES[b.dataset.id]?.[q.name]?'.':''}`;
@@ -1458,7 +1527,12 @@ document.addEventListener('change',e=>{
 });
 function survey(raw){
   const f=new FormData($('#fc')),b=E.parseNum(f.get('bw')),hurt=f.get('hurt')||undefined,own=f.get('bw')!==$('#bw').dataset.was;
-  return {feel:f.get('feel')||undefined,sore:+f.get('sore')||undefined,areas:f.getAll('areas'),hurt,rep:$('#fc').dataset.rep||undefined,pain:hurt==='yes'?f.getAll('pain'):[],days:f.getAll('days').map(Number),mat:+f.get('mat')||0,bw:raw?(own?f.get('bw'):undefined):!own?null:b>=30&&b<=250?b*KG:NaN,note:f.get('note'),postpone:!!f.get('postpone'),skipTests:!!f.get('skipTests')};
+  const weight=()=>{
+    if(raw)return own?f.get('bw'):undefined;
+    if(!own)return null;
+    return b>=30&&b<=250?b*KG:Number.NaN;
+  };
+  return {feel:f.get('feel')||undefined,sore:+f.get('sore')||undefined,areas:f.getAll('areas'),hurt,rep:$('#fc').dataset.rep||undefined,pain:hurt==='yes'?f.getAll('pain'):[],days:f.getAll('days').map(Number),mat:+f.get('mat')||0,bw:weight(),note:f.get('note'),postpone:!!f.get('postpone'),skipTests:!!f.get('skipTests')};
 }
 const FORMS={
   fh(f){
