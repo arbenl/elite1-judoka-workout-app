@@ -220,11 +220,14 @@ function finalize(s,p){
   }
 }
 // Sharp pain: nothing that loads the area stays, in any part of the session.
+const PAIN_HOW='Five minutes of easy movement that does not touch the sore area. Stop if it hurts.';
+// A warm-up written before the pain was known may still load the area in its words.
+const staleWarm=(s,pain)=>pain.length>0&&!s.rest&&s.blocks.some(b=>b.kind==='warm'&&b.label==='Warm-up'&&b.how!==PAIN_HOW);
 function applyPain(s,pain,p,lift){
   const cond=['run','bike','hill'].filter(m=>pain.every(a=>PAIN_COND[a].includes(m))),tracks=new Set(M.map(m=>m.id).filter(t=>pain.every(a=>PAIN_TRACK[a].includes(t))));
   s.blocks=s.blocks.filter(b=>{
     if(b.kind==='warm'){
-      b.how='Five minutes of easy movement that does not touch the sore area. Stop if it hurts.';
+      b.how=PAIN_HOW;
       b.drills=(b.drills||[]).filter(d=>tracks.has(d.track));
       return true;
     }
@@ -335,7 +338,7 @@ const worked=(q,it)=>!!q&&!!q.d&&+q.r>0&&(!it?.load||+q.w>0);
 // Was the work of a session really logged? A tick on the last page is not enough.
 function evidence(s,l){
   if(!l)return false;
-  if(s.test)return s.blocks.every(b=>!b.std||l.tests?.[b.std]!=null);
+  if(s.test)return whole0(s).blocks.every(b=>!b.std||l.tests?.[b.std]!=null); // also what waits for now
   let want=0,did=0;
   s.blocks.forEach((b,bi)=>{if(strength(b))b.items.forEach((it,ii)=>{const k=itemKey(bi,ii);want+=b.rounds;if(rxSame(l.rx?.[k],rxOf(b,ii)))did+=Math.min(b.rounds,(l.sets?.[k]||[]).filter(q=>worked(q,it)).length)})});
   if(want)return did>=want/2;
@@ -386,8 +389,10 @@ function testReady(pairs,sv){
 // Version 1 did not number its test sessions, so the number follows from what they test.
 const TEST_OF={vj:0,bj:0,bs:0,pu:0,sn:1,fs:1,ps:1,pc:2,bn:2,gi:2,dl:3,pl:3,cp:3};
 const testNo=s=>s.t??TEST_OF[s.blocks.find(b=>b.std)?.std];
+// The session before a competition made it smaller.
+const whole0=s=>s.full&&Array.isArray(s.full.blocks)?s.full:s;
 // A test session is finished when every standard in it has a result.
-const testsLeft=(w,logs)=>w.test?[...new Set([...w.sessions.filter((s,k)=>s.blocks.some(b=>b.std&&logs[k]?.tests?.[b.std]==null)).map(testNo),...(w.left||[])])]:(w.left||[]);
+const testsLeft=(w,logs)=>w.test?[...new Set([...w.sessions.map((s,k)=>[whole0(s),k]).filter(([s,k])=>s.blocks.some(b=>b.std&&logs[k]?.tests?.[b.std]==null)).map(([s])=>testNo(s)),...(w.left||[])])]:(w.left||[]);
 function autoAdjust(sv,week,logs){
   const L=readLogs(week,logs), n=L.of||1, why=[], pain=(sv.pain||[]).filter(a=>AREAS.includes(a));
   let step=1,vol=week.vol||0,count=clamp(sv.days?.length||week.sessions.length,2,4),cond=0,ease=[],hold=false;const lift={};
@@ -397,7 +402,8 @@ function autoAdjust(sv,week,logs){
   if(sv.feel==='easy'&&L.rpe>=8.5){why.shift();step=1;vol=week.vol||0;why.push(`Your sessions averaged ${L.rpe.toFixed(1)} effort, so I kept it to one step despite the easy rating.`)}
   if(sv.sore>=4){if(step>1){step=1;why.shift();why.push('Loads move up one step, not two, because you are still sore.')}vol=Math.min(vol,sv.sore>=5?-2:-1);why.push('Soreness is high, so volume comes down until you recover.')}
   if(sv.feel==='hard'&&sv.sore>=4&&count>3){count=3;why.push('Too hard and very sore together drops you to three sessions this week.')}
-  if(!week.test&&L.done<n/2){if(sv.feel!=='hard')why.shift();hold=true;step=0;vol=Math.min(vol,0);why.push(`You logged enough work in ${L.done} of ${n} sessions, so this week repeats that week before moving on.`)}
+  if(!week.test&&!L.of){why.shift();hold=true;step=0;vol=Math.min(vol,0);why.push('Last week was rest, so this week picks up the plan where it was.')}
+  else if(!week.test&&L.done<n/2){if(sv.feel!=='hard')why.shift();hold=true;step=0;vol=Math.min(vol,0);why.push(`You logged enough work in ${L.done} of ${n} sessions, so this week repeats that week before moving on.`)}
   if(sv.areas?.length&&sv.sore>=3){ease=sv.areas.filter(a=>AREAS.includes(a));if(ease.length)why.push(`Lighter work for: ${ease.map(a=>AREA_N[a]).join(', ')}.`)}
   if(sv.mat>=4){cond=-1;why.push(`${sv.mat} mat sessions already cover a lot of conditioning, so the finishers are shorter.`)}
   for(const k in L.lifts){if(L.lifts[k]<0){lift[k]=-.05;why.push(`${std[k].n}: missed reps, so it drops 5%.`)}else if(L.lifts[k]>0&&step>0&&!pain.length){lift[k]=.025;why.push(`${std[k].n}: you beat the target, so it gets an extra 2.5%.`)}}
@@ -502,6 +508,10 @@ function writeCycle({p,past=[],n,len=6,weeksSinceTest=0}){
   if(past.length&&!hadEngine&&!cp.est&&cp.ratio<.92)b=cp;
   b=b||g.find(q=>WORK.includes(q.id));
   const pc=q=>Math.round(q.ratio*100)+'%';
+  if(a.est&&b.est&&!past.length){ // guesses are no weaknesses
+    b=g.find(q=>q.id==='pu');
+    return finishCycle({kind:'cycle',n,focus:[a.id,b.id],blocks:[{type:'build',len},{type:'peak',len}],why:[`You start with a balanced base: ${std[a.id].n.toLowerCase()} and pull-ups lead, and everything else is trained every week.`,'Add tested numbers under Standards whenever you have them. The next cycle then starts from your real gaps.']},weeksSinceTest);
+  }
   why.push(`${std[a.id].n} is at ${pc(a)} of its goal and has the most carryover to your other lifts, so it leads this cycle.`);
   why.push(`${std[b.id].n} is at ${pc(b)}, so it is the endurance focus${b.id==='cp'?' and gets a full conditioning block':''}.`);
   const blocks=b.id==='cp'?[{type:'engine',len},{type:'peak',len}]:[{type:'build',len},{type:'peak',len}];
@@ -565,7 +575,7 @@ function easeTo(w,limit,p,pain=[]){
 }
 function safeTest(s,p,pain,known){
   const keep=s.blocks.filter(b=>!b.std||mayTest(b.std,p,known));
-  if(keep.length===s.blocks.length&&!validate({sessions:[s]},p,pain).length)return {s,changed:false};
+  if(keep.length===s.blocks.length&&!staleWarm(s,pain)&&!validate({sessions:[s]},p,pain).length)return {s,changed:false};
   const t={...clone(s),t:testNo(s),blocks:clone(keep)};
   if(pain.length)applyPain(t,pain,p,{}); // warm-up and drills as well
   if(!t.blocks.some(b=>b.std)){
@@ -644,7 +654,7 @@ function judge(s,p,pain,known){
   if(s.test)return safeTest(s,p,pain,known);
   // Only a test session, with its rest days and its own checks, may ask for a maximum lift.
   const maximum=b=>b.kind==='test'&&std[b.std]?.kind==='load',odd=s.blocks.some(maximum);
-  if(!odd&&!validate({sessions:[s]},p,pain).length)return {s,changed:false};
+  if(!odd&&!staleWarm(s,pain)&&!validate({sessions:[s]},p,pain).length)return {s,changed:false};
   const t=clone(s);
   if(odd){
     t.blocks=t.blocks.filter(b=>!maximum(b));
@@ -671,5 +681,55 @@ function judge(s,p,pain,known){
   lighten(t,p,pain);finalize(t,p);fit(t,pain);
   return {s:t,changed:true,left:validate({sessions:[t]},p,pain)};
 }
-globalThis.ENG={kilos,mostLoad,testNo,mayTest,easeTo,safeSession,worked,parseNum,inRange,implausible,view,capLoad,banned,allowed,swapOptions,swapIn,validate,finalize,spacedDays,testWait,rxOf,rxSame,evidence,isDone,strength,liftWeeks,testReady,testsLeft,slotFor,noHarder,AREAS,AREA_N,BLOCK,C,CAP,FLOOR,HEAVY,WORK,e1,fromOne,goal,shown,ratio,blockMin,sessionMin,build,testWeek,itemKey,readLogs,autoAdjust,clampAdj,swapItem,cycleLen,makeWeek,nextSlot,advance,rankGaps,writeCycle,finishCycle,clampCycle,fit};
+/* ---------- a competition ahead ---------- */
+// Cautious coaching defaults, not measured limits. Strictest first: no lifting on the day, the day
+// before and the day after; easy movement only three and two days before; half the sets from ten
+// days before; no maximal tests in the last two weeks.
+const PHASES=['off','easy','half','calm'];
+function nearEvent(day,events){
+  let best=null;
+  for(const date of events){
+    const d=dayNo(date)-dayNo(day);if(d<-1||d>14)continue;
+    const phase=d<=1?'off':d<=3?'easy':d<=10?'half':'calm';
+    if(!best||PHASES.indexOf(phase)<PHASES.indexOf(best.phase))best={phase,d,date};
+  }
+  return best;
+}
+function taper(s,near,has={}){
+  if(s.rest)return s;
+  if(near.phase==='off')return restDay(s,near.d<0?'The day after a competition is for recovery.':'No lifting on the day of a competition or the day before.').s;
+  if(near.phase==='easy')return restDay(s,'Easy technique and mobility only. The lifting is done, now arrive fresh.').s;
+  const half=near.phase==='half',t=clone(s);
+  t.blocks=t.blocks.filter(b=>!(b.kind==='test'&&has[b.std]==null)&&!(half&&b.kind==='cond'));
+  if(!trains(t))return restDay(s,'Tests and hard finishers wait until after your competition.').s;
+  if(half)for(const b of t.blocks)if(LIFTS.has(b.kind))b.rounds=Math.ceil(b.rounds/2);
+  t.min=sessionMin(t);
+  return t;
+}
+const steady=v=>JSON.stringify(v,(k,o)=>o&&typeof o==='object'&&!Array.isArray(o)?Object.fromEntries(Object.entries(o).sort(([a],[b])=>a<b?-1:1)):o);
+// Swaps made in a shortened session are kept beside it: [{at,b,in,i,from,item}],
+// at: which swap of the log it was, b, in and i: the block, its name and the place, from: the exercise that stood there.
+function swapped(s,sw,p,pain){
+  if(!Array.isArray(sw)||!sw.length||s.rest)return s;
+  const t=clone(s);
+  for(const q of sw){
+    const item=soundItem(q?.item);if(!item||!allowed(item.id,p,pain)||tooHeavy(item,p))continue;
+    const has=b=>LIFTS.has(b.kind)&&b.items.some(i=>i.id===q.from),here=b=>!!b&&has(b)&&b.items[q.i]?.id===q.from&&b.label===q.in,own=Number.isInteger(q.b)?t.blocks[q.b]:null,b=here(own)?own:t.blocks.find(here)||t.blocks.find(has);if(!b)continue;
+    b.items[b.items[q.i]?.id===q.from?q.i:b.items.findIndex(i=>i.id===q.from)]=clone(item);if(b.kind==='complex')b.kind='superset';
+  }
+  finalize(t,p);
+  return t;
+}
+// The session for one day. It is always worked out from the whole session (full), so a date or a pain
+// report that goes away gives the plan back, and nothing is halved twice. was: the pain the week was
+// written with. The phase a session was fitted to stays with it, also while pain makes it a day of rest. has: test results that are there already, which stay.
+function sessionFor(s,p,pain,known,near,was=pain,has={}){
+  if(!near&&!s.full&&!s.test&&steady(pain)===steady(was))return safeSession(s,p,pain,known);
+  const {full,near:_,sw,...bare}=s,base=whole0(s)===s?bare:clone(full);delete base.full;delete base.near;delete base.sw;
+  const own=x=>swapped(x,sw,p,pain),plain=own(safeSession(base,p,was,known).s),r=steady(pain)===steady(was)?plain:own(safeSession(base,p,pain,known).s),t=near?taper(r,near,has):r;
+  const stds=x=>x.blocks.filter(b=>b.std&&b.kind==='test').length,less=steady(t)!==steady(plain)||(base.test&&stds(t)<stds(base));
+  const want=less?{...t,full:base,...(sw?{sw}:{}),...(near&&(steady(t)!==steady(r)||s.near===near.phase)?{near:near.phase}:{})}:plain;
+  return {s:want,changed:steady(want)!==steady(s),left:[]};
+}
+globalThis.ENG={whole:whole0,nearEvent,sessionFor,kilos,mostLoad,testNo,mayTest,easeTo,safeSession,worked,parseNum,inRange,implausible,view,capLoad,banned,allowed,swapOptions,swapIn,validate,finalize,spacedDays,testWait,rxOf,rxSame,evidence,isDone,strength,liftWeeks,testReady,testsLeft,slotFor,noHarder,AREAS,AREA_N,BLOCK,C,CAP,FLOOR,HEAVY,WORK,e1,fromOne,goal,shown,ratio,blockMin,sessionMin,build,testWeek,itemKey,readLogs,autoAdjust,clampAdj,swapItem,cycleLen,makeWeek,nextSlot,advance,rankGaps,writeCycle,finishCycle,clampCycle,fit};
 }

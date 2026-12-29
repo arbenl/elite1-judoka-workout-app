@@ -12,12 +12,26 @@ const goodItem=i=>obj(i)&&has(X,i.id)&&(i.reps!=null||i.sec!=null)&&(i.reps==nul
 // The block as it was before a swap: Undo swap puts it into the plan again.
 const goodOld=b=>obj(b)&&KINDS.includes(b.kind)&&!['warm','cond','test'].includes(b.kind)&&text(b.label,200)&&int(b.rounds,1,60)&&num(b.rest,0,900)&&(b.min===undefined||num(b.min,0,120))&&['how','drills','std','work','off'].every(k=>b[k]===undefined)&&Array.isArray(b.items)&&b.items.length>0&&b.items.every(goodItem);
 const goodSets=a=>Array.isArray(a)&&a.length<=60&&a.every(s=>obj(s)&&['w','r'].every(k=>s[k]===undefined||s[k]===''||num(s[k],0,5000)));
+function goodSession(s,id){
+  need(s?.sw===undefined||(Array.isArray(s.sw)&&s.sw.length<=1000&&s.sw.every(q=>obj(q)&&has(X,q.from)&&(q.at===undefined||num(q.at,0,1e14))&&(q.b===undefined||int(q.b,0,50))&&(q.in===undefined||text(q.in,200))&&(q.i===undefined||int(q.i,0,50))&&goodItem(q.item))),id+' has a swap that is not valid');
+  need(obj(s)&&text(s.name,200)&&num(s.min,0,300)&&Array.isArray(s.blocks)&&s.blocks.length<=20,id+' has a damaged session');
+  for(const b of s.blocks){
+    need(obj(b)&&KINDS.includes(b.kind)&&text(b.label,200)&&int(b.rounds,1,60)&&(b.how===undefined||text(b.how,2000)),id+' has a damaged block');
+    need(b.min===undefined||num(b.min,0,120),id+' has a damaged block');
+    need(b.kind!=='test'||has(std,b.std),id+' tests something unknown');
+    need(b.kind!=='cond'||(num(b.work,0,3600)&&num(b.off,0,3600)),id+' has damaged conditioning');
+    need((b.drills||[]).every(q=>M.some(m=>m.id===q.track)&&int(q.level,0,20)),id+' has an unknown drill');
+    need((b.items||[]).every(goodItem),id+' has an exercise that is not valid');
+    need(['warm','cond','test'].includes(b.kind)||(b.items?.length>0&&num(b.rest,0,900)),id+' has an empty block');
+  }
+}
 const CHECK={
   profile(d){
     need(num(d.bw,60,560),'the bodyweight is out of range');need(obj(d.v),'the profile has no numbers');
     for(const k in d.v)need(has(std,k)&&num(d.v[k],0,6000),'a standard in the profile is not valid');
     for(const k of ['est','v0','ok','tested','trained'])need(d[k]===undefined||obj(d[k]),'the profile is damaged');
     need(d.unit===undefined||['lb','kg'].includes(d.unit),'the unit is unknown');
+    need(d.events===undefined||(obj(d.events)&&Object.keys(d.events).length<=1000&&Object.keys(d.events).every(date)),'a competition date is not valid');
   },
   mob(d){
     need(obj(d.lv)&&obj(d.days),'the mobility log is damaged');
@@ -41,18 +55,8 @@ const CHECK={
     need(d.resume===undefined||(obj(d.resume)&&int(d.resume.cycle,1,9999)&&has(all,'cycle-'+d.resume.cycle)&&int(d.resume.b,0,2)&&int(d.resume.wk,0,20)&&num(d.resume.ph,0,20)&&obj(d.resume.lift)),id+' is damaged');
     need(d.left===undefined||(Array.isArray(d.left)&&d.left.every(n=>int(n,0,3))),id+' is damaged');
     need(d.why===undefined||(Array.isArray(d.why)&&d.why.every(t=>text(t,2000))),id+' is damaged');
-    for(const s of d.sessions){
-      need(obj(s)&&text(s.name,200)&&num(s.min,0,300)&&Array.isArray(s.blocks)&&s.blocks.length<=20,id+' has a damaged session');
-      for(const b of s.blocks){
-        need(obj(b)&&KINDS.includes(b.kind)&&text(b.label,200)&&int(b.rounds,1,60)&&(b.how===undefined||text(b.how,2000)),id+' has a damaged block');
-        need(b.min===undefined||num(b.min,0,120),id+' has a damaged block');
-        need(b.kind!=='test'||has(std,b.std),id+' tests something unknown');
-        need(b.kind!=='cond'||(num(b.work,0,3600)&&num(b.off,0,3600)),id+' has damaged conditioning');
-        need((b.drills||[]).every(q=>M.some(m=>m.id===q.track)&&int(q.level,0,20)),id+' has an unknown drill');
-        need((b.items||[]).every(goodItem),id+' has an exercise that is not valid');
-        need(['warm','cond','test'].includes(b.kind)||(b.items?.length>0&&num(b.rest,0,900)),id+' has an empty block');
-      }
-    }
+    for(const s of d.sessions){goodSession(s,id);if(s.full!==undefined)goodSession(s.full,id)}
+    need(d.hurt===undefined||(obj(d.hurt)&&(d.hurt.was===undefined||(Array.isArray(d.hurt.was)&&d.hurt.was.every(AREA)))),id+' is damaged');
   },
   log(d,id,all){
     // The plan may be gone (undone on another device): then the log stands alone and is kept.
@@ -63,9 +67,10 @@ const CHECK={
     need(d.sets===undefined||obj(d.sets),id+' is damaged');
     for(const k in d.sets||{})need(at(k)&&goodSets(d.sets[k]),id+' has sets that fit no exercise');
     for(const k in d.rx||{})need(goodRx(d.rx[k]),id+' has a damaged prescription');
-    need(d.replaced===undefined||(Array.isArray(d.replaced)&&d.replaced.every(q=>obj(q)&&goodSets(q.sets||[])&&(!q.rx||goodRx(q.rx))&&(!q.block||goodOld(q.block)))),id+' is damaged');
+    need(d.replaced===undefined||(Array.isArray(d.replaced)&&d.replaced.every(q=>obj(q)&&goodSets(q.sets||[])&&(!q.rx||goodRx(q.rx))&&(!q.block||goodOld(q.block))&&(q.text===undefined||text(q.text,2000)))),id+' is damaged');
     for(const k in d.tests||{})need(has(std,k)&&num(d.tests[k],0,6000),id+' has a test result that is not valid');
     need((d.mins==null||num(d.mins,-1e7,1e7))&&(d.own==null||num(d.own,1,300)),id+' has a duration that is not valid');need(d.t1==null||num(d.t1,0,1e14),id+' has a time that is not valid');
+    need(d.stopped===undefined||date(d.stopped),id+' has no valid date');need(d.hurt===undefined||(obj(d.hurt)&&Object.keys(d.hurt).every(k=>/^\d{1,15}$/.test(k)&&obj(d.hurt[k])&&Object.keys(d.hurt[k]).every(AREA))),id+' is damaged');
     const j=d.journal;need(j===undefined||(obj(j)&&(j.text===undefined||text(j.text,50000))&&(j.rpe==null||num(j.rpe,1,10))),id+' has a damaged journal');
   },
   std(d,id){need(has(std,d.id)&&num(d.raw,0,6000)&&num(d.one,0,6000)&&date(d.date),id+' is not valid')}

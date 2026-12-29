@@ -138,7 +138,7 @@ test('a max-out week written by version 1 can be picked up again, and half-done 
  const again=E.testWeek(P(),{},{which:[0],had:['vj']});A.deepEqual(again[0].blocks.filter(b=>b.std).map(b=>b.std),['bj','bs','pu'])});
 test('every exercise, drill, test and conditioning block has a moving figure',()=>{
  require('../moves.js');const need=[...Object.keys(X),...Object.values(LIB.TEST_ITEM),'run','bike','hill',...LIB.M.flatMap(m=>{A.equal(MOVES.DRILL[m.id].length,m.lv.length);return MOVES.DRILL[m.id]})];
- for(const id of need){A.ok(MOVES.has(id),id);const v=MOVES.svg(id,'a<b');A.ok(v.includes('data-u='),id+' does not move');A.doesNotMatch(v,/NaN|undefined|Infinity|§/);A.ok(v.includes('a&lt;b'));A.ok(v.length<17000,id+v.length);const q=MOVES.svg(id,'',true);A.ok(!/data-(u|mv)=/.test(q)&&!/NaN|undefined/.test(q),id)}
+ for(const id of need){A.ok(MOVES.has(id),id);const v=MOVES.svg(id,'a<b');A.ok(v.includes('data-u='),id+' does not move');A.doesNotMatch(v,/NaN|undefined|Infinity|§/);A.ok(v.includes('a&lt;b'));A.ok(v.length<24000,id+v.length);/* eight at once hold 60 pictures a second on a phone four times slower */ const q=MOVES.svg(id,'',true);A.ok(!/data-(u|mv)=/.test(q)&&!/NaN|undefined/.test(q),id)}
  const ids=v=>[...v.matchAll(/ id="([^"]+)"/g)].map(m=>m[1]),two=[...ids(MOVES.svg('bs')),...ids(MOVES.svg('bs'))];A.equal(new Set(two).size,two.length); // two pictures on a page never share a colour
  A.equal(MOVES.svg('constructor'),'')});
 test('squat and deadlift keep both feet planted and the load over mid-foot',()=>{
@@ -256,6 +256,31 @@ test('doing exactly what the screen says is neither a miss nor a gain, in both u
   for(const w of [s,lb]){A.equal(read(lb,{w,r:3}),-1);A.equal(read(lb,{w,r:7}),1)}
   A.equal(read(lb,{w:lb*1.03+.6}),1,lb+' and more');A.equal(read(lb,{w:Math.min(s,lb)*.9}),-1,lb+' and less')}
  A.equal(read(55,{w:50}),-1);A.equal(read(55,{w:44.09}),-1);A.equal(read(55,{w:55.12}),0);A.equal(read(50,{w:46,s:45}),-1)});
+test('a competition date protects the days before and after it, strictest first',()=>{
+ const at=(d,...e)=>{const n=E.nearEvent(d,e);return n?.phase||''};const day=n=>new Date(Date.UTC(2027,1,20)-n*864e5).toISOString().slice(0,10),e='2027-02-20';
+ A.deepEqual([15,14,11,10,5,4,3,2,1,0,-1,-2].map(n=>at(day(n),e)),['','calm','calm','half','half','half','easy','easy','off','off','off','']);
+ A.equal(at('2027-02-21',e,'2027-03-03'),'off');A.equal(at('2027-02-23',e,'2027-03-03'),'half')});
+test('a session before a competition is always worked out from the whole one',()=>{
+ const p=P(),lifts=s=>s.blocks.filter(b=>E.strength(b)),near=(phase,d)=>({phase,d,date:'2027-02-20'});
+ for(const pain of [[],['legs']])for(const type of ['build','peak','engine'])for(const s of wk({pain,cycle:cyc({blocks:[{type,len:6}]})}).sessions){
+  const half=E.sessionFor(s,p,pain,{},near('half',7)),stored=JSON.parse(JSON.stringify(half.s));if(s.rest){A.equal(half.changed,false);continue}
+  A.ok(half.changed);A.deepEqual(stored.full,JSON.parse(JSON.stringify(s)));A.deepEqual(E.validate({sessions:[stored]},p,pain),[]);
+  if(!stored.rest){A.deepEqual(lifts(stored).map(b=>b.rounds),lifts(s).map(b=>Math.ceil(b.rounds/2)));A.deepEqual(lifts(stored).flatMap(b=>b.items.map(i=>i.load)),lifts(s).flatMap(b=>b.items.map(i=>i.load)));A.ok(!stored.blocks.some(b=>['cond','test'].includes(b.kind)));A.ok(stored.min<s.min)}
+  A.equal(E.sessionFor(stored,p,pain,{},near('half',6)).changed,false,'not halved twice');
+  const easy=E.sessionFor(stored,p,pain,{},near('easy',3)).s;A.equal(easy.rest,true);A.deepEqual(easy.full,stored.full);
+  const back=E.sessionFor(JSON.parse(JSON.stringify(easy)),p,pain,{},null);A.ok(back.changed);A.deepEqual(back.s,s)}
+ const t=E.testWeek(p)[0],calm=E.sessionFor(t,p,[],{},near('calm',12)).s;A.equal(calm.rest,true);A.deepEqual(E.testsLeft({test:true,sessions:[calm]},[]),[0]);
+ const hurt=E.sessionFor({...E.sessionFor(wk().sessions[0],p,[],{},near('half',7)).s},p,['legs'],{},near('half',7)).s;A.deepEqual(E.validate({sessions:[hurt]},p,['legs']),[]);A.ok(!items({sessions:[hurt]}).some(i=>E.banned(i.id,['legs'])))});
+test('tests taken out for pain are still owed, and come back with the area',()=>{
+ const p=P(),all=E.testWeek(p),cut=all.map(s=>JSON.parse(JSON.stringify(E.sessionFor(s,p,E.AREAS,{},null).s)));A.ok(cut.every(s=>s.rest&&s.full));
+ A.deepEqual(E.testsLeft({test:true,sessions:cut},[]),[0,1,2,3]);cut.forEach((s,i)=>{A.equal(E.sessionFor(s,p,E.AREAS,{},null).changed,false);const back=E.sessionFor(s,p,[],{},null);A.ok(back.changed);A.deepEqual(back.s,all[i])})});
+test('a damaged swap, phase or whole session is passed over, never a crash',()=>{
+ const p=P(),s=wk().sessions[0],id=s.blocks.find(b=>b.items.length).items[0].id,item={id:'goblet',reps:8,load:40},bad=[null,'length','at','constructor',-1,1.5,1e9,{},[],true,'x'];
+ for(const n of bad)for(const pain of [[],['grip']])for(const near of [null,{phase:'half',d:7,date:'2027-02-20'}]){const r=E.sessionFor({...s,full:s,near:n,sw:[{at:n,b:n,in:n,i:n,from:id,item}]},p,pain,{},near,[]).s;A.deepEqual(E.validate({sessions:[r]},p,pain),[])}
+ for(const sw of [...bad,...bad.map(x=>[x]),[{from:id,item:'x'}],[{from:{},item}],[{from:id,item:{id:['bs'],reps:1}}]])A.ok(E.sessionFor({...s,full:s,sw},p,['legs'],{},null,[]).s.blocks.length);
+ for(const full of bad)A.ok(E.sessionFor({...s,full},p,['legs'],{},null,[]).s.blocks.length);for(const x of bad)A.ok(E.sessionFor({...s,full:{blocks:[x,x]}},p,[],{},null).s.blocks.length)});
+test('pain reported during the week changes the warm-up too, once',()=>{
+ for(const s of wk().sessions)for(const area of E.AREAS){const r=E.safeSession(s,P(),[area]);A.equal(r.changed,true);A.doesNotMatch(r.s.blocks[0].how,/squats|push-ups|jumps/);A.equal(E.safeSession(r.s,P(),[area]).changed,false)}});
 test('a maximum lift is offered in a test session only',()=>{
  const p=P(),s=wk().sessions[0],own=E.safeSession(s,p).s,odd={...own,blocks:[own.blocks[0],{label:'Snatch',kind:'test',rounds:1,items:[],std:'sn',min:10,how:''},...own.blocks.slice(1)]};
  const r=E.safeSession(odd,p);A.equal(r.changed,true);A.ok(!r.s.blocks.some(b=>b.std==='sn'));A.ok(r.s.blocks.length);
@@ -267,6 +292,9 @@ test('the names under the figure say what it does',()=>{
   const y=q=>X[id]&&q.held&&/^(dl|trap|rdl|slrdl|cleanpull|bn|dbbench|floor|dbrow|dbpress|pushpress|powerclean|hangclean|powersnatch|hangsnatch)$/.test(id)?q.held[1]:q.s[1];let at=0;
   for(const {name,part} of parts){const from=y(f[Math.round(at*200)]),to=y(f[Math.round((at+part)*200)]);at+=part;if(['Down','Lower','Sink in'].includes(name)&&name!=='Sink in')A.ok(to>from+.5,`${id} ${name} ${from} ${to}`);if(['Up','Stand','Press'].includes(name))A.ok(to<from-.5,`${id} ${name} ${from} ${to}`)}}
 });
+test('every cue belongs to a phase its figure has, and is short',()=>{
+ for(const id in LIB.CUES){const names=MOVES.parts(id).map(p=>p.name).filter(Boolean);A.deepEqual(Object.keys(LIB.CUES[id]).sort(),[...names].sort(),id);for(const t of Object.values(LIB.CUES[id]))A.ok(t.split(' ').length<=6,t)}
+ for(const id of Object.keys(X).filter(k=>X[k].t==='load'&&['bs','bn','dl','fs','pc','sn'].includes(X[k].ref)&&X[k].k>=.5))A.ok(LIB.CUES[id]||id==='cleanpull',id)});
 const PARTS=['thigh','shin','arm','hand','thigh2','shin2','arm2','hand2'];
 test('limbs keep their length through every movement',()=>{
  for(const id of Object.keys(X)){const f=MOVES.film(id);if(!f[0].thigh)continue;for(const k of PARTS){const l=f.map(p=>Math.hypot(p[k][0][0]-p[k][1][0],p[k][0][1]-p[k][1][1]));A.ok(Math.max(...l)-Math.min(...l)<.1,id+' '+k)}}});
@@ -287,3 +315,8 @@ test('a weight goes down slower than it comes up, and a stretch is held',()=>{
  const k=MOVES.film('butterfly',200).map(p=>p.k[0][1]),top=Math.max(...k);A.ok(k.filter(v=>v>top-.2).length>70)});
 test('a tested lift stays tested when training raised its number',()=>{const v=P().v,p={...P(),v:{...v,bs:350},v0:v,est:{}};A.ok(E.view(p).un.bs);A.ok(!E.view({...p,tested:{bs:1}}).un.bs);A.equal(E.view({...p,tested:{bs:1}}).v.bs,350)});
 if(process.argv[2]==='show'){const w=wk({base:['bj','gi','cp']});for(const s of w.sessions){console.log('\n'+s.name,s.min);for(const b of s.blocks)console.log(' ',b.label,b.rounds+'x',E.blockMin(b).toFixed(1),b.items.map(i=>X[i.id].n+' '+(i.reps||i.sec+'s')+(i.load?'@'+i.load:'')).join(' + ')||b.how)}}
+test('a backup keeps swaps written before they carried their place',()=>{
+  const w=E.makeWeek({p:E.view(P()),cycle:E.writeCycle({p:E.view(P()),past:[],n:1,len:6}),n:1,b:0,wk:0,ph:0,count:4});
+  const it=w.sessions[0].blocks.flatMap(b=>b.items||[]).find(i=>i.load);w.sessions[0].sw=[{from:it.id,item:it}];Object.assign(w,{kind:'week',start:'2026-12-28',days:[0,1,3,5]});
+  require('../backup.js');A.equal(BACKUP.checkDoc('week-001',w,{'cycle-1':{kind:'cycle',blocks:[1,2]}}),true);
+});
