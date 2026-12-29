@@ -401,7 +401,7 @@ function makeSafe(k,day){
     l.replaced=l.replaced||[];l.rx=l.rx||{};
     if(moved)l.replaced.filter(r=>r.block).forEach(r=>{delete r.block;r.did=1}); // an undo would land in the wrong place
     for(const key of Object.keys(l.sets))fitSets(l,key,old,n.s);
-    for(const q of l.replaced.filter(z=>z.moved&&z.rx))bringBack(l,q,n.s);
+    for(const q of l.replaced.filter(z=>z?.moved&&z.rx&&typeof z.key==='string'&&Array.isArray(z.sets)))bringBack(l,q,n.s);
     for(const [bi,q] of Object.entries(l.cond||{}))nameWork(l,bi,q,old.blocks[bi]?.label);
     if(!l.replaced.length)delete l.replaced;
     if(!Object.keys(l.rx).length)delete l.rx;
