@@ -54,21 +54,22 @@ body:not(.up) #board{display:block;min-height:76px}body:not(.up) #tabs{min-heigh
 details.card{background:var(--fill);border:0;border-radius:6px;padding:2px 14px;margin-block:10px}details.card[open]{padding-bottom:12px}
 .ex+.rec,.ex+.rnd{margin-top:14px}
 /* moving figures */
-/* sculpted athletic mannequin: cobalt on light, studio-lit obsidian on dark, porcelain white on blue card */
+/* an athlete of dark glass with a lit edge, on a dark stage in light and dark alike: a blue jacket, a red belt, and what works in orange */
 .mv{display:block;width:100%;height:100%;overflow:visible;
-  --g1:#ffffff;--g1m:#e4ecff;--g2:#9fb8f2;
-  --gd1:#89a8ed;--gd2:#587cd6;
-  --r1:#ffffff;--r1m:#d6e4ff;--r2:#123185;
-  --rd1:#b8ceff;--rd2:#3b60c2;
-  --sq1:#183d9e;--sq2:#0d2363;--sqd:#1a3d9c;
-  --zb1:#ff3b48;--zb2:#e01f2f;--zb3:#9c111e;--belt:#e01f2f;
+  --g1:#141d33;--g1m:#0b1120;--g2:#070b16;
+  --gd1:#0c1222;--gd2:#060912;
+  --r1:#f2faff;--r1m:#bfe2ff;--r2:#5f9cf5;--mid:#4a80d6;--deep:#1d3666;
+  --rd1:#6f9ccc;--rd2:#33578f;--midd:#1a2d50;
+  --gi1:#4f86ff;--gi2:#2b5fe6;--gi3:#173a9e;
+  --sq1:#1b2338;--sq2:#0c1120;--sqd:#10162a;
+  --zb1:#ff4a56;--zb2:#e6202f;--zb3:#a5121e;--belt:#e6202f;
   --hot1:#ffd34d;--hot2:#ff9f1c;--hot3:#ff7a00;
-  --ln:#1c46b461;--hi:#ffffffb3;--jnt:#1c46b44d;--sole:#1c46b466;
-  --steel:#e8efff;--plate:#152f7d;--rim:#a9c4ff;
-  --sp1:#34539f;--sp2:#14296a;--sp3:#091640;
-  --pring:#a9c4ffb0;--hub:#ffd166;--bore:#0a1a4a;
-  --top:#4b74db;--face:#2c54bd;
-  --sh1:#0816456b;--sh2:#0816452e}
+  --ln:#ffffffa6;--hi:#d9ecffb3;--jnt:#8fc2ff33;--sole:#ff5a4d;
+  --steel:#cfe6ff;--plate:#0b1322;--rim:#7fb6ff;
+  --sp1:#22345c;--sp2:#0f1a33;--sp3:#070c1a;
+  --pring:#7fb6ff99;--hub:#ffd166;--bore:#05080f;
+  --top:#22345a;--face:#121c33;
+  --sh1:#3f7cff3d;--sh2:#3f7cff14}
 .mv *{stroke-linecap:round;stroke-linejoin:round}
 .mv .s1{stop-color:var(--g1)}.mv .s1m{stop-color:var(--g1m)}.mv .s2{stop-color:var(--g2)}
 .mv .sd1{stop-color:var(--gd1)}.mv .sd2{stop-color:var(--gd2)}
@@ -80,22 +81,23 @@ details.card{background:var(--fill);border:0;border-radius:6px;padding:2px 14px;
 .mv .sp1{stop-color:var(--sp1)}.mv .sp2{stop-color:var(--sp2)}.mv .sp3{stop-color:var(--sp3)}
 .mv .sh1{stop-color:var(--sh1)}.mv .sh2{stop-color:var(--sh2)}.mv .sh3{stop-color:var(--sh2);stop-opacity:0}
 .vb{fill:var(--p);stroke:var(--p);stroke-width:calc(var(--w,.6px) + var(--x,0px))}
-.mv .rim{--x:2px}.mv .in{--x:0px}.mv .dim .rim{--x:1.45px}
+.mv .rim{--x:1.8px}.mv .mid{--x:1.15px;--p:var(--mid)}.mv .deep{--x:.45px;--p:var(--deep)}.mv .in{--x:-.45px}.mv .dim .rim{--x:1.35px}.mv .dim .mid{--x:.6px;--p:var(--midd)}
+.mv .gi1{stop-color:var(--gi1)}.mv .gi2{stop-color:var(--gi2)}.mv .gi3{stop-color:var(--gi3)}.refl{display:none}.big .refl{display:inline;opacity:.13}
 .vth,.vsh,.vft,.var,.vha,.vnk,.vtr,.vh{--w:.6px}
-.mv .shrt{stroke:var(--ln);stroke-width:.45}.mv .dim .shrt{fill:var(--sqd);stroke:none}
-.mv .ln{fill:none;stroke:var(--ln);stroke-width:.75}.mv .hi{fill:none;stroke:var(--hi);stroke-width:1.15}
+.mv .shrt{stroke:#35518c;stroke-width:.5}.mv .dim .shrt{fill:var(--sqd);stroke:none}
+.mv .ln{fill:none;stroke:var(--ln);stroke-width:.75}.mv .hi{fill:none;stroke:var(--hi);stroke-width:.7}
 .mv .jnt{fill:none;stroke:var(--jnt);stroke-width:.65}.mv .sole{fill:none;stroke:var(--sole);stroke-width:.75}
 .big .mv .ln,.hero .mv .ln{stroke-width:.85}.big .mv .jnt,.hero .mv .jnt{stroke-width:.8}
 .mv .m{stroke-width:.65}.mv polyline.m{fill:none;stroke-width:2.6}
 .mv .z{fill:none;stroke:var(--belt);stroke-width:2.6;stroke-linecap:round}
 .mv .tail{display:none;fill:none;stroke:var(--belt);stroke-width:1.65}.big .mv .tail,.hero .mv .tail{display:inline}
 .mv .vbar{fill:none;stroke:var(--steel);stroke-width:1.7}.mv .p1{fill:var(--rim)}.mv .p2{fill:var(--plate);stroke:var(--rim);stroke-width:.65}
-.mv .pring{fill:none;stroke:var(--pring);stroke-width:.7}.mv .hub{fill:var(--hub)}.mv .bore{fill:var(--bore)}.mv .near .p1,.mv .near .p2{fill-opacity:.8}.mv .way{fill:none;stroke:#c0eaffad;stroke-width:1;stroke-dasharray:2 2.6}.mv .tail1{fill:none;stroke:#52dcff99;stroke-width:4}.mv .tail2{fill:none;stroke:#e1ffff;stroke-width:2.3}
-.mv .top{fill:var(--top)}.mv .face{fill:var(--face)}.mv .l{fill:none;stroke:var(--steel);stroke-width:1.5}
+.mv .pring{fill:none;stroke:var(--pring);stroke-width:.7}.mv .hub{fill:var(--hub)}.mv .bore{fill:var(--bore)}.mv .near .p1,.mv .near .p2{fill-opacity:.8}.mv .way{fill:none;stroke:#8fc2ff66;stroke-width:.7;stroke-dasharray:2 2.6}.mv .tail1{fill:none;stroke:#4fb8ff59;stroke-width:2.6}.mv .tail2{fill:none;stroke:#d8f3ffb3;stroke-width:1.1}
+.mv .top,.mv .face{stroke:#5b8fe0;stroke-width:.45}.mv .top{fill:var(--top)}.mv .face{fill:var(--face)}.mv .l{fill:none;stroke:var(--steel);stroke-width:1.5}
 .mv .rod{fill:none;stroke:var(--steel);stroke-width:2.6}.mv .c{fill:none;stroke:var(--rim);stroke-width:2.4}
 .mv .n{fill:none;stroke:var(--rim);stroke-width:1.5}.mv .o{fill:none;stroke:var(--steel);stroke-width:2.4}
-/* every figure stands on the same blue stage, so that the white athlete stands out in light and dark */
-.fig,.tile,dialog .big,.pick .mv{background:radial-gradient(circle at 50% 38%,#2f62dc,#1c46b4 55%,#12307f);border:0;border-radius:10px;overflow:hidden}
+/* every figure stands on the same dark stage, so that the lit edge shows in light and dark */
+.fig,.tile,dialog .big,.pick .mv{background:radial-gradient(circle at 50% 42%,#1a2440,#0b101d 58%,#05070d);border:0;border-radius:10px;overflow:hidden}
 button.fig{width:96px;height:112px;padding:5px;flex:none}.ex button.fig{width:min(118px,31vw);height:136px;padding:6px}.dr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start;margin-bottom:12px}.dr p{margin:0}
 dialog .big{width:100%;height:min(44vh,330px);padding:12px;margin:0 0 10px}.beat{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}.beat>*{flex:var(--part) 0 max-content;min-width:1em}.beat button{min-height:44px;min-width:44px;padding:4px 8px 0;border:0;border-radius:6px;background:var(--fill);font-weight:600;font-size:.875rem;color:var(--soft);display:grid;align-content:space-between;gap:4px;white-space:nowrap}.beat span{display:grid;align-content:end}.beat i{height:6px;border-radius:3px;background:linear-gradient(var(--red),var(--red)) no-repeat 0/calc(var(--done,0)*100%) 100%,var(--line)}.beat .on{color:var(--ink)}.beat [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 #cue{min-height:2.9em;margin:0 0 4px}.play{display:flex;gap:8px;margin:0 0 14px}.play [aria-pressed=true][data-a=figSlow]{background:var(--ink);color:var(--bg)}
@@ -112,7 +114,7 @@ dialog .big{width:100%;height:min(44vh,330px);padding:12px;margin:0 0 10px}.beat
 .tile{width:76px;height:84px;flex:none;padding:4px}
 /* lists, forms, cards */
 .plan{display:grid;margin:0;padding:0;list-style:none}.plan li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:12px 0;border-top:1px solid var(--line);align-items:center}
-.hero{background:#1c46b4;color:#fff;border-radius:14px;padding:18px 16px 16px;margin:14px 0 12px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,42%);column-gap:8px;align-items:center;overflow:hidden}.hero h1{font-size:clamp(1.9rem,8.4vw,2.6rem);line-height:1;margin:4px 0 10px}.hero small{color:#dbe4ff;font-weight:500}.hero .say p{margin:0 0 8px}.hero ul{margin:0 0 8px;padding:0;list-style:none}.hero li{padding:2px 0}
+.hero{background:radial-gradient(circle at 78% 45%,#1d2a4d,#0b101d 55%,#070a12);color:#fff;border-radius:14px;padding:18px 16px 16px;margin:14px 0 12px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,42%);column-gap:8px;align-items:center;overflow:hidden}.hero h1{font-size:clamp(1.9rem,8.4vw,2.6rem);line-height:1;margin:4px 0 10px}.hero small{color:#dbe4ff;font-weight:500}.hero .say p{margin:0 0 8px}.hero ul{margin:0 0 8px;padding:0;list-style:none}.hero li{padding:2px 0}
 .hero .lift1 b{display:block}.hero .lift1 span{font:700 1.7rem/1.15 var(--num);display:block;white-space:nowrap}.hero .say{position:relative;z-index:1}.hero .who{align-self:end;justify-self:end;width:100%;max-width:300px;pointer-events:none}.hero .who .mv{aspect-ratio:1;width:128%;margin-left:-20%}
 .hero button{grid-column:1/-1;margin-top:12px;min-height:52px;border-radius:99px;font-size:1.06rem}.hero .go,.hero .go:hover{background:#fff;color:#1c46b4;border-color:#fff}.hero button:not(.go){background:none;border-color:#c5d3ff;color:#fff;margin-top:10px}.hero :focus-visible{outline-color:#fff}
 .hero .who .mat{width:96px;height:96px;margin:0 auto 10px;display:block}.hero~h2{margin:18px 0 8px}.mobh{margin-top:14px}.why{margin-top:20px}.why+.full{margin-top:0}

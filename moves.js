@@ -398,30 +398,31 @@ const spindle=(a,b,r,peak=.32)=>{
   const pt=(u,w)=>[a[0]+dx*u+nx*w,a[1]+dy*u+ny*w],p2=Math.min(.78,peak+.34);
   return [a,pt(peak,r*1.18),pt(p2,r*.88),b,pt(p2,-r*.88),pt(peak,-r*1.18)];
 };
-// Shapes of one depth share one outline: drawn once wider in the colour of the edge, once as they are.
+// A body of dark glass with a lit edge. Shapes of one depth share one outline: drawn wide in the light of
+// the edge, less wide in its afterglow, and as they are in the dark of the glass.
 function layer(x,cls=''){
   const top=[],base=x.replace(/<!--o-->([\s\S]*?)<!--\/o-->/g,(_,s)=>(top.push(s),'')),d=cls==='dim';
-  return `<g class="${cls}"><g class="rim" transform="translate(${d?'-.32 -.4':'-.45 -.55'})" style="--p:url(#${d?'rd':'r'}§)">${base}</g><g class="in" style="--p:url(#${d?'gd':'g'}§)">${base}</g>${top.length?`<g class="ov">${top.join('')}</g>`:''}</g>`;
+  return `<g class="${cls}"><g class="rim" style="--p:url(#${d?'rd':'r'}§)">${base}</g><g class="mid">${base}</g>${d?'':`<g class="deep">${base}</g>`}<g class="in" style="--p:url(#${d?'gd':'g'}§)">${base}</g>${top.length?`<g class="ov">${top.join('')}</g>`:''}</g>`;
 }
 function paints(y0,y1){
   const L3=(id,x1,x2,a,b,c)=>`<linearGradient id="${id}§" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${r1(y0)}" x2="${x2}" y2="${r1(y1)}"><stop offset="0" class="${a}"/><stop offset=".52" class="${b}"/><stop offset="1" class="${c}"/></linearGradient>`;
   const L2=(id,x1,x2,a,b)=>`<linearGradient id="${id}§" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${r1(y0)}" x2="${x2}" y2="${r1(y1)}"><stop offset="0" class="${a}"/><stop offset="1" class="${b}"/></linearGradient>`;
   const pl=`<linearGradient id="pl§" x1=".15" y1=".1" x2=".85" y2=".92"><stop offset="0" class="sp1"/><stop offset=".55" class="sp2"/><stop offset="1" class="sp3"/></linearGradient>`;
   const sh=`<radialGradient id="sh§"><stop offset="0" class="sh1"/><stop offset=".58" class="sh2"/><stop offset="1" class="sh3"/></radialGradient>`;
-  return `<defs>${L3('g',24,74,'s1','s1m','s2')}${L2('gd',24,74,'sd1','sd2')}${L3('r',22,74,'s3','s3m','s4')}${L2('rd',22,74,'sr1','sr2')}${L3('m',26,72,'s5','s5m','s6')}${L2('shrt',26,72,'sq1','sq2')}${L3('belt',28,72,'zb1','zb2','zb3')}${pl}${sh}</defs>`;
+  return `<defs>${L3('g',24,74,'s1','s1m','s2')}${L2('gd',24,74,'sd1','sd2')}${L3('r',22,74,'s3','s3m','s4')}${L2('rd',22,74,'sr1','sr2')}${L3('m',26,72,'s5','s5m','s6')}${L2('shrt',26,72,'sq1','sq2')}${L3('gi',26,70,'gi1','gi2','gi3')}${L3('belt',28,72,'zb1','zb2','zb3')}${pl}${sh}</defs>`;
 }
 // How hard the muscle works in each picture: with the weight on its way up, or deep in a stretch.
 function effort(o,F,at){
   if(o.loop)return F.map(()=>1);
   const y=F.map(at);
-  if(o.hold){const far=F.map((_,i)=>Math.hypot(...y[i].map((v,k)=>v-y[0][k]))),top=Math.max(...far)||1;return far.map(v=>.4+.6*v/top)}
+  if(o.hold){const far=F.map((_,i)=>Math.hypot(...y[i].map((v,k)=>v-y[0][k]))),top=Math.max(...far)||1;return far.map(v=>.6+.4*v/top)}
   const up=y.map((v,i)=>Math.max(0,(y[Math.max(0,i-1)][1]-y[Math.min(y.length-1,i+1)][1]))),top=Math.max(...up);
   if(top<.15)return F.map(()=>1);
   const raw=up.map(v=>v/top);
   return raw.map((_,i)=>{
     let sum=0;for(let k=-2;k<=2;k++)sum+=raw[clamp(i+k,0,raw.length-1)];
     const brake=o.level?clamp((F[i].h[1]-F[i].f[1]+32)/13):0;
-    return .62+.38*Math.max(brake,Math.min(1,sum/4));
+    return .76+.24*Math.max(brake,Math.min(1,sum/4));
   });
 }
 function glow(x,F,e){
@@ -458,7 +459,7 @@ function furniture(g,dir,see,seen,twin){
 // The frame that holds the whole movement, no larger than it has to be: the picture fills its place.
 let view='';
 function crop(points,r){
-  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),x0=Math.min(...xs)-r,x1=Math.max(...xs)+r,y0=Math.min(...ys)-r,y1=Math.max(...ys)+5,w=Math.max(46,x1-x0),h=Math.max(54,y1-y0);
+  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),x0=Math.min(...xs)-r,x1=Math.max(...xs)+r,y0=Math.min(...ys)-r,y1=Math.max(...ys)+7,w=Math.max(46,x1-x0),h=Math.max(54,y1-y0);
   view=[(x0+x1)/2-w/2,y1-h,w,h].map(r1).join(' ');
   return [y0,y1];
 }
@@ -542,7 +543,10 @@ function side(o,work,one){
     at(f,1.2,3.4,-dir*5.1),at(f,8.8,3.3,-dir*4.7),at(f,17.4,4.5,-dir*5.2),at(f,22.8,1.5,-dir*8.7),at(f,25.2,-.3,-dir*2.8)
   ])+B('vb vnk',f=>sculpt(see(f.s),see(between(f.s,f.head,.68)),[[.05,2.2,2.5],[.55,1.9,2.1],[.98,2.1,2.1]],1))
     +B('vb vh',f=>headShape(f.s,f.head,see))
-    +over(B('dt shrt',f=>[
+    +over(B('dt gi',f=>[
+      at(f,24.6,-.3,dir*3.4),at(f,22.9,-1.5,dir*8.3),at(f,16.5,-3.2,dir*6.9),at(f,8.2,-2.7,dir*5.1),at(f,1.6,-3.5,dir*5.4),at(f,.2,0,dir*1),
+      at(f,1.4,3.1,-dir*4.8),at(f,8.8,3.1,-dir*4.5),at(f,17.4,4.2,-dir*5),at(f,22.5,1.4,-dir*8.2),at(f,24.6,-.3,-dir*3.4)
+    ]).replace('<path ','<path fill="url(#gi§)" ')+B('dt shrt',f=>[
       at(f,3.6,-2.9,dir*5.3),at(f,.4,-3.9,dir*5.8),at(f,-2.7,-2.2,dir*4.6),at(f,-3.1,.5,0),
       at(f,-2.1,2.7,-dir*4.6),at(f,1.2,3.5,-dir*5.2),at(f,3.6,2.8,-dir*4.9),at(f,2.9,dir*3.5,0)
     ]).replace('<path ','<path fill="url(#shrt§)" ')
@@ -612,7 +616,10 @@ function front(o,work,one){
     C(p,.68,p.q+1.4),C(p,.42,p.q+3.4),C(p,.22,p.s+1.4),[p.n[0]+p.s+2.2,p.n[1]+3.4],[p.n[0]+3.4,p.n[1]+.6]
   ])+B('vb vnk',p=>sculpt(p.n,between(p.n,p.c,.74),[[0,2.4,2.4],[.5,2.05,2.05],[1,2.1,2.1]]))
     +B('vb vh',p=>frontHead(p.n,p.c))
-    +over(B('dt shrt',p=>[
+    +over(B('dt gi',p=>[
+      [p.n[0]-3,p.n[1]+1.1],[p.n[0]-p.s-1.8,p.n[1]+3.8],C(p,.22,-(p.s+1.1)),C(p,.42,-(p.q+3.1)),C(p,.68,-(p.q+1.2)),C(p,.94,-(p.q+2.8)),
+      C(p,.94,p.q+2.8),C(p,.68,p.q+1.2),C(p,.42,p.q+3.1),C(p,.22,p.s+1.1),[p.n[0]+p.s+1.8,p.n[1]+3.8],[p.n[0]+3,p.n[1]+1.1]
+    ]).replace('<path ','<path fill="url(#gi§)" ')+B('dt shrt',p=>[
       [Q(p,0)[0]-2.7,Q(p,0)[1]-2.4],[Q(p,1)[0]+2.7,Q(p,1)[1]-2.4],C(p,.93,p.q+3.2),[p.b[0],p.b[1]+3.3],C(p,.93,-(p.q+3.2))
     ]).replace('<path ','<path fill="url(#shrt§)" ')
     +lineB('dt ln',F,p=>[C(p,.26,-(p.s-1.2)),C(p,.35,-p.s*.42),C(p,.31,0),C(p,.35,p.s*.42),C(p,.26,p.s-1.2)])
@@ -641,7 +648,9 @@ function svg(id,name='',fixed=false){
   }
   const it=made.get(key),label=String(name).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const kind=fixed?'picture':'moving picture',moves=fixed?'':'data-mv="'+id+'"',says=name?'role="img" aria-label="'+label+', '+kind+'"':'aria-hidden="true"';
-  return `<svg class="mv" viewBox="${it.view}" ${moves} ${says}>${it.svg.replaceAll('§',String(++serial))}</svg>`;
+  const n=String(++serial),body=it.svg.replaceAll('§',n);
+  // The floor mirrors the figure, faintly. Only large pictures show it.
+  return `<svg class="mv" viewBox="${it.view}" ${moves} ${says}><use class="refl" href="#fg${n}" transform="matrix(1 0 0 -1 0 ${2*FLOOR+2})"/><g id="fg${n}">${body}</g></svg>`;
 }
 /* ---------- playing ---------- one clock for all figures on screen, in step with the display */
 const listeners=new WeakMap(),playing=new Map(),parts=new WeakMap();
